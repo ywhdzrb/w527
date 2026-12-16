@@ -1,0 +1,6 @@
+id=w527-tuning
+name=W527 Tuning
+version=1.0
+versionCode=1
+author=ywhdzrb
+description=Performance/power tuning: schedutil, noop IO, screen-off downclock

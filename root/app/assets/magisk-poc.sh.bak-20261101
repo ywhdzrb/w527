@@ -1,0 +1,121 @@
+#!/system/bin/sh
+# stdout/stderr are already redirected by the parent C process.
+set -x
+
+echo "========================================="
+echo "[$(date)] magisk-poc.sh started"
+echo "========================================="
+
+HOMEDIR=$1
+APK_PATH=$2
+
+echo "[INFO] HOMEDIR=$HOMEDIR"
+echo "[INFO] APK_PATH=$APK_PATH"
+echo "[INFO] Current UID: $(id)"
+
+if [ $(id -u) != 0 ]; then
+    echo "[FATAL] Root user only, current uid=$(id -u)"
+    exit 1
+fi
+
+echo "[INFO] Entering HOMEDIR..."
+cd $HOMEDIR || { echo "[FATAL] Cannot cd to $HOMEDIR"; exit 1; }
+echo "[INFO] PWD=$(pwd)"
+echo "[INFO] Files in HOMEDIR:"
+ls -la
+
+ln -fs magiskinit magiskpolicy
+ln -fs magiskinit magisk
+echo "[INFO] Symlinks created"
+
+echo "[INFO] Running magiskpolicy..."
+./magiskpolicy --live --magisk "allow magisk * * *"
+echo "[INFO] magiskpolicy exit code: $?"
+
+echo "[INFO] Check /sbin/.init-stamp..."
+if [ ! -f /sbin/.init-stamp ]; then
+    echo "[INFO] /sbin/.init-stamp not found, initializing..."
+    echo "[INFO] Mount info:"
+    mount | grep -E "rootfs|sbin"
+    
+    mount | grep -qF rootfs
+    have_rootfs=$?
+    echo "[INFO] have_rootfs=$have_rootfs"
+    
+    if [ $have_rootfs -eq 0 ]; then
+        echo "[INFO] rootfs detected, remounting / rw..."
+        mount -o rw,remount /
+        mkdir -p /root
+        chmod 750 /root
+        if ! ln /sbin/* /root; then
+            echo "[WARN] Error making /sbin hardlinks"
+        else
+            echo "[INFO] /sbin hardlinks created in /root"
+        fi
+        mount -o ro,remount /
+    fi
+    
+    echo "[INFO] Running ./magisk -c..."
+    ./magisk -c
+    echo "[INFO] magisk -c exit code: $?"
+    touch /sbin/.init-stamp
+    
+    if [ ! -f /sbin/magiskinit ] || [ ! -f /sbin/magisk ]; then
+        echo "[FATAL] Bad /sbin mount?"
+        echo "[INFO] /sbin contents:"
+        ls -la /sbin/
+        exit 1
+    fi
+    
+    echo "[INFO] Copying magiskinit to /sbin/..."
+    cp magiskinit /sbin/
+    echo "[INFO] /sbin/magiskinit exists: $([ -f /sbin/magiskinit ] && echo YES || echo NO)"
+    
+    if [ $have_rootfs -ne 0 ]; then
+        echo "[INFO] No rootfs, setting up SAR mirror..."
+        mkdir -p /sbin/.magisk/mirror/system_root
+        block=$(mount | grep " / " | cut -d\  -f1)
+        [ "$block" = "/dev/root" ] && block=/dev/block/dm-0
+        echo "[INFO] Root block: $block"
+        mount -o ro $block /sbin/.magisk/mirror/system_root
+        for file in /sbin/.magisk/mirror/system_root/sbin/*; do
+            if [ -L $file ]; then
+                cp -a $file /sbin/
+            else
+                cp -ps $file /sbin/${file##*/}
+            fi
+        done
+        echo "[INFO] SAR mirror setup done"
+    fi
+    
+    export PATH=/sbin:$PATH
+    echo "[INFO] PATH=$PATH"
+    
+    echo "[INFO] Starting magisk --post-fs-data..."
+    setsid magisk --post-fs-data
+    echo "[INFO] magisk --post-fs-data exit: $?"
+    sleep 1
+    echo "[INFO] Starting magisk --service..."
+    setsid magisk --service
+    echo "[INFO] magisk --service exit: $?"
+    echo "[INFO] Starting magisk --boot-complete..."
+    setsid magisk --boot-complete
+    echo "[INFO] magisk --boot-complete exit: $?"
+else
+    echo "[INFO] /sbin/.init-stamp already exists, Magisk already initialized"
+fi
+
+if pm list packages 2>/dev/null | grep -q "com.topjohnwu.magisk"; then
+    echo "[INFO] Magisk Manager 已安装，跳过"
+else
+    if [ -f "$APK_PATH" ]; then
+        echo "[INFO] Installing Magisk Manager APK..."
+        pm install -r "$APK_PATH"
+        echo "[INFO] pm install exit: $?"
+    else
+        echo "[WARN] APK not found at $APK_PATH"
+    fi
+fi
+
+echo "[$(date)] Magisk loaded successfully via POC!"
+echo "========================================="

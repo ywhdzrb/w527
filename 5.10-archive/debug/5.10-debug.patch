@@ -1,0 +1,911 @@
+diff --git a/README.md b/README.md
+index 468ac2084..8a93b5b72 100644
+--- a/README.md
++++ b/README.md
+@@ -1,150 +1,275 @@
+-# How do I submit patches to Android Common Kernels
+-
+-1. BEST: Make all of your changes to upstream Linux. If appropriate, backport to the stable releases.
+-   These patches will be merged automatically in the corresponding common kernels. If the patch is already
+-   in upstream Linux, post a backport of the patch that conforms to the patch requirements below.
+-   - Do not send patches upstream that contain only symbol exports. To be considered for upstream Linux,
+-additions of `EXPORT_SYMBOL_GPL()` require an in-tree modular driver that uses the symbol -- so include
+-the new driver or changes to an existing driver in the same patchset as the export.
+-   - When sending patches upstream, the commit message must contain a clear case for why the patch
+-is needed and beneficial to the community. Enabling out-of-tree drivers or functionality is not
+-not a persuasive case.
+-
+-2. LESS GOOD: Develop your patches out-of-tree (from an upstream Linux point-of-view). Unless these are
+-   fixing an Android-specific bug, these are very unlikely to be accepted unless they have been
+-   coordinated with kernel-team@android.com. If you want to proceed, post a patch that conforms to the
+-   patch requirements below.
+-
+-# Common Kernel patch requirements
+-
+-- All patches must conform to the Linux kernel coding standards and pass `script/checkpatch.pl`
+-- Patches shall not break gki_defconfig or allmodconfig builds for arm, arm64, x86, x86_64 architectures
+-(see  https://source.android.com/setup/build/building-kernels)
+-- If the patch is not merged from an upstream branch, the subject must be tagged with the type of patch:
+-`UPSTREAM:`, `BACKPORT:`, `FROMGIT:`, `FROMLIST:`, or `ANDROID:`.
+-- All patches must have a `Change-Id:` tag (see https://gerrit-review.googlesource.com/Documentation/user-changeid.html)
+-- If an Android bug has been assigned, there must be a `Bug:` tag.
+-- All patches must have a `Signed-off-by:` tag by the author and the submitter
+-
+-Additional requirements are listed below based on patch type
+-
+-## Requirements for backports from mainline Linux: `UPSTREAM:`, `BACKPORT:`
+-
+-- If the patch is a cherry-pick from Linux mainline with no changes at all
+-    - tag the patch subject with `UPSTREAM:`.
+-    - add upstream commit information with a `(cherry picked from commit ...)` line
+-    - Example:
+-        - if the upstream commit message is
++# W527 内核 5.10 移植
++
++从 4.14 移植到 AOSP common kernel 5.10 的工程记录。当前状态：内核编译成功、QEMU 验证通过、真机首次启动失败（DTB 不匹配）、已安全恢复。
++
++## 当前状态
++
++| 项目 | 状态 |
++| --- | --- |
++| 5.10 内核树 | `~/ldwj/w527/kernel-5.10`（AOSP common android13-5.10，浅克隆） |
++| 编译 | 成功（clang 23.1.5 + LLD，Image 27.5MB） |
++| QEMU 验证 | 通过（5.10.272 启动到 SMP/GIC/timer 全初始化） |
++| 5.10 DTB | 编译成功（`sp9863a-1h10.dtb`，12.6KB） |
++| 真机启动 | 失败（USB 不枚举、无 ADB） |
++| 恢复 | 成功（FDL2 写回 4.14 boot，设备正常） |
++
++## 编译
++
++```bash
++cd ~/ldwj/w527/kernel-5.10
++
++# 基础配置 + SPRD 平台
++make ARCH=arm64 CC=clang defconfig
++./scripts/config --enable ARCH_SPRD --enable SERIAL_SPRD \
++    --enable MMC_SDHCI_SPRD --enable MMC_SDHCI --enable MMC_BLOCK \
++    --enable EXT4_FS --enable DM_VERITY --enable DM \
++    --enable ANDROID_BINDER_IPC --enable ANDROID_BINDERFS \
++    --enable USB_GADGET --enable USB_CONFIGFS --enable USB_DWC3 \
++    --enable USB_DWC3_DUAL_ROLE --enable SELINUX --enable SECURITY_SELINUX
++./scripts/config --disable MODULE_SIG --disable SYSTEM_TRUSTED_KEYRING
++
++make ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm \
++    OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
++    -j16 Image WERROR=0
+ ```
+-        important patch from upstream
+ 
+-        This is the detailed description of the important patch
++已应用的本地修补：
+ 
+-        Signed-off-by: Fred Jones <fred.jones@foo.org>
+-```
+->- then Joe Smith would upload the patch for the common kernel as
++- `scripts/extract-cert.c`：OpenSSL 3 移除了 ENGINE API，PKCS#11 分支改为直接报错（本机 OpenSSL 3.x 无法链接 `ENGINE_ctrl_cmd*`）
++- 内核配置禁用 `SYSTEM_TRUSTED_KEYRING`（extract-cert 只在需要证书提取时构建）
++
++## QEMU 验证
++
++```bash
++qemu-system-aarch64 -M virt -cpu cortex-a53 -m 512M \
++    -kernel arch/arm64/boot/Image \
++    -append "console=ttyAMA0 earlycon" -nographic
+ ```
+-        UPSTREAM: important patch from upstream
+ 
+-        This is the detailed description of the important patch
++输出确认内核正常（5.10.272，clang 23 编译，PSCI/GIC/timer/SMP 全部初始化）。说明编译链路和内核配置没问题，失败点在展讯平台适配。
+ 
+-        Signed-off-by: Fred Jones <fred.jones@foo.org>
++## 刷入与恢复
+ 
+-        Bug: 135791357
+-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
+-        (cherry picked from commit c31e73121f4c1ec41143423ac6ce3ce6dafdcec1)
+-        Signed-off-by: Joe Smith <joe.smith@foo.org>
+-```
++打包 boot（复用 4.14 的原厂头 + AVB 重签）：
+ 
+-- If the patch requires any changes from the upstream version, tag the patch with `BACKPORT:`
+-instead of `UPSTREAM:`.
+-    - use the same tags as `UPSTREAM:`
+-    - add comments about the changes under the `(cherry picked from commit ...)` line
+-    - Example:
++```bash
++bash ~/ldwj/w527/fw-re/tools/make_boot.sh \
++    kernel-5.10/arch/arm64/boot/Image \
++    kernel-5.10/boot/boot-5.10.img
++adb push kernel-5.10/boot/boot-5.10.img /data/local/tmp/
++adb shell 'su -c "dd if=/data/local/tmp/boot-5.10.img of=/dev/block/mmcblk0p30 bs=4096; sync"'
++adb reboot
+ ```
+-        BACKPORT: important patch from upstream
+ 
+-        This is the detailed description of the important patch
++**恢复（5.10 启动失败时）**：
+ 
+-        Signed-off-by: Fred Jones <fred.jones@foo.org>
++1. 长按电源键 10 秒强制关机
++2. 按住侧键 F9，插 USB 到电脑（进 BROM，`1782:4d00`）
++3. 运行：
+ 
+-        Bug: 135791357
+-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
+-        (cherry picked from commit c31e73121f4c1ec41143423ac6ce3ce6dafdcec1)
+-        [joe: Resolved minor conflict in drivers/foo/bar.c ]
+-        Signed-off-by: Joe Smith <joe.smith@foo.org>
++```bash
++cd ~/ldwj/w527/root/tools
++python3 spd_linux_long.py --wait 60 --cmd \
++    "w boot root/images/boot_backup_414.img;reset"
+ ```
+ 
+-## Requirements for other backports: `FROMGIT:`, `FROMLIST:`,
++看到 `Write Part Done: boot` 后设备自动重启。
+ 
+-- If the patch has been merged into an upstream maintainer tree, but has not yet
+-been merged into Linux mainline
+-    - tag the patch subject with `FROMGIT:`
+-    - add info on where the patch came from as `(cherry picked from commit <sha1> <repo> <branch>)`. This
+-must be a stable maintainer branch (not rebased, so don't use `linux-next` for example).
+-    - if changes were required, use `BACKPORT: FROMGIT:`
+-    - Example:
+-        - if the commit message in the maintainer tree is
+-```
+-        important patch from upstream
++备份镜像：
+ 
+-        This is the detailed description of the important patch
++- 当前 4.14 boot：`~/ldwj/w527/root/images/boot_backup_414.img`
++- 4.14 dtb 分区：`~/ldwj/w527/root/images/dtb_backup_414.img`
+ 
+-        Signed-off-by: Fred Jones <fred.jones@foo.org>
+-```
+->- then Joe Smith would upload the patch for the common kernel as
+-```
+-        FROMGIT: important patch from upstream
++## 首次启动失败分析
+ 
+-        This is the detailed description of the important patch
++U-Boot 日志分区（p11，4MiB，6 个 256KB 槽位循环）只记录 U-Boot 早期初始化，看不到内核加载/启动阶段。设备无串口，内核启动失败无法直接观测。
+ 
+-        Signed-off-by: Fred Jones <fred.jones@foo.org>
++DTB 对比（`dtc -I dtb -O dts`）：
+ 
+-        Bug: 135791357
+-        (cherry picked from commit 878a2fd9de10b03d11d2f622250285c7e63deace
+-         https://git.kernel.org/pub/scm/linux/kernel/git/foo/bar.git test-branch)
+-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
+-        Signed-off-by: Joe Smith <joe.smith@foo.org>
+-```
++| | 4.14 原厂 DTB（p31） | 5.10 新 DTB |
++| --- | --- | --- |
++| 大小 | 130596 字节 | 12862 字节 |
++| 节点数 | 735 | 156 |
++| 根 compatible | `sprd,uws6152` | `sprd,sp9863a-1h10`, `sprd,sc9863a` |
+ 
++5.10 树里的 `sp9863a-1h10.dts` 是**手机板**（1h10），不是 `uws6152` 手表板。手表独有节点（显示、触摸、PMIC 细节、传感器、充电）在 5.10 DTB 里全部缺失。而 4.14 DTB 的绑定与 5.10 驱动不匹配（时钟/中断/PMIC 的 binding 差异）。
+ 
+-- If the patch has been submitted to LKML, but not accepted into any maintainer tree
+-    - tag the patch subject with `FROMLIST:`
+-    - add a `Link:` tag with a link to the submittal on lore.kernel.org
+-    - add a `Bug:` tag with the Android bug (required for patches not accepted into
+-a maintainer tree)
+-    - if changes were required, use `BACKPORT: FROMLIST:`
+-    - Example:
+-```
+-        FROMLIST: important patch from upstream
++**结论：直接用 4.14 DTB 启动 5.10 内核不可行，必须做 DTS 合并。**
+ 
+-        This is the detailed description of the important patch
++## 5.10 DTS 与外设支持现状
+ 
+-        Signed-off-by: Fred Jones <fred.jones@foo.org>
++5.10 树对该 SoC 的支持只到"能启动到内核"：
+ 
+-        Bug: 135791357
+-        Link: https://lore.kernel.org/lkml/20190619171517.GA17557@someone.com/
+-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
+-        Signed-off-by: Joe Smith <joe.smith@foo.org>
+-```
++| 组件 | 5.10 树 | 4.14 树（需移植） |
++| --- | --- | --- |
++| CPU/内存/GIC/timer/PSCI | `sc9863a.dtsi` 已有 | - |
++| 串口 | `sprd,sc9863a-uart` × 5 | - |
++| MMC/SDIO | 驱动有（`sdhci-sprd.c`），DTS 无节点 | `sdio@71100000~71400000` |
++| PMIC | 驱动有（`sc27xx` 系列），DTS 无节点 | `sc2730`（SPI，100+ 子节点：rtc/eic/efuse/typec/fchg/vibrator/regulator） |
++| USB | **无驱动**（`musb_sprd.c` 在 4.14） | `sprd,sharkl5-musb`（MUSB，不是 dwc3） |
++| 显示 | **无驱动** | `sprd drm`（dpu/dsi/dphy/gsp） |
++| 触摸 | **无驱动** | `hynitron` |
++| 传感器/充电/音频/相机 | 无 | 展讯定制驱动 |
+ 
+-## Requirements for Android-specific patches: `ANDROID:`
++`sp9863a-1h10.dts` 只有 aliases/memory/chosen 三个顶层节点，外设全靠从 4.14 移植。
+ 
+-- If the patch is fixing a bug to Android-specific code
+-    - tag the patch subject with `ANDROID:`
+-    - add a `Fixes:` tag that cites the patch with the bug
+-    - Example:
+-```
+-        ANDROID: fix android-specific bug in foobar.c
++## DTS 合并对照表
++
++从 4.14 DTB（uws6152，735 节点）提取到 5.10 的节点与 binding 差异：
++
++| 组件 | 4.14 节点 | 4.14 binding | 5.10 驱动/绑定 |
++| --- | --- | --- | --- |
++| eMMC | `sdio@71400000`（bus-width 8，hs400） | `sprd,sdhc-r11p1`；时钟名 `sdio_clk`/`sdio_clk_source`/`sdio_ahb_enable`；延迟 `sprd,hs400-dly` | `sprd,sdhci-r11`（`sdhci-sprd.c`）；时钟名 `sdio`/`enable`/`2x_enable`；延迟 `sprd,phy-delay-mmc-hs400` |
++| PMIC | `pmic@0`（SPI） | `sprd,sc2730`（SPI+中断+100+子节点：rtc/eic/efuse/typec/fchg/vibrator/regulator） | `sprd-sc27xx-spi.c` 有驱动；DTS 节点需按 5.10 binding 重建 |
++| USB | `usb@5fff0000` | `sprd,sharkl5-musb`（MUSB，dr-mode peripheral） | **无驱动**，需移植 4.14 的 `musb_sprd.c`+`sprd_musbhsdma.c` |
++| 显示 | `dpu@63100000` 等 | `sprd drm`（dpu/dsi/dphy/gsp） | **无驱动**，需移植整个 `drivers/gpu/drm/sprd/` |
++| 触摸 | `hynitron@1a`（i2c3 0x5a） | `hynitron,92xx` | **无驱动**，需移植 `drivers/input/touchscreen/hynitron/` |
++| SD 卡 | `sdio@71100000`（disabled） | 同上 | 同 eMMC |
++| WiFi SDIO | `sdio@71200000` | 同上 | 同 eMMC（WiFi 走 SDIO） |
+ 
+-        This is the detailed description of the important fix
++依赖链：eMMC 的 `vmmc-supply` 指向 PMIC 的 LDO → **DTS 合并必须先做 PMIC（sc2730）节点**，否则 eMMC 无法完整初始化。
+ 
+-        Fixes: 1234abcd2468 ("foobar: add cool feature")
+-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
+-        Signed-off-by: Joe Smith <joe.smith@foo.org>
++PMIC 节点的关键子设备（按 4.14 DTS 1126 行起）：
++
++```text
++pmic@0 (sprd,sc2730)
++├── bltc@...     sprd,sc27xx-bltc
++├── rtc@...      sprd,sc27xx-rtc
++├── gpio@...     sprd,sc27xx-eic
++├── efuse@...    sprd,sc27xx-efuse
++├── typec@...    sprd,sc27xx-typec
++├── fchg@...     sprd,sc27xx-fchg（充电）
++├── vibrator
++└── regulators（vddemmccore/vddusb33 等）
+ ```
+ 
+-- If the patch is a new feature
+-    - tag the patch subject with `ANDROID:`
+-    - add a `Bug:` tag with the Android bug (required for android-specific features)
++## 下一步
++
++1. **DTS 合并**：以 5.10 的 `sp9863a-1h10.dts` 为基础，把 4.14 uws6152 DTB 的硬件节点（显示/触摸/PMIC/充电/传感器）按 5.10 binding 移植进去
++2. **移植驱动**（从 `zdc-kernel` 4.14 树，均有源码）：
++   - `drivers/usb/dwc3/dwc3-sprd.c`（USB glue，让 ADB 能起来验证）
++   - `drivers/input/touchscreen/hynitron/`（触摸）
++   - `drivers/gpu/drm/sprd/`（显示：dpu/dsi/dphy/gsp）
++   - `drivers/staging/android/`（ashmem/ion/lowmemorykiller，Android 9 用户态依赖）
++3. **AVB 处理**：p31 dtb 分区有 AVB 结构（AVB0 头 + AVBf footer），替换 DTB 要按 SPRD 容器（FDT@0x800）重新打包并处理签名
++4. **Android 9 兼容层**：ashmem/ion/lmk 在 5.10 已移除，需移植或改用 memfd/dma-buf heaps（工作量最大的一环）
++
++## 已完成的本轮合并
++
++- `drivers/spi/spi-sprd-adi.c`：加 `sprd,sharkl5-adi` compatible
++- `drivers/mfd/sprd-sc27xx-spi.c`：加 `sprd,sc2730` compatible（复用 sc2731 data）
++- 移植 `drivers/regulator/sc2730-regulator.c`（4.14 → 5.10），Kconfig/Makefile 已加
++- `sp9863a-1h10.dts` 追加 PMIC 节点（sc2730 + vddemmccore regulator）和 eMMC 节点（sdhci-r11，HS400，GIC_SPI 10，CLK_EMMC_2X/CLK_EMMC_EB）
++- DTB 编译通过（14083 字节，PMIC/regulator/eMMC 节点确认存在）
++
++内核与 DTB 编译均通过（`BUILD EXIT=0`），尚未刷入验证。
++
++## AVB 与 dtb 分区
++
++- p31 dtb 分区内部有 AVB0（0x21000）+ AVBf footer（0x7fffc0），另有独立的 p39/p40 vbmeta 分区（1MiB×2）
++- vbmeta 是标准 AVB0 结构（avbtool 1.1.0 生成），`root/tools/avbtool.py` 是 Python 2 脚本，本机需换 Python 3 版 avbtool 才能解析/重签
++- 替换 p31 的 FDT 后是否能启动取决于 U-Boot 是否校验：若校验 p39 的 vbmeta（含 dtb hash），需要重签 vbmeta；内嵌 AVB0 也需要同步
++- 历史记录：直接 `dtc` 重编译 dtb 写回曾失败，原因很可能就在这里
++
++## 真机测试记录（第二轮）
++
++- 2026-12-13 02:50：5.10 内核（含 musb PIO、sdhci-r11p1、sc2730 regulator）+ 4.14 DTB → 启动失败（无 ADB），已 FDL2 恢复
++- 2026-12-13 02:53：5.10 内核 + 5.10 合并 DTB（p31 替换：原 SPRD 头 + 新 FDT + 原空 vbmeta/footer）→ 启动失败（无 ADB），已 FDL2 恢复 boot+dtb
++- 两轮均无内核日志可看（p11 只记录 U-Boot 早期，无串口硬件）
++
++失败原因怀疑（无串口无法定位）：
++
++1. 内核大小：4.14 Image 17.4MB 可启动，5.10 27MB。U-Boot 的加载缓冲区限制未知
++2. ATF/TrustOS 接口：展讯 ATF 是 4.14 时代的，5.10 内核的 sip/smc 调用可能不兼容
++3. U-Boot 的 kernel_addr=0x8000 约定与 5.10 Image 的加载/入口
++
++裁剪尝试：禁用 DRM/SOUND/MEDIA/WLAN/BT 后 Image 仍 27.16MB（这些多为模块，不影响 Image 本体）。内核本体大小是 5.10 的固有增量，难以裁到 20MB 以下而不伤功能。
++
++## 大小假设验证（2026-12-13 03:10）
++
++用 4.14 内核做对照实验：
++
++| 测试 | Image 大小 | 结果 |
++| --- | --- | --- |
++| 原版 4.14 | 17.4MB | 启动 ✓ |
++| 4.14 + BTRFS/XFS/BT/NF_TABLES 等 | 20.2MB | 启动 ✓ |
++| 4.14 + 3MB 静态填充 | 23.3MB | 启动 ✓（#17，65s） |
++| 4.14 + 8MB 静态填充 | 28.6MB | 启动 ✓（67s） |
++| 5.10 裁剪版 | 27.2MB | 失败 ✗ |
++
++**结论：U-Boot 加载大小限制不是 5.10 失败的原因**（28.6MB 的 4.14 内核正常启动，比 5.10 还大）。
++
++失败原因进一步收窄到：ATF/TrustOS 接口（PSCI/sip 调用约定）、或 5.10 内核的早期启动路径与展讯平台的兼容性。
++
++下一步：用极简 5.10 内核（只保留 CPU/内存/GIC/timer/串口，禁用所有其他驱动）再测——如果仍失败，基本可以确定是启动协议/ATF 层面，需要串口才能继续定位。
++
++## 5.10 启动失败矩阵（2026-12-13 03:30 最终）
++
++| # | 内核 | DTB | 结果 |
++| --- | --- | --- | --- |
++| 1 | 5.10（EFI，PE 头） | 4.14 原厂 | 失败 ✗ |
++| 2 | 5.10（EFI，PE 头） | 5.10 合并 | 失败 ✗ |
++| 3 | 5.10（noEFI，纯 Image 头） | 5.10 合并 | 失败 ✗ |
++| 4 | 5.10（noEFI） | 4.14 原厂 | 失败 ✗ |
++| 5 | 5.10（noEFI + text_offset 0x80000，与 4.14 头一致） | 4.14 原厂 | 失败 ✗ |
++
++5 种组合全部失败，每次都需要 FDL2 恢复。4.14 对照实验（17.4MB / 20.2MB / 23.3MB / 28.6MB）全部正常启动，证明：
++
++- boot 流程/AVB/分区写入本身没有问题
++- 大小限制不是原因（28.6MB 都能启动）
++- EFI/PE 头、text_offset、DTB 组合都不是原因
++
++**失败发生在 5.10 内核与展讯 U-Boot/ATF/TrustOS 的兼容层面，且早于 sysdump 初始化（p41 无 5.10 崩溃记录）。**
++
++## 阻塞点
++
++没有串口日志，无法看到 5.10 内核在 ATF/早期初始化阶段的具体崩溃点。继续排查需要：
++
++1. UART 测试点（U-Boot 的串口 0x70100000，需要拆机飞线接 USB-TTL）
++2. 或者展讯的 ATF/TrustOS 源码（确认 PSCI/sip 接口版本）
++
++当前状态下无法继续盲试（每次都需要物理按键恢复，且无信息增量）。
++
++## 2026-12-13 04:xx 关键进展与结论
++
++### 振动信号误判（重要）
++
++- 最初的"振动了"信号是**手表开机自带振动**，不是我们的调试信号（无振动内核对照实验证实）
++- 用 FF 测试程序（/tmp/opencode/fftest5.c，静态交叉编译）证明振动器可连续工作（3 次）
++- 结论：振动不可作为内核启动信号
++
++### kexec 路径验证（结论：本机 kexec 不可用）
++
++- 4.14 内核启用 KEXEC + PROC_KCORE（编译 #21/#22），交叉编译静态 kexec-tools（aarch64-linux-gnu-gcc）
++- kptr_restrict=2 导致 kallsyms 符号清零 → kexec -l 失败；`echo 0 > /proc/sys/kernel/kptr_restrict` 后加载成功（kexec_loaded=1）
++- **4.14 对照实验**：kexec -e 加载 4.14 自身 → 设备消失后 29 秒 ADB 回来，uptime=58 秒（完整 U-Boot 启动时间）
++- 结论：**kexec -e 实际变成了普通重启**（kexec 切换机制在展讯平台不工作，即使加载同版本内核）
++- 因此无法用 kexec 绕过 U-Boot 验证 5.10
++
++### 5.10 启动验证的最终状态
++
++- 5.10 内核在 U-Boot 加载后不启动（5 种组合 + 简化 DTB + 跳过多设备注册均无效）
++- 之前的 USB 枚举（18d1:4ee8）是 4.14 的 adbd，不是 5.10
++- 无串口 + kexec 不可用 + p41 sysdump 不记录 5.10 崩溃 → **无法定位 5.10 的早期启动失败点**
++
++### 已完成的移植资产（可复用）
++
++| 资产 | 状态 |
++| --- | --- |
++| 5.10 内核树 + 编译链路 | ✅（clang 23 + extract-cert OpenSSL3 补丁） |
++| QEMU 验证 | ✅（5.10.272 正常启动） |
++| 驱动移植 | musb_sprd(PIO)、phy-sprd-sharkl5、sdhci-r11p1、sc2730-regulator、ashmem、ion、g_serial |
++| DTS 合并 | PMIC(sc2730/vddemmccore) + eMMC 节点 |
++| 真机验证工具 | fftest5（FF 振动测试）、kexec-static（交叉编译）、振动信号框架 |
++
++### 下一步（需要硬件或新思路）
++
++1. **UART 飞线**（U-Boot 串口 0x70100000）——唯一能直接看 5.10 启动日志的方法
++2. 或调试 kexec 的段布局（ARM64 kexec-tools 的 mem 范围/页偏移）
++3. 或接受当前边界：5.10 在展讯 U-Boot 加载后的启动兼容性无法在没有串口的条件下解决
++
++## 风险与边界
+ 
++- 每次刷入失败都需要物理操作进 BROM 恢复（侧键 + USB）
++- p31 替换比 boot 风险高（dtb 不对会同时挂掉 4.14）
++- Android 9 用户态与 5.10 内核的兼容层（ashmem/ion/lmk）是完整启动的硬门槛
+diff --git a/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts b/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
+index 5c32c1596..381007b6a 100644
+--- a/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
++++ b/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
+@@ -24,6 +24,16 @@ memory@80000000 {
+ 		reg = <0x0 0x80000000 0x0 0x80000000>;
+ 	};
+ 
++	reserved-memory {
++		#address-cells = <0x2>;
++		#size-cells = <0x2>;
++		ranges;
++
++		pslog: pslog@9efc0000 {
++			reg = <0x0 0x9efc0000 0x0 0x40000>;
++		};
++	};
++
+ 	chosen {
+ 		stdout-path = "serial1:115200n8";
+ 		bootargs = "earlycon";
+@@ -37,3 +47,60 @@ &uart0 {
+ &uart1 {
+ 	status = "okay";
+ };
++
++&{/soc} {
++	adi_bus: spi@32100000 {
++		compatible = "sprd,sharkl5-adi";
++		reg = <0 0x32100000 0 0x100000>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++		status = "okay";
++
++		pmic: pmic@0 {
++			compatible = "sprd,sc2730";
++			reg = <0>;
++			spi-max-frequency = <25000000>;
++			interrupts = <GIC_SPI 173 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-controller;
++			#interrupt-cells = <2>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			regulators: power-controller@1800 {
++				compatible = "sprd,sc27xx-regulator", "sprd,sc2730-regulator";
++				reg = <0x1800>;
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				vddemmccore: LDO_VDDEMMCCORE {
++					regulator-name = "vddemmccore";
++					regulator-min-microvolt = <1200000>;
++					regulator-max-microvolt = <3750000>;
++					regulator-ramp-delay = <25000>;
++				};
++			};
++		};
++	};
++
++	mmc@71400000 {
++		compatible = "sprd,sdhci-r11";
++		reg = <0 0x71400000 0 0x1000>;
++		interrupts = <GIC_SPI 10 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&ap_clk CLK_EMMC_2X>, <&ap_clk CLK_EMMC_EB>;
++		clock-names = "sdio", "enable";
++		bus-width = <8>;
++		non-removable;
++		no-sd;
++		no-sdio;
++		cap-mmc-hw-reset;
++		mmc-hs400-1_8v;
++		mmc-hs200-1_8v;
++		mmc-ddr-1_8v;
++		sprd,phy-delay-mmc-hs400 = <0x4b 0x72 0x38 0x38>;
++		sprd,phy-delay-mmc-hs200 = <0x7f 0xde 0xca 0xca>;
++		sprd,phy-delay-mmc-ddr52 = <0x30 0x27 0x19 0x19>;
++		sprd,phy-delay-mmc-highspeed = <0x7f 0x40 0x40 0x40>;
++		vmmc-supply = <&vddemmccore>;
++		status = "okay";
++	};
++};
+diff --git a/arch/arm64/kernel/head.S b/arch/arm64/kernel/head.S
+index 4d1679e78..16253e2d4 100644
+--- a/arch/arm64/kernel/head.S
++++ b/arch/arm64/kernel/head.S
+@@ -73,7 +73,7 @@ _head:
+ 	b	primary_entry			// branch to kernel start, magic
+ 	.long	0				// reserved
+ #endif
+-	.quad	0				// Image load offset from start of RAM, little-endian
++	.quad	0x80000				// Image load offset from start of RAM, little-endian (match 4.14 U-Boot)
+ 	le64sym	_kernel_size_le			// Effective size of kernel image, little-endian
+ 	le64sym	_kernel_flags_le		// Informative flags, little-endian
+ 	.quad	0				// reserved
+@@ -103,6 +103,28 @@ pe_header:
+ 	 *  x24        __primary_switch() .. relocate_kernel()  current RELR displacement
+ 	 */
+ SYM_CODE_START(primary_entry)
++	/*
++	 * 调试：MMU 未开时直接写物理内存，留下入口魔数。
++	 * 4.14 取证内核会在 0x9efe0010 附近读取 0xdeadbeef。
++	 */
++	mov	w10, #0xbeef
++	movk	w10, #0xdead, lsl #16
++	movz	x9, #0x9efc, lsl #16
++	movk	x9, #0x0010
++	str	w10, [x9]
++	movk	x9, #0x8010
++	str	w10, [x9]
++	movz	x9, #0x9efe, lsl #16
++	movk	x9, #0x0010
++	str	w10, [x9]
++	movk	x9, #0x8010
++	str	w10, [x9]
++	movz	x9, #0x9eff, lsl #16
++	movk	x9, #0x0010
++	str	w10, [x9]
++	movk	x9, #0x8010
++	str	w10, [x9]
++
+ 	bl	preserve_boot_args
+ 	bl	init_kernel_el			// w0=cpu_boot_mode
+ 	adrp	x23, __PHYS_OFFSET
+diff --git a/drivers/mfd/sprd-sc27xx-spi.c b/drivers/mfd/sprd-sc27xx-spi.c
+index 6b7956604..53518c17d 100644
+--- a/drivers/mfd/sprd-sc27xx-spi.c
++++ b/drivers/mfd/sprd-sc27xx-spi.c
+@@ -5,6 +5,7 @@
+ 
+ #include <linux/interrupt.h>
+ #include <linux/kernel.h>
++#include <linux/kmsg_dump.h>
+ #include <linux/module.h>
+ #include <linux/mfd/core.h>
+ #include <linux/mfd/sc27xx-pmic.h>
+@@ -140,6 +141,14 @@ static const struct regmap_config sprd_pmic_config = {
+ 	.max_register = 0xffff,
+ };
+ 
++static int __init sprd_pmic_late_init(void)
++{
++	pr_info("EARLYLOG: sc27xx late_initcall reached\n");
++	kmsg_dump(KMSG_DUMP_OOPS);
++	return 0;
++}
++late_initcall(sprd_pmic_late_init);
++
+ static int sprd_pmic_probe(struct spi_device *spi)
+ {
+ 	struct sprd_pmic *ddata;
+@@ -152,6 +161,9 @@ static int sprd_pmic_probe(struct spi_device *spi)
+ 		return -EINVAL;
+ 	}
+ 
++	pr_info("EARLYLOG: sc27xx probe entry\n");
++	kmsg_dump(KMSG_DUMP_OOPS);
++
+ 	ddata = devm_kzalloc(&spi->dev, sizeof(*ddata), GFP_KERNEL);
+ 	if (!ddata)
+ 		return -ENOMEM;
+@@ -196,12 +208,18 @@ static int sprd_pmic_probe(struct spi_device *spi)
+ 		return ret;
+ 	}
+ 
++	pr_info("EARLYLOG: sc27xx before populate\n");
++	kmsg_dump(KMSG_DUMP_OOPS);
++
+ 	ret = devm_of_platform_populate(&spi->dev);
+ 	if (ret) {
+ 		dev_err(&spi->dev, "Failed to populate sub-devices %d\n", ret);
+ 		return ret;
+ 	}
+ 
++	pr_info("EARLYLOG: sc27xx after populate\n");
++	kmsg_dump(KMSG_DUMP_OOPS);
++
+ 	device_init_wakeup(&spi->dev, true);
+ 	return 0;
+ }
+@@ -232,6 +250,7 @@ static SIMPLE_DEV_PM_OPS(sprd_pmic_pm_ops, sprd_pmic_suspend, sprd_pmic_resume);
+ 
+ static const struct of_device_id sprd_pmic_match[] = {
+ 	{ .compatible = "sprd,sc2731", .data = &sc2731_data },
++	{ .compatible = "sprd,sc2730", .data = &sc2731_data },
+ 	{},
+ };
+ MODULE_DEVICE_TABLE(of, sprd_pmic_match);
+diff --git a/drivers/mmc/host/sdhci-sprd.c b/drivers/mmc/host/sdhci-sprd.c
+index 3ea5402ee..e7ef6f2d7 100644
+--- a/drivers/mmc/host/sdhci-sprd.c
++++ b/drivers/mmc/host/sdhci-sprd.c
+@@ -731,6 +731,7 @@ static int sdhci_sprd_remove(struct platform_device *pdev)
+ 
+ static const struct of_device_id sdhci_sprd_of_match[] = {
+ 	{ .compatible = "sprd,sdhci-r11", },
++	{ .compatible = "sprd,sdhc-r11p1", },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, sdhci_sprd_of_match);
+diff --git a/drivers/regulator/Kconfig b/drivers/regulator/Kconfig
+index e16967d9f..354173838 100644
+--- a/drivers/regulator/Kconfig
++++ b/drivers/regulator/Kconfig
+@@ -982,6 +982,13 @@ config REGULATOR_S5M8767
+ 	 via I2C bus. S5M8767A have 9 Bucks and 28 LDOs output and
+ 	 supports DVS mode with 8bits of output voltage control.
+ 
++config REGULATOR_SC2730
++	tristate "Spreadtrum SC2730 power regulator driver"
++	depends on MFD_SC27XX_PMIC || COMPILE_TEST
++	help
++	  This driver provides support for the voltage regulators on the
++	  SC2730 PMIC.
++
+ config REGULATOR_SC2731
+ 	tristate "Spreadtrum SC2731 power regulator driver"
+ 	depends on MFD_SC27XX_PMIC || COMPILE_TEST
+diff --git a/drivers/spi/spi-sprd-adi.c b/drivers/spi/spi-sprd-adi.c
+index f01610824..a5857964c 100644
+--- a/drivers/spi/spi-sprd-adi.c
++++ b/drivers/spi/spi-sprd-adi.c
+@@ -559,6 +559,9 @@ static const struct of_device_id sprd_adi_of_match[] = {
+ 	{
+ 		.compatible = "sprd,sc9860-adi",
+ 	},
++	{
++		.compatible = "sprd,sharkl5-adi",
++	},
+ 	{ },
+ };
+ MODULE_DEVICE_TABLE(of, sprd_adi_of_match);
+diff --git a/drivers/staging/android/Kconfig b/drivers/staging/android/Kconfig
+index 549120c5d..1add9b536 100644
+--- a/drivers/staging/android/Kconfig
++++ b/drivers/staging/android/Kconfig
+@@ -27,6 +27,11 @@ config DEBUG_KINFO
+ 
+ source "drivers/staging/android/ion/Kconfig"
+ 
++config LOWMEMORYKILLER
++	bool "Low memory killer"
++	help
++	  Android low memory killer.
++
+ endif # if ANDROID
+ 
+ endmenu
+diff --git a/drivers/staging/android/Makefile b/drivers/staging/android/Makefile
+index ca5df9abd..7c9f0132b 100644
+--- a/drivers/staging/android/Makefile
++++ b/drivers/staging/android/Makefile
+@@ -5,3 +5,4 @@ obj-y					+= ion/
+ 
+ obj-$(CONFIG_ASHMEM)			+= ashmem.o
+ obj-$(CONFIG_DEBUG_KINFO)	+= debug_kinfo.o
++obj-$(CONFIG_LOWMEMORYKILLER) += lowmemorykiller.o
+diff --git a/drivers/usb/musb/Kconfig b/drivers/usb/musb/Kconfig
+index 4d61df6a9..7197f2375 100644
+--- a/drivers/usb/musb/Kconfig
++++ b/drivers/usb/musb/Kconfig
+@@ -61,6 +61,18 @@ endchoice
+ 
+ comment "Platform Glue Layer"
+ 
++config USB_MUSB_SPRD
++	bool 'SPRD platforms'
++	depends on ARCH_SPRD || COMPILE_TEST
++	help
++	  Enable this to support the SPRD MUSB that is part of gadget.
++
++config USB_SPRD_DMA
++	bool 'SPRD DMA support'
++	depends on USB_MUSB_SPRD
++	help
++	  Enable SPRD MUSB DMA support.
++
+ config USB_MUSB_SUNXI
+ 	tristate "Allwinner (sunxi)"
+ 	depends on ARCH_SUNXI
+diff --git a/drivers/usb/musb/Makefile b/drivers/usb/musb/Makefile
+index 932247360..f8a13964d 100644
+--- a/drivers/usb/musb/Makefile
++++ b/drivers/usb/musb/Makefile
+@@ -34,5 +34,6 @@ obj-$(CONFIG_USB_MUSB_MEDIATEK)      		+= mediatek.o
+ musb_hdrc-$(CONFIG_USB_INVENTRA_DMA)		+= musbhsdma.o
+ musb_hdrc-$(CONFIG_USB_TI_CPPI_DMA)		+= cppi_dma.o
+ musb_hdrc-$(CONFIG_USB_TUSB_OMAP_DMA)		+= tusb6010_omap.o
++musb_hdrc-$(CONFIG_USB_SPRD_DMA)		+= sprd_musbhsdma.o
+ musb_hdrc-$(CONFIG_USB_UX500_DMA)		+= ux500_dma.o
+ musb_hdrc-$(CONFIG_USB_TI_CPPI41_DMA)		+= musb_cppi41.o
+diff --git a/drivers/usb/phy/Kconfig b/drivers/usb/phy/Kconfig
+index ef4787cd3..185d34b38 100644
+--- a/drivers/usb/phy/Kconfig
++++ b/drivers/usb/phy/Kconfig
+@@ -193,3 +193,10 @@ config JZ4770_PHY
+ 	  on the JZ-series and X-series SoCs from Ingenic.
+ 
+ endmenu
++
++config USB_SPRD_PHY
++	tristate "Spreadtrum Sharkl5 USB PHY"
++	select USB_PHY
++	select EXTCON
++	help
++	  Enable this to support the Spreadtrum Sharkl5 USB PHY.
+diff --git a/drivers/usb/phy/Makefile b/drivers/usb/phy/Makefile
+index b352bdbe8..61db1f44f 100644
+--- a/drivers/usb/phy/Makefile
++++ b/drivers/usb/phy/Makefile
+@@ -25,3 +25,4 @@ obj-$(CONFIG_USB_ULPI)			+= phy-ulpi.o
+ obj-$(CONFIG_USB_ULPI_VIEWPORT)		+= phy-ulpi-viewport.o
+ obj-$(CONFIG_KEYSTONE_USB_PHY)		+= phy-keystone.o
+ obj-$(CONFIG_JZ4770_PHY)		+= phy-jz4770.o
++obj-$(CONFIG_USB_SPRD_PHY) += phy-sprd-sharkl5.o
+diff --git a/fs/pstore/ram.c b/fs/pstore/ram.c
+index f12394457..cfb893a19 100644
+--- a/fs/pstore/ram.c
++++ b/fs/pstore/ram.c
+@@ -22,6 +22,7 @@
+ #include <linux/of.h>
+ #include <linux/of_address.h>
+ #include <linux/of_reserved_mem.h>
++#include <linux/kmsg_dump.h>
+ #include "internal.h"
+ 
+ #define RAMOOPS_KERNMSG_HDR "===="
+@@ -847,6 +848,10 @@ static int ramoops_probe(struct platform_device *pdev)
+ 		goto fail_buf;
+ 	}
+ 
++	pr_info("EARLYLOG: ramoops registered at 0x%llx size 0x%lx\n",
++		(unsigned long long)cxt->phys_addr, cxt->size);
++	kmsg_dump(KMSG_DUMP_OOPS);
++
+ 	/*
+ 	 * Update the module parameter variables as well so they are visible
+ 	 * through /sys/module/ramoops/parameters/
+diff --git a/init/main.c b/init/main.c
+index 98d090973..aa3ed8849 100644
+--- a/init/main.c
++++ b/init/main.c
+@@ -30,6 +30,7 @@
+ #include <linux/acpi.h>
+ #include <linux/bootconfig.h>
+ #include <linux/console.h>
++#include <linux/kmsg_dump.h>
+ #include <linux/nmi.h>
+ #include <linux/percpu.h>
+ #include <linux/kmod.h>
+@@ -814,6 +815,82 @@ void __init __weak arch_call_rest_init(void)
+ 	rest_init();
+ }
+ 
++#define SPRD_PSLOG_BASE		0x9efc0000UL
++#define SPRD_PSLOG_SIZE		0x40000UL
++#define SPRD_PSLOG_ZONE		0x8000UL
++#define SPRD_PSLOG_SLOTS	6
++
++struct sprd_pslog_hdr {
++	u32 sig;
++	s32 start;
++	s32 size;
++} __packed;
++
++static struct kmsg_dumper sprd_pslog_dumper;
++static const char *sprd_pslog_tag = "boot";
++static int sprd_pslog_slot;
++
++/*
++ * 把当前 printk 环形缓冲写成 ramoops 认识的持久记录。
++ * 4.14 的 ramoops 只认 sig/start/size 三个头字段，数据为明文。
++ */
++static void sprd_pslog_dump(struct kmsg_dumper *dumper,
++			    enum kmsg_dump_reason reason)
++{
++	struct sprd_pslog_hdr *h;
++	char *data;
++	size_t off, room, len = 0;
++	size_t tlen;
++
++	h = (struct sprd_pslog_hdr *)__va(SPRD_PSLOG_BASE +
++					  sprd_pslog_slot * SPRD_PSLOG_ZONE);
++	data = (char *)h + sizeof(*h);
++
++	/* 先让旧记录失效，防止写一半被重启后读到坏记录 */
++	h->sig = 0;
++	barrier();
++
++	off = strlen("SPRDPSLOG ");
++	memcpy(data, "SPRDPSLOG ", off);
++	tlen = strlen(sprd_pslog_tag);
++	if (tlen > 64)
++		tlen = 64;
++	memcpy(data + off, sprd_pslog_tag, tlen);
++	off += tlen;
++	data[off++] = '\n';
++
++	room = SPRD_PSLOG_ZONE - sizeof(*h) - off;
++	if (room > 0)
++		kmsg_dump_get_buffer(dumper, true, data + off, room, &len);
++
++	h->start = 0;
++	h->size = off + len;
++	barrier();
++	h->sig = 0x43474244;
++
++	sprd_pslog_slot = (sprd_pslog_slot + 1) % SPRD_PSLOG_SLOTS;
++}
++
++static void __init sprd_pslog_mark(const char *tag)
++{
++	sprd_pslog_tag = tag;
++	kmsg_dump(KMSG_DUMP_OOPS);
++}
++
++static void __init sprd_pslog_reserve(void)
++{
++	memblock_reserve(SPRD_PSLOG_BASE, SPRD_PSLOG_SIZE);
++}
++
++static int __init sprd_pslog_init(void)
++{
++	sprd_pslog_dumper.dump = sprd_pslog_dump;
++	sprd_pslog_dumper.max_reason = KMSG_DUMP_MAX;
++	if (kmsg_dump_register(&sprd_pslog_dumper))
++		pr_err("SPRDPSLOG: register failed\n");
++	return 0;
++}
++
+ asmlinkage __visible void __init __no_sanitize_address start_kernel(void)
+ {
+ 	char *command_line;
+@@ -837,6 +914,7 @@ asmlinkage __visible void __init __no_sanitize_address start_kernel(void)
+ 	pr_notice("%s", linux_banner);
+ 	early_security_init();
+ 	setup_arch(&command_line);
++	sprd_pslog_reserve();
+ 	setup_boot_config(command_line);
+ 	setup_command_line(command_line);
+ 	setup_nr_cpu_ids();
+@@ -867,10 +945,13 @@ asmlinkage __visible void __init __no_sanitize_address start_kernel(void)
+ 	 * kmem_cache_init()
+ 	 */
+ 	setup_log_buf(0);
++	sprd_pslog_init();
++	sprd_pslog_mark("log_buf");
+ 	vfs_caches_init_early();
+ 	sort_main_extable();
+ 	trap_init();
+ 	mm_init();
++	sprd_pslog_mark("mm_init");
+ 	poking_init();
+ 	ftrace_init();
+ 
+@@ -949,6 +1030,7 @@ asmlinkage __visible void __init __no_sanitize_address start_kernel(void)
+ 	 * this. But we do want output early, in case something goes wrong.
+ 	 */
+ 	console_init();
++	sprd_pslog_mark("console_init");
+ 	if (panic_later)
+ 		panic("Too many boot %s vars at `%s'", panic_later,
+ 		      panic_param);
+@@ -1259,6 +1341,9 @@ static void __init do_initcalls(void)
+ 		/* Parser modifies command_line, restore it each time */
+ 		strcpy(command_line, saved_command_line);
+ 		do_initcall_level(level, command_line);
++		pr_info("EARLYLOG: initcall level %d (%s) done\n",
++			level, initcall_level_names[level]);
++		sprd_pslog_mark(initcall_level_names[level]);
+ 	}
+ 
+ 	kfree(command_line);
+diff --git a/scripts/extract-cert.c b/scripts/extract-cert.c
+index 71b298023..e0122ac28 100644
+--- a/scripts/extract-cert.c
++++ b/scripts/extract-cert.c
+@@ -121,33 +121,9 @@ int main(int argc, char **argv)
+ 		fclose(f);
+ 		exit(0);
+ 	} else if (!strncmp(cert_src, "pkcs11:", 7)) {
+-#ifdef OPENSSL_IS_BORINGSSL
+-		ERR(1, "BoringSSL does not support extracting from PKCS#11");
++		/* PKCS#11 ENGINE API removed from OpenSSL 3; not needed for this build */
++		ERR(1, "PKCS#11 not supported in this build");
+ 		exit(1);
+-#else
+-		ENGINE *e;
+-		struct {
+-			const char *cert_id;
+-			X509 *cert;
+-		} parms;
+-
+-		parms.cert_id = cert_src;
+-		parms.cert = NULL;
+-
+-		ENGINE_load_builtin_engines();
+-		drain_openssl_errors();
+-		e = ENGINE_by_id("pkcs11");
+-		ERR(!e, "Load PKCS#11 ENGINE");
+-		if (ENGINE_init(e))
+-			drain_openssl_errors();
+-		else
+-			ERR(1, "ENGINE_init");
+-		if (key_pass)
+-			ERR(!ENGINE_ctrl_cmd_string(e, "PIN", key_pass, 0), "Set PKCS#11 PIN");
+-		ENGINE_ctrl_cmd(e, "LOAD_CERT_CTRL", 0, &parms, NULL, 1);
+-		ERR(!parms.cert, "Get X.509 from PKCS#11");
+-		write_cert(parms.cert);
+-#endif
+ 	} else {
+ 		BIO *b;
+ 		X509 *x509;

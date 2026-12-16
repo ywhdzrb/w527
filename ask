@@ -1,0 +1,92 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# ask —— 极简 AI 智能体：对话 + shell 工具循环
+#
+# 用法:
+#   ask "现在几点"            单次问答
+#   ask "打开 WiFi 看一下状态"  需要操作设备时 AI 会输出 sh 代码块，脚本自动执行并把结果回传
+#
+# 配置:
+#   echo 'sk-xxx' > ~/.ask_key        DeepSeek API key
+#   可选环境变量: ASK_API / ASK_MODEL / ASK_TURNS（工具循环上限，默认 6）
+
+set -u
+
+KEY=$(cat "$HOME/.ask_key" 2>/dev/null)
+if [ -z "${KEY:-}" ]; then
+  echo "缺少 API key: echo 'sk-xxx' > ~/.ask_key"
+  exit 1
+fi
+
+API=${ASK_API:-https://api.deepseek.com/v1}
+MODEL=${ASK_MODEL:-deepseek-chat}
+MAX_TURNS=${ASK_TURNS:-6}
+
+read -r -d '' SYSTEM <<'EOF'
+你是安卓手表（UWS6152, Android 9, root）上的 AI 助手。用简体中文、简练回答。
+你有 root shell，可以执行任意命令操作这台设备，常用：
+- input tap X Y / input swipe X1 Y1 X2 Y2 800 / input text "xxx"
+- am start -n 包名/Activity / monkey -p 包名 1
+- screencap -p /data/local/tmp/x.png，然后 du 看大小
+- settings get/put、getprop、pm list packages、dumpsys
+当需要操作设备或查真实状态时，输出一个 ```sh 代码块，系统会执行并把输出返回。不要臆造命令输出。
+禁止执行 reboot、恢复出厂、清空 /data 等破坏性命令。
+EOF
+
+if [ $# -eq 0 ]; then
+  echo "用法: ask \"问题或指令\""
+  exit 1
+fi
+
+# 拼装消息
+history=$(jq -n --arg s "$SYSTEM" '[{role:"system",content:$s}]')
+for q in "$@"; do
+  history=$(jq --arg q "$q" '. + [{role:"user",content:$q}]' <<<"$history")
+done
+
+extract_sh() {
+  awk '/^```(sh|bash)?[[:space:]]*$/{f=1;next} /^```[[:space:]]*$/{f=0} f' <<<"$1"
+}
+
+for turn in $(seq 1 "$MAX_TURNS"); do
+  body=$(jq -n --arg m "$MODEL" --argjson msgs "$history" \
+    '{model:$m, messages:$msgs, temperature:0.3, max_tokens:1500}')
+  resp=$(curl -sS -m 90 "$API/chat/completions" \
+    -H "Authorization: Bearer $KEY" \
+    -H "Content-Type: application/json" \
+    --data-binary "$body") || { echo "网络错误"; exit 1; }
+
+  content=$(jq -r '.choices[0].message.content // empty' <<<"$resp" 2>/dev/null)
+  if [ -z "$content" ]; then
+    echo "API 错误: $(jq -r '.error.message // "返回为空"' <<<"$resp" 2>/dev/null | head -2)"
+    exit 1
+  fi
+
+  echo "$content"
+  history=$(jq --arg c "$content" '. + [{role:"assistant",content:$c}]' <<<"$history")
+
+  cmds=$(extract_sh "$content")
+  [ -z "$cmds" ] && exit 0
+
+  # 黑名单
+  if grep -qE 'reboot|wipe|format|rm -rf /[^d]|rm -rf /data$' <<<"$cmds"; then
+    echo "--- 已拦截疑似破坏性命令"
+    exit 1
+  fi
+
+  echo "--- 执行 ---"
+  echo "$cmds" | head -5
+  # 清掉 Termux 的库路径，否则系统二进制（dumpsys/wm）会加载错误版本的 liblzma
+  wrap="unset LD_LIBRARY_PATH LD_PRELOAD; export PATH=/system/bin:/system/xbin:/vendor/bin; $cmds"
+  if [ "$(id -u)" = "0" ]; then
+    out=$(bash -c "$wrap" 2>&1 | head -120)
+  else
+    out=$(su -c "$wrap" 2>&1 | head -120)
+  fi
+  echo "$out" | head -30
+  [ "$(wc -l <<<"$out")" -gt 30 ] && echo "...(截断，共 $(wc -l <<<"$out") 行)"
+
+  history=$(jq --arg r "命令输出:
+$out" '. + [{role:"user",content:$r}]' <<<"$history")
+done
+
+echo "--- 已达工具循环上限 ($MAX_TURNS)"
