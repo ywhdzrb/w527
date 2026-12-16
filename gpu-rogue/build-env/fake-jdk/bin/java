@@ -1,0 +1,4 @@
+#!/bin/sh
+echo 'openjdk version "1.8.0_292"' >&2
+echo 'OpenJDK Runtime Environment (build 1.8.0_292)' >&2
+exit 0

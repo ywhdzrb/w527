@@ -1,0 +1,112 @@
+on early-init
+    setprop service.adb.tcp.port 5555
+    # QEMU 无加密分区，zygote-start 需要 ro.crypto.state 三选一
+    setprop ro.crypto.state unencrypted
+    # rc 解析阶段 ro.zygote 为空 -> 不导入 /system/.../init.${ro.zygote}.rc；
+    # 这里补设属性并自行定义 zygote 服务（带 stdio_to_kmsg 方便调试）
+    setprop ro.zygote zygote64_32
+    write /proc/sys/kernel/printk_ratelimit 0
+    write /proc/sys/kernel/printk_ratelimit_burst 1000
+    # SwiftShader 4.1 的 Reactor JIT 在 SkiaGL 大量 shader 路径下 SEGV_ACCERR，改用旧 GLES 引擎
+    setprop debug.renderengine.backend gles
+
+# 无 KeyMint HAL 时 keystore2 会 abort，odsign 卡住 post-fs-data 的 wait_for_prop；
+# 直接置完成属性让 post-fs-data 继续走到 zygote-start
+on late-fs
+    setprop odsign.key.done 1
+    setprop odsign.verification.done 1
+
+service zygote /system/bin/app_process64 -Xzygote /system/bin --zygote --start-system-server --socket-name=zygote
+    class main
+    priority -20
+    user root
+    group root readproc reserved_disk
+    socket zygote stream 660 root system
+    socket usap_pool_primary stream 660 root system
+    task_profiles ProcessCapacityHigh MaxPerformance
+
+service zygote_secondary /system/bin/app_process32 -Xzygote /system/bin --zygote --socket-name=zygote_secondary --enable-lazy-preload
+    class main
+    priority -20
+    user root
+    group root readproc reserved_disk
+    socket zygote_secondary stream 660 root system
+    socket usap_pool_secondary stream 660 root system
+    task_profiles ProcessCapacityHigh MaxPerformance
+
+# 调试串口 shell：默认 console 服务在 post-fs 阶段会被 phh rw-system.sh 停掉，
+# late-fs 拉起 qshell 延迟 12s 接管串口
+service qshell /system/bin/sh -c "sleep 12; echo QSHELL_UP; exec /system/bin/sh"
+    class main
+    console
+    disabled
+    user shell
+    group shell log readproc
+    seclabel u:r:shell:s0
+    setenv HOSTNAME console
+
+on late-fs
+    start qshell
+    setprop debug.qemu.latefs 1
+    mkdir /data/anr 0777 system system
+    setprop debug.qemu.line3 1
+
+# system_server 启动早期会阻塞等 installd (AIDL)；init 的 on boot/class_start main 尚未执行到时
+# 先在 zygote-start 事件里把 installd 拉起
+on zygote-start
+    start installd
+    start vendor.health-hal-2-1
+    start vendor.keymaster-4-1
+    start vendor.audio-hal
+    start vendor.hwcomposer-2-3
+    start vendor.gralloc-3-0
+    insmod /vendor/pvrsrvkm.ko
+    setprop debug.qemu.zstart 1
+
+# graphics HAL：原义在独立 rc（android.hardware.graphics.*.rc），单独文件未生效
+service vendor.hwcomposer-2-3 /vendor/bin/hw/android.hardware.graphics.composer@2.3-service
+    class hal animation
+    interface android.hardware.graphics.composer@2.1::IComposer default
+    interface android.hardware.graphics.composer@2.2::IComposer default
+    interface android.hardware.graphics.composer@2.3::IComposer default
+    user system
+    group graphics drmrpc
+    capabilities SYS_NICE
+    seclabel u:r:shell:s0
+    onrestart restart surfaceflinger
+
+service vendor.gralloc-3-0 /vendor/bin/hw/android.hardware.graphics.allocator@3.0-service
+    class hal animation
+    interface android.hardware.graphics.allocator@3.0::IAllocator default
+    user system
+    group graphics drmrpc
+    capabilities SYS_NICE
+    seclabel u:r:shell:s0
+    onrestart restart surfaceflinger
+
+# vendor 分区文件无 security.selinux xattr / 无 vendor_file_contexts，不写 seclabel 时
+# ComputeContextFromExecutable 在 getfilecon 失败，Service::Start 在 fork 前返回错误（无日志无属性）
+service vendor.health-hal-2-1 /vendor/bin/hw/android.hardware.health@2.1-service
+    class hal charger
+    user system
+    group system
+    capabilities WAKE_ALARM BLOCK_SUSPEND
+    file /dev/kmsg w
+    seclabel u:r:shell:s0
+
+service vendor.keymaster-4-1 /vendor/bin/hw/android.hardware.keymaster@4.1-service
+    interface android.hardware.keymaster@4.0::IKeymasterDevice default
+    interface android.hardware.keymaster@4.1::IKeymasterDevice default
+    class early_hal
+    user system
+    group system drmrpc
+    seclabel u:r:shell:s0
+
+service vendor.audio-hal /vendor/bin/hw/android.hardware.audio.service
+    class hal
+    user audioserver
+    group audio camera drmrpc inet media mediadrm net_bt net_bt_admin net_bw_acct wakelock context_hub
+    capabilities BLOCK_SUSPEND
+    ioprio rt 4
+    task_profiles ProcessCapacityHigh HighPerformance
+    seclabel u:r:shell:s0

@@ -1,0 +1,196 @@
+diff --git a/KernelSU b/KernelSU
+index 205fa8e4b..239e1e887 160000
+--- a/KernelSU
++++ b/KernelSU
+@@ -1 +1 @@
+-Subproject commit 205fa8e4b609c2f14058089d4c06adce1b4817d7
++Subproject commit 239e1e8871b8fcd51a6e5b3002e0ba522fdd99fb-dirty
+diff --git a/Makefile b/Makefile
+index e19acc512..a8e7c9e5a 100644
+--- a/Makefile
++++ b/Makefile
+@@ -2,7 +2,7 @@
+ VERSION = 4
+ PATCHLEVEL = 14
+ SUBLEVEL = 98
+-EXTRAVERSION =-KawaiiSoraNeko
++EXTRAVERSION =
+ NAME = Petit Gorille
+ 
+ # *DOCUMENTATION*
+@@ -417,7 +417,7 @@ LINUXINCLUDE    := \
+ 		$(USERINCLUDE)
+ 
+ KBUILD_AFLAGS   := -D__ASSEMBLY__
+-KBUILD_CFLAGS   := -Wall -Werror -Wundef -Wstrict-prototypes -Wno-trigraphs \
++KBUILD_CFLAGS   := -Wall -Wundef -Wstrict-prototypes -Wno-trigraphs \
+ 		   -fno-strict-aliasing -fno-common -fshort-wchar \
+ 		   -Werror-implicit-function-declaration \
+ 		   -Wno-format-security \
+diff --git a/drivers/input/touchscreen/hynitron/hynitron_core.c b/drivers/input/touchscreen/hynitron/hynitron_core.c
+index d31f7c9a6..82c97bd1c 100644
+--- a/drivers/input/touchscreen/hynitron/hynitron_core.c
++++ b/drivers/input/touchscreen/hynitron/hynitron_core.c
+@@ -1366,7 +1366,19 @@ int hyn_irq_init(struct i2c_client *client)
+     //spin_lock_init(&hyn_ts_data->irq_lock);
+ 
+ 	hyn_ts_data->int_trigger_type	 =HYN_IRQ_TRIGGER_RISING_CONFIG;
+-    hyn_ts_data->pdata->irq_gpio_flags=((HYN_IRQ_TRIGGER_RISING_CONFIG)? IRQF_TRIGGER_RISING : IRQF_TRIGGER_FALLING);
++	/*
++	 * CST9217 的中断线是低电平有效（触摸期间保持低电平），vendor 原厂
++	 * 驱动使用电平触发（"Level trigger delay (us)"）。zdc 树原先配置为
++	 * 上升沿触发，只在中断释放时进入一次驱动，滑动过程中芯片不再触发
++	 * 中断，报点率跌到 6~7Hz，表现为滑动严重卡顿。改用低电平触发。
++	 */
++	/*
++	 * CST9217 的中断是脉冲式（触摸数据就绪时拉一个低脉冲）。
++	 * 上升沿只在脉冲结束后触发（等效于松手才响应），低电平触发在
++	 * 短脉冲下会被 GIC 错过，均导致滑动报点率极低。下降沿（脉冲
++	 * 起始）才是正确触发点。
++	 */
++	hyn_ts_data->pdata->irq_gpio_flags=IRQF_TRIGGER_FALLING;
+ 	hyn_ts_data->pdata->irq_gpio_flags|=IRQF_ONESHOT;
+ 	
+ 	/* Configure gpio to irq and request irq */
+diff --git a/drivers/input/touchscreen/hynitron/hynitron_i2c.c b/drivers/input/touchscreen/hynitron/hynitron_i2c.c
+index d11622c2b..4a36bd110 100644
+--- a/drivers/input/touchscreen/hynitron/hynitron_i2c.c
++++ b/drivers/input/touchscreen/hynitron/hynitron_i2c.c
+@@ -232,7 +232,7 @@ int cst3xx_i2c_write(struct i2c_client *client, unsigned char *buf, int len)
+             break; 
+ 	} 
+ 	
+-    printk("[HYN]cst3xx_i2c_write ret: %d, addr: 0x%X", ret, client->addr);
++    /* 原厂调试打印，每次 I2C 传输都输出，会显著拖慢触摸处理，已移除 */
+ 
+ 	return ret; 
+ }
+@@ -245,7 +245,7 @@ int cst3xx_i2c_read_register(struct i2c_client *client, unsigned char *buf, int
+ 
+     ret = cst3xx_i2c_read(client, buf, len);
+ 	
+-	printk("[HYN]cst3xx_i2c_read_register ret: %d, addr: 0x%X", ret, client->addr);
++	/* 同上，调试打印移除 */
+ 
+     return ret; 
+ } 
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index e20101487..6ae99a5df 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -81,3 +81,4 @@ OBJCOPYFLAGS_lkdtm_rodata_objcopy.o := \
+ targets += lkdtm_rodata.o lkdtm_rodata_objcopy.o
+ $(obj)/lkdtm_rodata_objcopy.o: $(obj)/lkdtm_rodata.o FORCE
+ 	$(call if_changed,objcopy)
++obj-y += psdump.o
+diff --git a/fs/ext4/super.c b/fs/ext4/super.c
+index f36bc4962..e79d8c590 100644
+--- a/fs/ext4/super.c
++++ b/fs/ext4/super.c
+@@ -1470,6 +1470,12 @@ static const match_table_t tokens = {
+ 	{Opt_test_dummy_encryption, "test_dummy_encryption"},
+ 	{Opt_nombcache, "nombcache"},
+ 	{Opt_nombcache, "no_mbcache"},	/* for backward compatibility */
++	/*
++	 * 展讯 fstab 以 inlinecrypt 挂载 userdata，本源码树没有该私有补丁。
++	 * 映射到 Opt_removed 只告警不报错，走标准 fscrypt 软件加解密，
++	 * 避免挂载失败导致 vold 把 /data 当成损坏数据格式化。
++	 */
++	{Opt_removed, "inlinecrypt"},
+ 	{Opt_removed, "check=none"},	/* mount option from ext2/3 */
+ 	{Opt_removed, "nocheck"},	/* mount option from ext2/3 */
+ 	{Opt_removed, "reservation"},	/* mount option from ext2/3 */
+diff --git a/fs/f2fs/super.c b/fs/f2fs/super.c
+index ed7d9e0f3..a3426b5a4 100644
+--- a/fs/f2fs/super.c
++++ b/fs/f2fs/super.c
+@@ -104,6 +104,7 @@ enum {
+ 	Opt_flush_merge,
+ 	Opt_noflush_merge,
+ 	Opt_nobarrier,
++	Opt_inlinecrypt,
+ 	Opt_fastboot,
+ 	Opt_extent_cache,
+ 	Opt_noextent_cache,
+@@ -163,6 +164,11 @@ static match_table_t f2fs_tokens = {
+ 	{Opt_flush_merge, "flush_merge"},
+ 	{Opt_noflush_merge, "noflush_merge"},
+ 	{Opt_nobarrier, "nobarrier"},
++	/*
++	 * 展讯 fstab 的 userdata 挂载带 inlinecrypt，本源码树无该私有补丁；
++	 * 接受并忽略，走标准 fscrypt 软件路径。
++	 */
++	{Opt_inlinecrypt, "inlinecrypt"},
+ 	{Opt_fastboot, "fastboot"},
+ 	{Opt_extent_cache, "extent_cache"},
+ 	{Opt_noextent_cache, "noextent_cache"},
+@@ -515,6 +521,9 @@ static int parse_options(struct super_block *sb, char *options)
+ 		case Opt_nobarrier:
+ 			set_opt(sbi, NOBARRIER);
+ 			break;
++		case Opt_inlinecrypt:
++			/* 无 inline crypt 补丁，忽略该选项，走软件 fscrypt */
++			break;
+ 		case Opt_fastboot:
+ 			set_opt(sbi, FASTBOOT);
+ 			break;
+diff --git a/include/misc/wcn_bus.h b/include/misc/wcn_bus.h
+index 3e6bad2c8..86397769c 100644
+--- a/include/misc/wcn_bus.h
++++ b/include/misc/wcn_bus.h
+@@ -182,10 +182,16 @@ union wcn_chn_config {
+ #endif
+ 
+ struct mchn_ops_t {
++	/*
++	 * 与展讯原厂 vendor 模块（sprdwl_ng.ko / sprdbt_tty.ko 等）的 ABI
++	 * 对齐：原厂结构里 channel 在前、hif_type 在后。字段顺序反了会让
++	 * vendor 模块注册的通道号被读成 hif_type（如 17/22），实际通道被
++	 * 读成 0，导致与内建 mdbg 通道（channel 0）冲突、WiFi 驱动 probe
++	 * 失败。指定初始化器按字段名赋值，交换顺序不影响内核内建驱动。
++	 */
++	int channel;
+ 	/* hardware interface type */
+ 	enum wcn_hard_intf_type hif_type;
+-	/* channel index for wf/bt/fm */
+-	int channel;
+ 	/* channel config paras */
+ #ifdef CONFIG_WCN_SIPC
+ 	union wcn_chn_config chn_config;
+@@ -239,7 +245,13 @@ struct sprdwcn_bus_ops {
+ 	int (*chn_deinit)(struct mchn_ops_t *ops);
+ 
+ 	enum wcn_hard_intf_type (*get_hwintf_type)(void);
+-	int (*get_bus_status)(void);
++	/*
++	 * 原厂 vendor 模块按 ABI 读取此结构：list_alloc 在偏移 40、
++	 * push_list 在偏移 56。zdc 树在此处多了一个 get_bus_status，
++	 * 导致 list_alloc 之后的所有函数指针整体偏移 8 字节，vendor 模块
++	 * 调用 list_alloc 时实际调到了 get_bus_status，WiFi 命令发送失败。
++	 * get_bus_status 移到结构末尾，保持内建代码可用。
++	 */
+ 
+ 	/*
+ 	 * For sdio:
+@@ -307,6 +319,8 @@ struct sprdwcn_bus_ops {
+ 	/* for wcn chip boot and download firmware */
+ 	int (*start_wcn)(enum wcn_sub_sys subsys);
+ 	int (*stop_wcn)(enum wcn_sub_sys subsys);
++	/* 为兼容内建代码保留，原厂 ABI 中不存在此字段 */
++	int (*get_bus_status)(void);
+ };
+ 
+ extern struct atomic_notifier_head wcn_reset_notifier_list;
+diff --git a/scripts/dtc/Makefile b/scripts/dtc/Makefile
+index ae39c56b6..ea9ff0110 100644
+--- a/scripts/dtc/Makefile
++++ b/scripts/dtc/Makefile
+@@ -15,7 +15,7 @@ ifeq ($(wildcard /usr/include/yaml.h),)
+ HOST_EXTRACFLAGS += -DNO_YAML
+ else
+ dtc-objs	+= yamltree.o
+-HOSTLDLIBS_dtc	:= -lyaml
++HOSTLOADLIBES_dtc	:= -lyaml
+ endif
+ 
+ # Generated files need one more search path to include headers in source tree

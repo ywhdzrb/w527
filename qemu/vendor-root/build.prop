@@ -1,0 +1,7 @@
+ro.vndk.version=32
+ro.vndk.lite=false
+ro.zygote.disable_gl_preload=true
+ro.hardware.egl=swiftshader
+ro.hardware.vulkan=swiftshader
+ro.hardware.hwcomposer=qemu
+ro.hardware.gralloc=qemu

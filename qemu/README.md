@@ -1,0 +1,1020 @@
+# W527 5.10 + Android 12 GSI 的 QEMU 验证环境
+
+在 QEMU `virt` 机器上运行 `kernel-5.10` 与 Android 12 GSI（phhusson v416
+squeak arm64-ab-vanilla），给 5.10 内核改动提供主机侧运行时回归。W527 真机离线时
+先用它验证内核通用部分与 Android 启动链路。
+
+能验证：Android 内核子系统（binder/ashmem、4.14 Android ion、SELinux、cgroup、bpf）、
+Android 12 启动流程（first-stage init、DT fstab、SELinux 策略运行时编译、second-stage
+init、console shell）、任何架构无关的内核改动。
+
+不能验证：展讯专有驱动（SharkL5 时钟、DPU/DSI、WCN、IOMMU、snd_soc/sprd、传感器），
+QEMU virt 没有对应硬件节点，这些驱动不会 probe。
+
+## 环境组成
+
+| 文件 / 目录 | 作用 |
+| --- | --- |
+| `Image-5.10-qemu` | 5.10 内核 Image（当前 `kernel-5.10` 树编译，含 QEMU virt 所需选项） |
+| `config-5.10-qemu` | 对应内核 `.config` 副本（W527 + QEMU 通用） |
+| `config-5.10-w527-before-qemu` | 加入 QEMU 选项前的纯 W527 `.config` 备份 |
+| `virt-qemu.dts` / `virt-qemu.dtb` | QEMU `virt` 设备树 + 注入的 DT fstab（见下文） |
+| `vendor-root/` / `vendor.img` | 256MiB vendor 分区（只放 SELinux 必需文件，见下文） |
+| `userdata.img` | 1GB ext4 数据分区（vdb，挂 `/data`） |
+| `start.sh` | 前台启动 QEMU（串口到终端，`--graphic` 开 GTK 窗口，`--timeout` 限时） |
+| `console.py` | 用 pty 驱动串口 shell 自动执行命令并保存日志，如 `./console.py "uname -a"` |
+| `build-kernel.sh` | 重编 `kernel-5.10` 并同步 `Image-5.10-qemu` 与 `.config` |
+| `logs/` | 启动与命令历史日志 |
+
+system 分区直接用 `/mnt/usb/data/W527-root/gsi/aosp12/system-squeak-arm64-ab-vanilla.img`，
+通过 `/tmp/opencode/qemu-system-overlay.qcow2`（qcow2 overlay，只读挂载）引用，
+不改动原镜像。overlay 丢了会自动重建。
+
+## 快速开始
+
+```bash
+cd ~/ldwj/w527/qemu
+./start.sh                                   # 串口到当前终端，Ctrl-C 退出
+./start.sh --graphic                         # 带 virtio-gpu 窗口（需桌面会话）
+./start.sh --timeout 30 --log logs/run.log
+./console.py "uname -a" "getprop ro.build.version.release"
+./build-kernel.sh                            # 改完 kernel-5.10 后重编
+```
+
+改内核后验证流程：改 `~/ldwj/w527/kernel-5.10` 源码，跑 `./build-kernel.sh`，
+再 `./console.py "..."` 或看启动日志。
+
+## 启动参数与分区映射
+
+QEMU 参数（`start.sh`）：
+
+```text
+-M virt,gic-version=3 -cpu cortex-a72 -smp 4 -m 4096 -no-reboot
+-kernel Image-5.10-qemu -dtb virt-qemu.dtb
+-append "console=ttyAMA0 earlycon=pl011,0x09000000 loglevel=6 root=/dev/vda ro init=/init \
+         androidboot.selinux=permissive androidboot.hardware=qemu"
+```
+
+块设备顺序：`vda` = system（GSI overlay，ro）、`vdb` = userdata（`/data`）、
+`vdc` = vendor（`/vendor`，ro）。另有 virtio-rng 与可选的 virtio-gpu/tablet/keyboard。
+
+内核配置在 W527 基础上增加了 4 项（对真机无害）：`CONFIG_VIRTIO_INPUT`、
+`CONFIG_DRM_VIRTIO_GPU`、`CONFIG_HW_RANDOM_VIRTIO`、`CONFIG_RTC_DRV_PL031`。
+其余所需项（`ARCH_SPRD` 之外的 ARM64 virt 支持、ARM_PSCI_FW、ARM_GIC_V3、PCI/PCI_HOST_GENERIC、
+VIRTIO_PCI/MMIO/BLK/NET、SERIAL_AMBA_PL011、EXT4、FUSE、OVERLAY_FS、SELINUX、CGROUPS、
+ASHMEM、ION、ANDROID_BINDER_IPC 等）原 W527 Android 配置里已有。
+
+## 关键设计
+
+GSI 镜像的 ext4 带 `orphan_file`（incompat 0x4000），5.10 ext4 不支持，所以
+system 只能 ro 挂载（`root=/dev/vda ro`）；写入全部落在 userdata 与 `/tmp`。
+
+GSI 的 system-as-root 镜像没有设备 fstab，Android 12 first-stage init 找不到 fstab 会
+`InitFatalReboot`。解决方式是利用 init 的 DT fstab 读取路径
+（`/proc/device-tree/firmware/android/fstab`）：用 QEMU `dumpdtb` 导出 virt 设备树，
+经 `virt-qemu.dts` 在根下加 `firmware/android` 节点：
+
+```dts
+firmware {
+    android {
+        compatible = "android,firmware";
+        fstab {
+            compatible = "android,fstab";
+            system { compatible = "android,system"; dev = "/dev/block/vda"; type = "ext4"; mnt_flags = "ro"; fsmgr_flags = "wait,first_stage_mount"; };
+            vendor { compatible = "android,vendor"; dev = "/dev/block/vdc"; type = "ext4"; mnt_flags = "ro"; fsmgr_flags = "wait,first_stage_mount"; };
+            data   { compatible = "android,data";   dev = "/dev/block/vdb"; type = "ext4"; mnt_flags = "noatime,nosuid,nodev"; fsmgr_flags = "wait,formattable"; };
+        };
+    };
+};
+```
+
+first-stage init 据此把 `vda` 挂到 `/system`、`vdc` 挂到 `/vendor`、`vdb` 挂到 `/data`，
+再 switch root 到 `/system`。
+
+GSI 没有 `/vendor` 的 SELinux 策略，init 运行时编译策略需要
+`/vendor/etc/selinux/plat_sepolicy_vers.txt` 等文件。`vendor-root/etc/selinux/` 放最小占位：
+
+- `plat_sepolicy_vers.txt` = `32.0`（与 GSI Android 12 平台版本一致）
+- `vendor_sepolicy.cil`、`plat_pub_versioned.cil`、`nonplat_sepolicy.cil`（空 CIL 占位）
+
+init 用 GSI 自带的 `plat_sepolicy.cil`/`system_ext_sepolicy.cil` 加上这些空 vendor 策略
+编译并加载成功（permissive 模式运行）。改 `vendor-root/` 后要删掉 `vendor.img` 重新生成
+（`start.sh` 检测到缺失会重建，也可以 `rm vendor.img` 后启动一次）。
+
+## 已验证（2026-12-16）
+
+5.10.245 在 QEMU virt 上启动到 Android 12 console shell，串口可交互：
+
+```text
+console:/ $ uname -a
+Linux (none) 5.10.245-g9536d991bb59-dirty #27 SMP PREEMPT Wed Dec 16 13:00:14 CST 2026 aarch64
+console:/ $ getprop ro.build.version.release
+12
+console:/ $ getprop ro.build.fingerprint
+google/treble_arm64_bvS/phhgsi_arm64_ab:12/SQ3A.220705.003.A1/221109:userdebug/test-keys
+console:/ $ id
+uid=2000(shell) gid=2000(shell) groups=2000(shell),1007(log),3009(readproc) context=u:r:shell:s0
+```
+
+启动日志关键节点（`logs/qemu-boot-6.log`）：`init first stage started` →
+`ReadFstabFromDt` 成功 → `Switching root to '/system'` → `SELinux policy` 编译加载成功 →
+`init second stage started` → servicemanager/hwservicemanager/audioserver 等 service 启动 →
+`console:/ $`。
+
+QEMU 环境已经抓到一个真机日志里很难看到的 5.10 bug 并修掉：4.14 ion 的
+`ion_system_heap_create()` 写外部 `heaps[0]`，该数组由 `sprd_ion_probe()` 延迟分配；
+QEMU 没有 `sprd,ion` 节点时数组为 NULL，device_initcall 阶段空指针 Oops 直接 panic。
+修改：不再写 `heaps[0]`，直接 `ion_device_add_heap(heap)`。
+
+## 当前状态（第二轮推进）
+
+vendor 目录已补：`build.prop`（`ro.vndk.version=32`、`ro.vndk.lite=false`、
+`ro.zygote.disable_gl_preload=true`）、`etc/vintf/manifest.xml`、
+`etc/init/qemu-vendor.rc`、空 `etc/selinux/*_property_contexts`。
+
+`qemu-vendor.rc` 做的事：
+
+- `on early-init`：`service.adb.tcp.port=5555`、`ro.crypto.state=unencrypted`（QEMU
+  无加密分区，zygote-start 条件之一）、`ro.zygote=zygote64_32`、放开 printk ratelimit
+- `on late-fs`：置 `odsign.key.done=1` 和 `odsign.verification.done=1`（无 KeyMint
+  HAL 时 odsign 永远等不到，卡住 post-fs-data 的 `wait_for_prop`）；启动 `qshell`
+  （延迟 12s 重开串口 shell，默认 `console` 服务在 post-fs 会被 phh `rw-system.sh` 停掉）
+- `on boot`：`stop surfaceflinger`（GSI 无 EGL 实现，SurfaceFlinger 一启动就 abort；
+  它的 rc 里有 `onrestart restart zygote`，会和 `netd.rc` 的 `onrestart restart zygote`
+  形成 zygote<->netd 重启死循环）
+- 定义 `zygote` / `zygote_secondary` 服务（带 `stdio_to_kmsg`）：GSI 没有设
+  `ro.zygote`，`import /system/etc/init/hw/init.${ro.zygote}.rc` 解析时为空不生效，
+  所以由 vendor rc 定义 zygote 服务
+
+已验证结果：`linkerconfig` 成功生成 `/linkerconfig/ld.config.txt`；zygote64/zygote
+进程能起来并进入 preload（logcat 可见 `Zygote : Preloading classes...` /
+`Verified 2763 classes from mainline modules`）；`/vendor/etc/vintf/manifest.xml`
+把 keystore2 的 SIGSEGV（getHidlInstances 空指针）改成了 SIGABRT。
+
+## 第三轮推进：zygote abort 根因与 system_server
+
+zygote 每约 15s 收 SIGABRT 的根因抓到了（`logcat -b main`）：
+
+```text
+F zygote64: jni_internal.cc:748] JNI FatalError called: (system_server) Not allowlisted (38): /dev/kmsg_debug
+F zygote64: runtime.cc:669] ... android::zygote::ForkCommon -> FileDescriptorTable::Create
+```
+
+zygote 本身 preload 已成功，死在这条路径上：vendor rc 里给 zygote 服务加的
+`stdio_to_kmsg` 让 init 把它的 stdout 接到 `/dev/kmsg_debug`，zygote fork
+system_server 时白名单检查拒绝该 fd。删掉 `zygote`/`zygote_secondary` 两处
+`stdio_to_kmsg` 后：zygote64/zygote 稳定运行，`system_server` 成功 fork（`ps` 可见
+`system 614 471 ... S system_server`）。
+
+system_server 继续启动时卡在等 `installd` AIDL 服务（servicemanager lazy start
+`ctl.interface_start aidl/installd` 返回 error 0x20，此时 init 还没走到
+`on boot` 的 `class_start main`）。vendor rc 加 `on zygote-start start installd`
+提前拉起 installd 后，`installd running`，system_server 继续（内存到 ~178MB，
+进入 system_server 的线程 dump 阶段）。`sys.boot_completed` 仍未置位，主要缺口是
+SurfaceFlinger（无 EGL 实现）和 KeyMint/audio 等 vendor HAL。
+
+## 第四轮：system_server 卡点
+
+修复 zygote/installd 后，`system_server` 稳定运行但每 1s 循环：
+
+```text
+W ServiceManager: Waited one second for SurfaceFlinger (is service started? are binder threads started and available?)
+I servicemanager: Since 'SurfaceFlinger' could not be found, trying to start it as a lazy AIDL service
+W libc: Unable to set property "ctl.interface_start" to "aidl/SurfaceFlinger": error code: 0x20
+```
+
+system_server 启动时阻塞等待 `SurfaceFlinger` 服务；SurfaceFlinger 因 GSI 无 EGL 实现被
+vendor rc 停掉（见第三轮），servicemanager 的 lazy start 又因 `ctl.interface_start`
+属性写入被拒（0x20）起不来。**不解决 SurfaceFlinger 就过不了这一步，`sys.boot_completed`
+不会置位。**
+
+尝试过的 SwiftShader 来源：Termux 的 `swiftshader_2025.06.25-2_aarch64.deb`（5MB）
+解包后只有 `libvk_swiftshader.so` + `vk_swiftshader_icd.json`（Vulkan ICD），没有
+EGL/GLES 库；Android 12 的 SurfaceFlinger 需要 EGL+GLES（或 ANGLE on Vulkan）。
+下一步从 Android 模拟器/cuttlefish 的 arm64 vendor 镜像提取 ANGLE（`libEGL_angle.so`/
+`libGLESv2_angle.so`）或旧版 `libEGL_swiftshader.so`/`libGLESv2_swiftshader.so`，
+放进 `/vendor/lib64/egl/` 并在 vendor build.prop 设 `ro.hardware.egl=...`。
+
+## 第五轮：ANGLE + SwiftShader 尝试
+
+从 AOSP arm64-v8a-31_r03 模拟器镜像（`dl/arm64-31.zip`，635MB）的 vendor 分区提取
+ANGLE 库：`libEGL_angle.so`、`libGLESv2_angle.so`、`libGLESv1_CM_angle.so` 放到
+`vendor-root/lib64/egl/`；从 Termux 取 `libvk_swiftshader.so`（Vulkan 软件 ICD）、
+`libc++_shared.so`、`libandroid-shmem.so` 放到 `vendor-root/lib64/`，
+`/vendor/etc/vulkan/icd.d/vk_swiftshader_icd.json` 指向它；vendor build.prop 加
+`ro.hardware.egl=angle`、`ro.hardware.vulkan=swiftshader`；去掉 `on boot stop
+surfaceflinger`；vendor.img 扩到 64MB。
+
+结果：SurfaceFlinger 越过了「couldn't find an OpenGL ES implementation」，ANGLE 加载
+成功并进入 `GLESRenderEngine::chooseEglConfig`，但随后 abort：
+
+```text
+Abort message: 'no suitable EGLConfig found, giving up'
+  #03 GLESRenderEngine::chooseEglConfig
+  #04 SkiaGLRenderEngine::create
+```
+
+Termux 的 libvk_swiftshader.so 不支持 Android WINDOW surface（无
+VK_KHR_android_surface WSI），ANGLE 给出的 EGLConfig 不满足 SurfaceFlinger 要求
+（需要 EGL_PBUFFER_BIT|EGL_WINDOW_BIT + RGBA8888）。surfaceflinger 仍重启 → 它
+rc 里的 `onrestart restart zygote` 再次引发 zygote/netd 重启循环（所以之前才 stop 它）。
+下一步：换支持 Android WSI 的 Vulkan/EGL 实现（模拟器 vulkan.ranchu 需 goldfish
+pipe 设备不可用；要么给 SwiftShader 补 VK_KHR_android_surface，要么找旧版
+libEGL_swiftshader.so/GLES 库），或试 SurfaceFlinger 的 Vulkan/skia 后端属性绕开
+EGLConfig 检查。
+
+## 第六轮：EGL shim 尝试
+
+为绕过 chooseEglConfig，用 NDK 编译了 `libEGL_swiftshader.so` shim（源码
+`/tmp/opencode/egl_shim.c`，转发全部 99 个 ANGLE EGL 符号，拦截 eglChooseConfig 去掉
+`EGL_WINDOW_BIT` 重试、eglGetConfigAttrib 伪造 WINDOW_BIT/ALPHA_SIZE=8/CAVEAT=NONE、
+eglCreateWindowSurface 失败回退 pbuffer）；`libGLESv2_swiftshader.so`/`libGLESv1_CM_swiftshader.so`
+是 ANGLE 库的 symlink，`ro.hardware.egl=swiftshader`。
+
+结果：shim 被加载（`libEGL: loaded /vendor/lib64/egl/libEGL_swiftshader.so`，
+`dlopen (libGLESv2_swiftshader.so) success`），但 ANGLE 在 Android 平台初始化 Vulkan
+失败：
+
+```text
+E libEGL: ANGLE Error:Display.cpp:878 (initialize): ANGLE Display::initialize error 0:
+  Internal Vulkan error (-3): Initialization of an object could not be completed for implementation-specific reasons
+W libEGL: eglInitialize(...) failed (EGL_NOT_INITIALIZED)
+```
+
+原因：ANGLE 的 Android Vulkan display（DisplayVkAndroid）需要 `VK_KHR_android_surface`，
+Termux 的 libvk_swiftshader.so 只支持 `VK_KHR_surface` + `VK_EXT_headless_surface`
+（strings 验证无 android_surface）。下一步要么在 shim 的 eglGetDisplay 里改为
+`eglGetPlatformDisplayEXT` 指定 ANGLE 的 headless/offscreen 平台（需确认该 ANGLE 构建
+支持），要么换支持 VK_KHR_android_surface 的 ICD，或试模拟器的 vulkan.ranchu
+（需 goldfish pipe 设备，QEMU virt 无）。
+
+## 第七轮：旧版 SwiftShader GLES 让 SurfaceFlinger 通过 EGL
+
+下载 AOSP API 29 老模拟器镜像（`dl/arm64-29.zip`，498MB），其 vendor 分区
+（`dl/e29/vendor-part.img`）带旧版 guest 端纯软件 GLES 库：`libEGL_swiftshader.so`
+（2.7MB）、`libGLESv2_swiftshader.so`（14MB）、`libGLESv1_CM_swiftshader.so`（13MB，
+依赖 libcutils/libhardware/libnativewindow/libsync/libc++ 等 GSI 自带库，不依赖
+Vulkan）。替换掉 ANGLE + Vulkan 方案，放 `vendor-root/lib64/egl/`，`vendor.img`
+96MB。`libEGL: loaded /vendor/lib64/egl/libEGL_swiftshader.so` 等三库加载成功。
+
+SurfaceFlinger 日志显示它已通过 EGL/GLES 初始化（不再有 OpenGL/EGLConfig 报错），
+新的 abort 点是缺 HWComposer HAL：
+
+```text
+Abort message: 'failed to get hwcomposer service'
+  Hwc2::impl::Composer::Composer -> HWComposer::HWComposer -> SurfaceFlinger::init
+```
+
+## 第八轮：移植 emulator vendor 的 graphics HAL
+
+从 API31 emulator vendor 分区（整体 rdump 到 `/tmp/opencode/v31`）拷入：
+
+- `/vendor/bin/hw/android.hardware.graphics.composer@2.3-service`、`allocator@3.0-service`
+- `/vendor/lib64/hw/hwcomposer.ranchu.so`、`android.hardware.graphics.mapper@3.0-impl-ranchu.so`、`gralloc.default.so`
+- `/vendor/etc/init/*graphics*.rc`，vendor manifest 写入 composer@2.3/allocator@3.0/mapper@3.0 三个 HIDL 声明
+- v31/lib64 中 173 个非系统库；并从 GSI system.img 提取 `android.hardware.graphics.*@*.so`、`libfmq/libcrypto/libdrm/libgralloctypes` 到 `vendor-root/lib64`（vendor 进程 linker namespace 不能加载 /system/lib64 中这些库，否则报 CANNOT LINK）
+- build.prop 加 `ro.hardware.hwcomposer=ranchu`、`ro.hardware.gralloc=default`；vendor.img 256MB
+
+结果：composer/allocator 二进制手动运行不再 CANNOT LINK（probe56/57），crash buffer
+不再有 SurfaceFlinger abort（`failed to get hwcomposer service` 已越过，SurfaceFlinger
+进程 506 与 system_server 627 稳定存活）。但 `vendor.hwcomposer-2-3` /
+`vendor.gralloc-3-0` 的 init service 没有成为常驻进程，hwservicemanager 仍循环报
+`android.hardware.graphics.composer@2.1::IComposer/default is not registered`，
+SurfaceFlinger 在 `HidlServiceManagement getService ... Trying again` 等 HWC 注册。
+下一步查 composer 服务进程为何不常驻（手动运行/日志、是否需要改 exec 方式或设备节点）。
+
+## 第九轮：virtio-gpu 设备与 composer 退出原因排查
+
+`console.py` 的 QEMU 命令行补上 `-device virtio-gpu-pci -device virtio-tablet-pci
+-device virtio-keyboard-pci`。启动日志确认内核 virtio-gpu DRM 正常 probe：
+
+```text
+[drm] Initialized virtio_gpu 0.1.0 0 for virtio5 on minor 0
+virtio_gpu virtio5: [drm] fb0: virtio_gpudrmfb frame buffer device
+crw-rw-rw- 1 root graphics 226, 0 /dev/dri/card0
+crw-rw-rw- 1 root graphics 226, 128 /dev/dri/renderD128
+```
+
+前台运行 `/vendor/bin/hw/android.hardware.graphics.composer@2.3-service` 立即
+`RC=1` 退出且无 stdout 输出（之前探测的“无输出”实际是立即失败）。`strings` 显示
+composer service 通过 hw_get_module("hwcomposer") 加载 `hwcomposer.ranchu.so`，而
+`hwcomposer.ranchu.so` 依赖 `/dev/dri/card0`（已有）与 `/dev/goldfish_sync`（不存在，
+还有 cuttlefish 配置库）。下一步抓 composer 退出时的 logcat（-b all 全量，此前只看
+main buffer 尾部被 SurfaceFlinger 等待日志淹没）确认退出点，考虑用 goldfish_sync
+stub/mknod 或其他 HWC 实现（如用 virtio-gpu DRM 的 drm_hwcomposer）。
+
+## 第十轮：抓到 composer 退出根因（goldfish_pipe）
+
+`logcat -c` 后前台运行 composer 再 dump 全量日志，拿到真正退出原因：
+
+```text
+E android.hardware.graphics.composer@2.3-service: Couldn't set SCHED_FIFO: 1
+D RanchuHwc: isMinigbmFromProperty: Is not using minigbm, in goldfish mode.
+E ...composer@2.3-service: open_verbose_path:50: Could not open '/dev/goldfish_pipe': No such file or directory
+E ...composer@2.3-service: open_verbose:121: both vsock and goldfish_pipe paths failed
+E ...composer@2.3-service: connect: failed to connect to opengles pipe
+E RanchuHwc: createPrimaryDisplay: Failed to get host connection
+E RanchuHwc: OpenDevice: failed to initialize device displays.
+E ...composer@2.3-service: failed to open hwcomposer device: Invalid argument
+-> RC=1
+```
+
+`hwcomposer.ranchu` 是 goldfish 模拟器的 host 连接型 HWC（通过 `/dev/goldfish_pipe`
+或 vsock 连 host 侧 OpenGLES 渲染），普通 QEMU virt 没有 goldfish pipe/host 服务，
+无法使用；并不是缺 `/dev/goldfish_sync`。下一步需要换 HWC：
+
+- 写一个 dummy HWC2 HAL 模块（实现 `hwc2_device_t` 函数表，让已有的
+  `composer@2.3-service` 通过 `hw_get_module("hwcomposer")` 加载；NDK sysroot 无
+  `hardware/hwcomposer2.h`，需要从 AOSP 源码取头），或
+- 移植 AOSP `drm_hwcomposer`（基于 `/dev/dri/card0` virtio-gpu）
+
+## 第十一轮：QEMU 上 Android 12 启动完成（sys.boot_completed=1）
+
+最终链路：5.10 内核 + 自建 vendor + Android 12 GSI，在 QEMU virt（TCG）上约 68s 置位
+`sys.boot_completed=1`，`./boot-auto.sh` 可复现：
+
+```text
+BOOT_COUNT=1 UPTIME=90.93
+system 496 surfaceflinger
+system 594 system_server
+u0_a90 799 com.android.systemui
+[68.4] init: processing action (sys.boot_completed=1) from (/system/etc/init/hw/init.rc:1197)
+```
+
+新增组件（都在本目录，各自有 build.sh，产物装进 vendor-root 后重建 vendor.img）：
+
+- hwc-qemu：最小 HWC2 HAL（`hwcomposer.qemu.so`，`ro.hardware.hwcomposer=qemu`）。
+  1024x768@5Hz 主显、接受所有图层、presentDisplay 空转、5Hz vsync 回调。
+  vsync 周期从 60Hz 降到 200ms：TCG + 软件渲染下 60Hz 回调会灌满 SF 队列。
+- mapper-qemu：最小 `IMapper@3.0` passthrough（替换
+  `vendor/lib64/hw/android.hardware.graphics.mapper@3.0-impl-ranchu.so`）。
+  importBuffer 克隆 handle、freeBuffer 释放、getTransportSize 回报 fd/int 数、
+  createDescriptor 按 `[width,height,format,layerCount,usage_lo,usage_hi]` 编码、
+  lock/unlock 对 handle 的 memfd 做 mmap。头文件用 host 上 Debian
+  `hidl-gen 10.0.0+r36` 由 AOSP 12.1 的 .hal 生成（include/）。
+  ABI 坑：NDK clang++ 默认 libc++ 命名空间 `std::__ndk1` 与平台 `std::__1` 不兼容，
+  dlopen 报 `cannot locate symbol`。必须 `-nostdinc++ -isystem include/libcxx`
+  （AOSP 12 libcxx 头）+ `-fno-rtti -fno-exceptions -nostdlib++`，并显式 NEEDED
+  平台库（libhidlbase/libutils/libcutils/libc++/mapper@3.0.so），否则 dlopen 解析不到符号。
+- allocator-qemu：最小 `IAllocator@3.0` 服务（`vendor/bin/hw/qemu-allocator`），
+  allocate 解析上述 descriptor，用 memfd 建像素内存并编码 native_handle：
+  `numFds=1 data[0]=memfd`，`numInts=8 data[1..8]=[magic 0x51454d55, w, h, format,
+  stride, usage_lo, usage_hi, layerCount]`。emulator goldfish allocator 依赖
+  /dev/goldfish_address_space，allocate 直接失败（`Failed to allocate ...: 7`）。
+- gralloc-qemu：legacy gralloc HAL（`gralloc.qemu.so`，`ro.hardware.gralloc=qemu`）。
+  SwiftShader 的 libEGL 通过 `hw_get_module("gralloc")` 加载，lock() 按 fd 缓存
+  mmap handle 的 memfd 返回像素地址（默认 fb gralloc 不认我们的 handle，SwiftShader
+  glClear 写空指针）。
+- stub-libs：链接 dummy 库用的 GSI 平台 .so（libc++/libutils/libhidlbase/
+  libhwbinder/libcutils/libbase/liblog/libbinder）。
+- vendor HAL（从 `/tmp/opencode/v31` 的 API31 emulator vendor 抽取）：
+  - health：`android.hardware.health@2.1-service` + `android.hardware.health@2.0-impl-2.1.so`
+    （BatteryService 的 onStart 依赖，缺了 system_server 启动失败）
+  - keymaster：`android.hardware.keymaster@4.1-service` + `keymaster@4.x` 库 +
+    libkeymaster4*/libpuresoftkeymasterdevice.so（keystore2 legacy wrapper 用 SOFTWARE）
+  - audio：`android.hardware.audio.service` + `audio@6.0-impl.ranchu.so` 等 +
+    libaudioutils/libhidlmemory/android.hidl.memory@1.0（audioserver / AudioService）
+  - libhwbinder.so/libbinder.so 放 vendor-root/lib64（vendor namespace 看不到系统库）
+  - vintf manifest 增补 health(2.1)/keymaster(4.1)/audio(6.0)/audio.effect(6.0)。
+    VINTF 坑：同一个 `<name>` 只能一个 `<hal>` 元素；同一 HIDL major 只能写最高
+    minor 版本（写 2.0+2.1 会报 Duplicated major version），低 minor 由高 minor 兼容。
+- vendor rc（qemu-vendor.rc）：
+  - `setprop debug.renderengine.backend gles`：SkiaGL 动态 shader 路径下 SwiftShader
+    4.1.0.5 的 Reactor JIT 运行约 80s 后在 `sw::Renderer::executeTask` 匿名 JIT 页
+    SEGV_ACCERR 崩；SF 渲染卡顿还拖死 system_server（等 SF 卡 30-60s，watchdog
+    WAITED_HALF/杀）。切旧 GLES 引擎后 SF 稳定、boot 一次通过。
+  - 删除 zygote 的 `onrestart restart audioserver/media/netd` 和 zygote_secondary 的
+    `onrestart restart zygote`：与 netd.rc 的 `onrestart restart zygote` 会形成
+    zygote ↔ netd 重启死循环。
+  - late-fs `mkdir /data/anr 0777 system system`（方便读 ANR，文件本身 0600 仍读不到）。
+  - vendor rc 服务启动失败的根因：`Service::Start()` 在无 `seclabel` 时调用
+    `ComputeContextFromExecutable()`（`getfilecon` + 域转换，permissive 下也做）；
+    `mkfs.ext4 -d` 打的 vendor 分区没有 `security.selinux` xattr，`getfilecon` 失败；
+    `/system/bin/sh`（→ mksh）也没有 init→shell 的域转换。两者都在 fork 前返回错误，
+    不设 `init.svc.*` 也无 kmsg 日志（所以看起来像 `start` 静默失效）。修复：服务定义
+    显式 `seclabel u:r:shell:s0`；health/keymaster/audio/allocator/composer 五个 HAL
+    服务定义都写进 qemu-vendor.rc，并在 `on zygote-start` 里 start（自动拉起，无需手动）。
+
+内核配置（kernel-5.10/.config，已重编 Image-5.10-qemu）：
+
+- `CONFIG_BPF_UNPRIV_DEFAULT_OFF=n`：为 y 时 sysctl unprivileged_bpf_disabled=2
+  （永久），netd 无 CAP_BPF/CAP_SYS_ADMIN，所有 bpf() 返回 EPERM，trafficcontroller
+  起不来；system_server 调 `trafficSwapActiveStatsMap()` 抛 ServiceSpecificException 崩溃
+- `CONFIG_NET_KEY=y`：netd 的 `synchronizeKernelRCU()` 用
+  `socket(AF_KEY, SOCK_RAW, PF_KEY_V2)` 同步 RCU，缺 AF_KEY 返回 EAFNOSUPPORT(97)，
+  同样让 system_server 在 `trafficSwapActiveStatsMap` 上崩
+- `CONFIG_NETFILTER_XT_MATCH_BPF=y`：netd 用 iptables `-m bpf --object-pinned`
+- 已有：CONFIG_BPF_SYSCALL/CGROUP_BPF/BPF_JIT
+
+运行方式：`./boot-auto.sh`（内部 `console.py` 等启动后 70s 读 BOOT_COUNT 和进程
+列表，5 个 HAL 服务由 qemu-vendor.rc 自动拉起）。调试用
+`./console.py --min-wait N --settle S --hold H "cmd1" "cmd2"`。
+
+## 第十二轮：VSP/JPG 驱动与 headset 节点移植（真机镜像 full16）
+
+- VSP/JPG 从 4.14 移植到 5.10：`drivers/misc/{sprd_vsp,sprd_jpg}`、
+  `include/uapi/video/{sprd_vsp.h,sprd_jpg.h,sprd_vsp_pw_domain.h,sprd_mmsys_pw_domain.h}`、
+  `include/dt-bindings/soc/sprd,sharkl3-regs.h`、`drivers/devfreq/apsys/sprd_dvfs_vsp.h`
+  （仅头；`CONFIG_SPRD_APSYS_DVFS_DEVFREQ` 未开时走直设父时钟分支）。
+  依赖的 5.10 已有设施：4.14 sprd_ion（`sprd_ion_get_buffer`/`sprd_ion_get_phys_addr`）、
+  `sprd_iommu_*`、`syscon_get_args_by_name`、`sharkl5-clk`（与 4.14 同源 1933 行）。
+  唯一源码改动是 `sprd_vsp.c` 的 wakeup_source API 指针化
+  （`wakeup_source_register` / `__pm_stay_awake(ptr)` / `__pm_relax(ptr)`）。
+  Kconfig/Makefile 接入（`sprd_jpg/Kconfig` 的 help 缩进修成 tab 缩进 + `help`）。
+- 配置（QEMU 与真机同步）：`CONFIG_SPRD_VSP=y`、`CONFIG_SPRD_JPG=y`
+  （`SPRD_JPG_CALL_VSP_PW_DOMAIN=n`）、`CONFIG_SC27XX_ADC=y`（headset ADC 驱动）。
+- DTS（`sp9863a-1h10.dts`，另含第十一轮的 pmic_eic/pmic_adc/&sprd_headset）：
+  - `jpg: jpg-codec@62700000`：interrupts `<GIC_SPI 42 IRQ_TYPE_LEVEL_HIGH>`；
+    syscons `<&s5_mm_ahb_regs 0x04 0x02>, <&s5_aon_apb_regs 0x00 0x200>`；
+    `jpg_qos = <&s5_jpg_qos>`；`iommus = <&iommu_jpg>`；
+    clocks `<&s5_aonapb_gate 7>, <&s5_mm_gate 1>, <&s5_mm_gate 7>,
+    <&s5_mm_clk 6>, <&s5_pll2 10>, <&s5_pll2 3>, <&s5_pll2 9>`
+  - `vsp: video-codec@20500000`：interrupts `<GIC_SPI 34 IRQ_TYPE_LEVEL_HIGH>`；
+    syscons 5 组（ap_ahb reset 0x04/0x2800、pmu_apb 0x18/0x2000000、0x18/0x1000000、
+    0xbc/0xff00、aon_apb 0x04/0x20）；`iommus = <&iommu_vsp>`；`sprd,qos = <&s5_vsp_qos>`；
+    clocks `<&s5_apahb_gate 2>, <&s5_pll2 9>, <&s5_pll2 12>, <&s5_pll2 2>, <&s5_ap_clk 21>`
+  - `s5_vsp_qos: qos@2`、`s5_jpg_qos: qos@4`（值照 4.14 DTB 的 `vsp_qos`/`jpg_qos`）
+  - 数值全部取自 4.14 DTB（`/tmp/opencode/dtb_real.dts` 的 phandle 反查 + 4.14 dts 宏）。
+- 产物与验证：
+  - 真机：`root/images/boot-5.10-full16.img`（36700160B，sha256 e4fc585b…，AVB 重签，
+    vmlinux 符号 `jpg_probe`/`vsp_probe`/`sc27xx_adc_probe`/`sprd_headset_soc_probe`）、
+    `root/images/5.10-sp9863a-1h10-full16.dtb`（47935B，sha256 a94de9d6…，含
+    headset + vsp + jpg + qos 节点，dtc 反编译确认）；配置 `qemu/config-5.10-w527-full16`。
+  - QEMU：`qemu/Image-5.10-qemu` 更新为含 VSP/JPG/SC27XX_ADC 的构建（sha256 c64ca74b…），
+    `./boot-auto.sh` 回归仍 `BOOT_COUNT=1`（sys.boot_completed=1 @78.4s，systemui 在跑）。
+
+## 第十三轮：相机驱动移植（isp2.6 + sharkl5 + receiver_r2p1，真机镜像 full17）
+
+- 栈选型：4.14 设备 DTB 的 `dcam@62900000` 是 `sprd,sharkl5-cam`（对应
+  `modules/common/camera/core/isp2.6` + `adpt/sharkl5`），csi 节点的
+  `syscon-names`/`clock-names`（`csi_dhpy_c_sel`、`mipi_csi_src` 等）对应
+  `sensor/csi2/sprd/receiver_r2p1`；旧的 r2p0 版 `drivers/misc/sprd_camera` 与
+  r2p0v2 CSI 均与真机 DTB 不匹配，未采用。
+- 源码（`kernel-5.10/drivers/misc/sprd_camera/`）：
+  - `isp2.6/{src,inc,adpt/sharkl5/{inc,block},test,compat}`：
+    Makefile 定义 `PROJ_SHARKL5`，源文件按目录 wildcard。
+  - `sensor/{sprd_sensor_core,sprd_sensor_drv,compat_sensor_drv}`、
+    `csi2/receiver_r2p1/{csi_api,csi_driver,dphy_drv}`、`flash/flash_drv`、
+    `common/`、`interface/`；uapi 头 `sprd_mm.h`、`sprd_img.h`、`mm_ahb.h` 等。
+  - 5.10 兼容改动（`cam_compat.h` 以 `-include` 强制注入）：
+    `struct timespec/timeval`、`ktime_get_ts`、`ktime_to_timeval`、`timespec_sub`、
+    `do_gettimeofday`；`cam_core.c` 的 `setup_timer` 改 `timer_setup`；
+    `sprd_sensor_core.c` 的 wakeup_source 改指针（`wakeup_source_register/unregister`）；
+    `csi_api.c`/`dphy_drv.c` 的 `ioremap_nocache` 改 `ioremap`；
+    sensor 驱动符号改名避开 `sprd_mcu.c` 冲突
+    （`cam_sensor_set_voltage/cam_sensor_sync_lock/unlock`）。
+  - 电源域：`drivers/soc/sprd/domain/mmsys_pw_domain_r6p0.c`（来自 4.14，
+    匹配真机 DTB 的 `sprd,mm-domain`，导出 `sprd_cam_pw_on/off`、
+    `sprd_cam_domain_eb/disable`），`CONFIG_SPRD_MM_PW_DOMAIN_R6P0=y`；
+    未采用匹配 `sprd,cam-domain` 的 `camsys_pw_domain_r5p0.c`（真机 DTB 无此节点）。
+- DTS（`sp9863a-1h10.dts`，全部经 dtc 反编译确认 phandle 解析正确）：
+  - `&regulators` 增加 `LDO_VDDCAMIO`/`LDO_VDDCAMD0`/`LDO_VDDCAMA0`；
+  - `mm_domain`（`sprd,mm-domain`，syscons pmu 0x24/0x24/0x10c + mm_ahb 0x0c，
+    clocks 7 路 sharkl5：`s5_aonapb_gate 7`、`s5_mm_gate 7/8`、`s5_mm_clk 0/1`、
+    `s5_pll2 15/25`）；`s5_anlg_phy_g10_regs@323f0000`；
+  - `s5_i2c0: i2c@70300000` + `sensor_main@6c` / `sensor_sub@6e`（`sprd,sensor-*`，
+    `sprd,phyid=1`、`csi=<&csi0>`、reset/power-down gpio 44/46、三路 regulator）；
+  - `s5_mm_qos: mm-qos` 下 `dcam_qos@0`/`isp_qos@1`/`cpp_qos@2`/`mm_qos_threshold@5`；
+  - `s5_mipi_csi_phy`（phy@0..4，syscons 用 `s5_anlg_phy_g10_regs`）；
+  - `isp@62000000`、`csi@62300000/62400000/62500000`（`sprd,csi-regs0/1/2`，
+    ip-version 0x200）、`cpp@62800000`、`dcam@62900000`（`sprd,sharkl5-cam`，
+    4 段 reg、3 个中断、14 路时钟、qos/iommu 引用）。
+- 产物与验证：
+  - 配置 `qemu/config-5.10-w527-full17`（含 `CONFIG_SPRD_CAMERA=y`、
+    `CONFIG_SPRD_MM_PW_DOMAIN_R6P0=y`）。
+  - 真机：`root/images/boot-5.10-full17.img`（36700160B，sha256 1d6c04c1…，AVB 重签）、
+    `root/images/5.10-sp9863a-1h10-full17.dtb`（54795B，sha256 46888013…）；
+    vmlinux 含 `camcore_probe`、`sprd_mm_pw_notify_register`、
+    `sprd_sensor_core_module_init`、`sprd_img_driver` 等符号。
+  - QEMU：`qemu/config-5.10-qemu` 同步开启相机与 mm 电源域，`Image-5.10-qemu` 更新
+    （sha256 1df86724…），`./boot-auto.sh` 回归仍 `BOOT_COUNT=1`（UPTIME=101.70，
+    surfaceflinger/system_server 存活）。
+  - 相机仅主机侧编译链接通过，未真机验证。
+
+## 第十四轮：CPP 驱动（lite_r6p0）移植，真机镜像 full18
+
+- 缺口：相机子系统缺 CPP（DTS 已有 `compatible = "sprd,cpp"` 的节点，5.10 树内无驱动
+  匹配）。
+- 选型：4.14 `modules/common/camera/cpp/` 有 lite_r3p0/r4p0/r5p0/r6p0 四版，取最新
+  `lite_r6p0`（r5p0 带调试打印；r6p0 超时 5000、DEBUG 0、独立 cpp_ioctl.c、寄存器含
+  BP trim/YUV regulate，且读 cpp_qos/awrqos 与 sprd,cam-ahb-syscon，与真机 DTS 匹配）。
+  树内没有 BSP_BOARD_CAMERA_MODULE_CPP_VERSION 配置记录，若真机 CPP 异常可回退试 lite_r5p0。
+- 源码：拷到 `drivers/misc/sprd_camera/cpp/`（cpp_core.c 内 `#define CPP_IOCTL` 后
+  include cpp_ioctl.c，另有 dma_drv.c/rot_drv.c/scale_drv.c）；Makefile 增加
+  `-I$(src)/cpp` 与 `cpp/*.c`。零改动通过 5.10 编译（用到的 uapi 头
+  sprd_rot_k.h/sprd_scale_k.h/sprd_dma_copy_k.h 及 linux/sprd_iommu.h、linux/sprd_ion.h
+  均已存在），全内核 Image 链接通过。
+- 产物：`qemu/config-5.10-w527-full18`（内容与 full17/qemu 配置相同，CPP 编在
+  CONFIG_SPRD_CAMERA 内）、`root/images/boot-5.10-full18.img`（36700160B，sha256
+  87f7ebac…，AVB 重签）、`root/images/5.10-sp9863a-1h10-full18.dtb`（54795B，sha256
+  46888013…，与 full17 相同）；vmlinux 含 `sprd_cpp_driver`、`sprd_cppcore_probe` 等
+  26 个 cpp 符号。
+- QEMU：`Image-5.10-qemu` 更新（sha256 eeaaa39d…，与真机 Image 同源），
+  `./boot-auto.sh` 回归 `BOOT_COUNT=1`（UPTIME=101.62，
+  surfaceflinger/system_server/com.android.systemui 存活）。
+- CPP 仅主机侧编译链接通过，未真机验证。
+
+## 第十五轮：FD 人脸检测与 flash 芯片驱动，真机镜像 full19
+
+- FD：4.14 `modules/common/camera/fd/` 有 fd1.0/fd2.0 两版，取 fd2.0（带 model cfg/
+  fine tune 与 sprd_iommu_restore，5.10 sprd_iommu 已提供该接口）。源码在
+  `drivers/misc/sprd_camera/fd/`（fd_core.c/fd_drv.c/fd_reg.h），Makefile 加
+  `-I$(src)/fd` 与 `fd/*.c`，零改动编译通过。
+  - DTS 追加 `fd@62a00000`（`sprd,fd`，reg 0x62a00000 1MB，GIC_SPI 40，
+    `interrupts_name = "fdraw"`，4 路 sharkl5 时钟 mm_gate 10/3、mm_clk 7、
+    pll2 2，5 个 mm_ahb syscon：fd_eb/fd_rst/fd_save_rst/fd_lpc/fd_dvfs_eb，
+    iommus=<&iommu_fd>，fd_qos=<&fd_qos>）与 `&s5_mm_qos` 下的 `fd_qos@3`
+    （arqos/awqos = 0x01）。
+- flash：4.14 `flash/` 下三个模块：框架 flash_drv（已编）加两颗 i2c 芯片驱动
+  `ocp8137`（compatible `sprd,flash-ocp8137`）与 `sc2703s`（`sc2703s_drv.c` +
+  `sc2703s_reg.h`）。两芯片驱动拷到 `drivers/misc/sprd_camera/flash/{ocp8137,sc2703s}/`，
+  编进 CONFIG_SPRD_CAMERA，编译链接通过（vmlinux 含 `flash_init`、
+  `sprd_flash_register`、`sprd_flash_ic_driver_init`、`sprd_flash_sc2703s_drvier_init`）。
+  真机 4.14 DTB 中没有 flash 芯片节点（手表无闪光灯），两 i2c 驱动不会 probe；若真机
+  需要闪光灯，按实际芯片型号补对应 i2c 节点（所需属性见驱动 of_match 与 probe）。
+- 产物：
+  - `qemu/config-5.10-w527-full19`（与 full18 配置相同，FD/flash 编在 SPRD_CAMERA 内）；
+  - `root/images/boot-5.10-full19.img`（36700160B，sha256 653afacb…，AVB 重签）；
+  - `root/images/5.10-sp9863a-1h10-full19.dtb`（55286B，sha256 e3a8f4d9…，新增 fd 节点与
+    fd_qos，dtc 反编译确认）；
+  - 裸 Image sha256 ab72e003…（30668808B）。
+- QEMU：`Image-5.10-qemu` 同步为同一 Image（sha256 ab72e003…），`./boot-auto.sh`
+  回归 `BOOT_COUNT=1`（UPTIME=101.64，surfaceflinger/system_server 存活）。
+- FD/flash 仅主机侧编译链接通过，未真机验证。
+
+## 第十六轮：GPU Rogue 驱动（展讯 DDK 1.11@5471373）移植，真机镜像 full20
+
+- 源码来源：GitHub `copslock/sprd_bsp_modules` 仓库的 `gpu/rogue/`，是展讯 sharkl5 BSP
+  的 PowerVR Rogue 完整 DDK 1.11@5471373 源码（`sharkl5_android` 构建目录 RVNC/BVNC
+  `22.102.54.38`，含 `services/system/rgx_sprd` 展讯平台适配与 `platform/sharkl5`），
+  拷入 `~/ldwj/w527/gpu-rogue/`。
+- 5.10 内核适配（构建脚本 `gpu-rogue/build-pvrsrvkm.sh`，KERNELDIR=5.10，
+  `CROSS_COMPILE=aarch64-linux-gnu- KERNEL_CC=clang`，假 JDK/Android/NDK 环境在
+  `gpu-rogue/build-env/`，5.10 树已 `modules_prepare` 生成 `scripts/module.lds`）：
+  - `osfunc.c`：`getrawmonotonic`+`struct timespec` 改 `ktime_get_raw_ts64`+
+    `struct timespec64`；`down_write/up_write(&mm->mmap_sem)` 改
+    `mmap_write_lock/unlock()`；`ioremap_nocache` 改 `ioremap`。
+  - `osfunc_arm64.c`：`get_dma_ops`+`dma_ops->sync_single_*` 改标准
+    `dma_sync_single_for_device/cpu()`。
+  - `physmem_osmem_linux.c`：一处无条件 4 参 `vm_map_ram` 改 3 参；其余通过
+    `PVRSRV_FORCE_SLOWER_VMAP_ON_64BIT_BUILDS=1` 走 vmap/vunmap 分支保留原 pgprot。
+  - `pvr_debug.c`：`PVRDebugFSCreateEntry/RemoveEntry` 改名 CreateFile/RemoveFile 并
+    去掉多出的 NULL 参数；`physmem_dmabuf.c`：删 5.10 已移除的 `dma_buf_ops.map`，
+    `dma_buf_kmap/kunmap` 逐页循环改 `dma_buf_vmap/vunmap` 整块。
+  - `dma_support.c`：`__get_order` 改 `get_order`。
+  - 同步机制：加 `export KERNEL_PATH := kernel4.14`（sharkl5_android Makefile）与
+    `SUPPORT_DMA_FENCE=1`，走 DDK 原生 dma-fence 路径（`pvr_sync_file.o`、
+    `pvr_fence.o`、`pvr_sw_fence.o`、`pvr_counting_timeline.o`），不依赖 5.10 已删除的
+    `drivers/staging/android/sync.h`。
+  - 符号校验：`cp kernel-5.10/vmlinux.symvers kernel-5.10/Module.symvers` 后重跑
+    modpost/链接通过（220 个未定义符号全部在 5.10 内核导出表中；CONFIG_MODVERSIONS=n）。
+- 模块产物：`gpu-rogue/out/pvrsrvkm-1.11@5471373-5.10.245.ko`（strip-debug 后
+  1840880B，sha256 `cebf5f55…`，含第十七轮两处运行时修复；同目录保留未 strip 版
+  16MB）。modinfo：vermagic
+  `5.10.245-g9536d991bb59-dirty SMP preempt mod_unload aarch64`，alias
+  `of:N*T*Csprd,rogue`。
+- 固件：驱动 `RGXLoadAndGetFWData` 按 BVNC 请求 `rgx.fw.22.102.54.38`（失败回退
+  `rgx.fw.22.102p.54.38`）。已从 GitHub `knulli-cfw/ge8300-drivers`（同 BVNC
+  22.102.54.38）下载 `rgx.fw.22.102.54.38`（118784B，sha256 `26202635…`，MIPS ELF）
+  与 `rgx.sh.22.102.54.38`（404192B）到 `gpu-rogue/firmware/`。部署时放设备
+  `/vendor/firmware/`（或 `/lib/firmware/`）。
+- DTS（`sp9863a-1h10.dts`）：
+  - `&regulators` 增加 `vddmodem: DCDC_MODEM`（min 200000 / max 1596875，
+    always-on）；
+  - 新增 `s5_gpu_dvfs_apb_regs: syscon@60110000` 与 `s5_gpu_qos: qos@0`
+    （arqos/awqos=6，arqos/awqos-threshold=0xf）；
+  - 新增 `gpu: gpu@60000000`（`sprd,rogue`，1MB reg，`gpu-supply=<&vddmodem>`，
+    9 个 syscons + syscon-names，`sprd,syscon-pmu-apb=<&s5_pmu_apb_regs>`，
+    IRQ GIC_SPI 60，`operating-points`/`sprd,dvfs-lists`（384/512/614.4/768/800 MHz，
+    clk 列 6..10 对应 5 个父时钟源）/`sprd,dvfs-scene-*`，`sprd,qos=<&s5_gpu_qos>`，
+    11 路 clocks：`s5_aonapb_gate 8`、`s5_gpu_clk 0..4`、`s5_pll2 2/8/21/1/27`）。
+    dtc 反编译确认 gpu-supply→DCDC_MODEM、qos→qos@0、clock phandle 全部正确。
+  - 5.10 DTS 原有 `s5_gpu_apb_regs@60100000` 与 `s5_gpu_clk`
+    （`sprd,sharkl5-gpu-clk`，0x60100000）直接复用。
+- 产物：`root/images/boot-5.10-full20.img`（36700160B，sha256 `353909f7…`，内核
+  Image 与 full19 相同 `ab72e003…`）、`root/images/5.10-sp9863a-1h10-full20.dtb`
+  （56624B，sha256 `a5e31163…`）、`qemu/config-5.10-w527-full20`（同 full19）。
+  QEMU Image 未变（`ab72e003…`），启动结果沿用 `BOOT_COUNT=1 UPTIME=101.64`。
+- 未真机验证：原厂 Android 9 vendor 用户态库应为展讯 BSP 配套 DDK 1.11@5471373，
+  但 KM/UM 版本握手、固件兼容性（固件来自同 BVNC 的 GE8300 1.11 包）、GPU 上电与
+  DVFS 需真机日志确认。
+
+## 第十七轮：QEMU 实载 pvrsrvkm.ko 理论验证（捕获并修复两处 5.10 崩溃）+ 配置审计
+
+- QEMU 实载方法：GSI 为 user 构建（shell uid=2000，无可用 su），改把模块放进
+  `qemu/vendor-root/pvrsrvkm.ko` 并在 `qemu/vendor-root/etc/init/qemu-vendor.rc` 的
+  `on zygote-start` 段加 `insmod /vendor/pvrsrvkm.ko`，重建 `vendor.img`（备份
+  `/tmp/opencode/vendor.img.bak`）。
+- 首轮 insmod 触发 panic #1：`dma_sync_single_for_device+0x18` NULL 解引用
+  （栈：`PVRSRVDriverInit → TLStreamCreate → DevmemAllocateExportable →
+  CacheOpExec → OSCPUCacheFlushRangeKM`，模块初始化早期 `psDevConfig->pvOSDevice`
+  还是 NULL）。修复 `osfunc_arm64.c` 的三个 cache range 函数：dev 为空时回退
+  `caches_clean_inval_pou(pvVirtStart, pvVirtEnd)`（5.10 arm64 导出符号），dev 非空
+  仍走 `dma_sync_single_for_device/cpu`。
+- 第二轮 insmod 触发 panic #2：`of_clk_get+0x24` NULL 解引用。根因：模块 init 自注册
+  名为 `rgxnohw` 的占位 platform device（无 of_node），probe 进 `RgxSprdInit →
+  RgxFreqInit → of_clk_get(NULL, ...)`。真机上 DT 的 `gpu@60000000`
+  （compatible `sprd,rogue`）先经 of_match_table 匹配 probe，占位设备的第二次 probe
+  会被 `SysDevInit` 的 `gsDevices[0].pvOSDevice` 检查挡掉；QEMU 无该 DT 节点所以占位
+  设备先跑。修复 `platform/sharkl5/sysconfig.c` 的 `SysDevInit` 入口：
+  `pvOSDevice` 或 `of_node` 为空直接返回 `PVRSRV_ERROR_INVALID_DEVICE`。
+- 第三轮 insmod 成功：
+  - `/proc/modules`：`pvrsrvkm 1544192 0 - Live 0x0000000000000000 (O)`
+  - `/sys/bus/platform/drivers/pvrsrvkm` 已注册
+  - dmesg 仅预期日志：`pvrsrvkm: loading out-of-tree module taints kernel.`、
+    `PVRSRVDeviceCreate: Failed to get device config (PVRSRV_ERROR_INVALID_DEVICE)`、
+    `[drm:pvr_drm_load] failed to create device node ...`，无 panic。
+  - 改动后的 ko：1840880B，sha256 `cebf5f55…`。
+- 带 vendor insmod 的 `./boot-auto.sh` 回归：`BOOT_COUNT=1 UPTIME=101.69`，
+  surfaceflinger/system_server/com.android.systemui 存活（`logs/boot-full20-insmod.out`）。
+- 配置/DTS 理论审计（DTB 113 个 compatible vs vmlinux + `.config`）发现真机配置缺口
+  （待下一轮补）：
+  - 源码已在树内但 CONFIG 未启用：`I2C_SPRD`（DTS i2c0/i2c3 `sprd,sc9860-i2c`）、
+    `SERIAL_SPRD`（`sprd,ums312-uart`）、`GPIO_SPRD`（ap_gpio `sprd,sc9860-gpio`）、
+    `SPI_SPRD`（spi0-3 `sprd,sc9860-spi`）、`PINCTRL_SPRD`/`PINCTRL_SPRD_SC9860`、
+    `SPRD_DMA`（`sprd,sharkl5-dma`）、`DRM_SPRD_GSP`（`sprd,gsp-core`）、
+    `CHARGER_SC2731`、`FUEL_GAUGE_SC27XX`、`SPRD_THERMAL`。
+  - 4.14 设备 DTB 有而 5.10 DTS 缺的节点：spi0-3（spi2 下挂指纹 `fingerprint@2`）、
+    PMIC 子节点 `fgu@c00`/`typec@380`/`fchg@400`/`tsensor@1b34`、`battery`
+    （simple-battery 参数）、`extcon-gpio`、thermal sensors/zones；
+    4.14 `drivers/power/supply/eta6947-charger.c`（`eta,eta6947_chg`，
+    i2c charger@6a）未移植 5.10。
+  - 审计误报：`sprd,csi-regs0/1/2`（sensor 驱动按 phandle 初始化，无独立 platform
+    driver）、`sprd,sc9863a-*` 时钟（sc9863a.dtsi 残留节点，未被引用）、
+    `sprd,rogue`（外部 .ko）、`sprd,sc27xx-*`（驱动实际匹配 `sprd,sc2730-*` 第二
+    compatible）、`android,CustomIPI`（trusty 主兼容 `android,trusty-smc-v1` 已存在）。
+
+## 第十八轮：真机驱动 CONFIG 补齐 + eta6947/FGU 移植 + DTS 补全，真机镜像 full21
+
+- 启用 CONFIG（在 full20 基础上）：`I2C_SPRD`、`SERIAL_SPRD`+`SERIAL_SPRD_CONSOLE`、
+  `GPIO_SPRD`、`SPI_SPRD`、`PINCTRL_SPRD`、`PINCTRL_SPRD_SC9860`、`SPRD_DMA`、
+  `DRM_SPRD_GSP`、`CHARGER_SC2731`、`FUEL_GAUGE_SC27XX`、`CHARGER_MANAGER`、
+  `SPRD_THERMAL`、`EXTCON`/`EXTCON_USB_GPIO`。
+  - GSP 编译修复：拷入 4.14 的 `include/drm/gsp_cfg.h`、`include/drm/gsp_{lite_r2p0,
+    lite_r3p0,r6p0,r7p0,r8p0}_cfg.h`、`include/uapi/drm/gsp_cfg.h`；`gsp_kcfg.h` 补
+    `struct timespec` 兼容定义；`gsp_core.c` 的 `setup_timer` 改
+    `timer_setup`+`from_timer`（`gsp_core.h` 原型同步）；DTS `gsp_core0` 的
+    compatible 补 `"sprd,gsp-lite_r3p0-sharkl5"`（4.14/5.10 驱动 of_match 都没有
+    `sprd,gsp-core`）。
+- 移植 `eta6947-charger.c`（4.14 原厂 1370 行，i2c `eta,eta6947_chg`）与 4.14
+  `sc27xx_fuel_gauge.c`（支持 sc2730，替换 5.10 上游 1352 行版；5.10 上游备份
+  `/tmp/opencode/sc27xx_fuel_gauge.c.5.10-upstream`）。配套：
+  - `include/linux/power_supply.h`：enum 末尾加 `POWER_SUPPLY_PROP_USB_HC/USB_OTG/
+    CHARGE_ENABLED/CHARGE_COUNTER_EXT/FEED_WATCHDOG`，`power_supply_propval` 加
+    `int64val`，新增 `power_supply_vol_temp_table`/`power_supply_capacity_temp_table`/
+    `power_supply_charge_current` 与 `power_supply_battery_info` 的
+    temp/cap/resistance 表字段与 `cur`；`power_supply_sysfs.c` 属性表同步加 5 项；
+    `power_supply_core.c` 的 `power_supply_get_battery_info` 初始化 `cur.*=-EINVAL`
+    并解析 `charge-{sdp,dcp,cdp,aca,unknown,fchg}-current-microamp`。
+  - `charger-manager.h` 加展讯 `enum cm_event_types`/`cm_notify_event` 声明，
+    `charger-manager.c` 加空实现（5.10 无展讯通知链，非必需联动暂缺）。
+  - `drivers/power/supply/{Kconfig,Makefile}` 加 `CHARGER_ETA6947`。
+- DTS（`sp9863a-1h10.dts`）：
+  - aliases 补 `i2c0/i2c3/i2c4`、`spi0-3`（i2c-sprd/spi-sprd 用 `of_alias_get_id`
+    取控制器号，原 i2c3 也缺别名）。
+  - `&regulators` 加 `vddusb33: LDO_VDDUSB33`；`&pmic` 加 `sprd,sc27xx-syscon`
+    （reg 三值 0x1800/0x1ba0/0x1b98）、`fgu@c00`、`typec@380`、`fchg@400`
+    （disabled）、`tsensor@1b34`（osc/tout 子节点）。
+  - `&{/soc}` 加 `i2c4@70700000`（apapb_gate 13/ap_clk 8/GIC_SPI 15）与
+    `charger@6a`（eta6947，phys=<&hsphy>、monitored-battery=<&bat>、
+    extcon=<&extcon_gpio>、otg-vbus regulator）；`spi0-3@70{8,9,a,b}00000`
+    （GIC_SPI 5-8、时钟 apapb_gate 5-8/ap_clk 9-12/pll2 3，spi2 下
+    `fingerprint@2` microarray,mafp 9.6MHz、暂不带 fpint-gpios）；`hsphy@323b0000`
+    （`sprd,sharkl5-phy`、syscon-enable/anag2、vddusb33、extcon）；thermal sensor
+    节点 `cluster0-sensor@15`/`cluster1-sensor@16`/`soc-sensor@17`（
+    `sprd,cluster0/1/soc-thermal`）。
+  - `&{/}` 加 `bat: battery`（simple-battery 全部参数含 ocv 表与 charge-*-current）、
+    `extcon_gpio`（`linux,extcon-usb-gpio`，vbus-gpios=<&pmic_eic 0 0>）、
+    `thermal-zones/soc-thmzone`（polling-delay + 3 trips，无 cooling-maps）。
+- 产物：`root/images/boot-5.10-full21.img`（36700160B，sha256 `dd94dd95…`，Image
+  30892032B，sha256 `04f6bf3d…`）、`root/images/5.10-sp9863a-1h10-full21.dtb`
+  （61729B，sha256 `256031ae…`）、`qemu/config-5.10-w527-full21`；vmlinux 含
+  `eta6947_charger_driver/probe`、`sc27xx_fgu_probe`、`sprd_i2c_driver`、
+  `sprd_spi_driver`、`sprd_gpio_driver`、`sprd_dma_driver`、`gsp_core_hang_handler`、
+  `usb_extcon_driver` 等。
+- QEMU：`Image-5.10-qemu` 更新为 `04f6bf3d…`，`./boot-auto.sh` 回归
+  `BOOT_COUNT=1 UPTIME=101.63`（第一次运行因 surfaceflinger 75s SIGABRT 重启 zygote
+  后 101s 未完成，历史 full19/20 也有同类 SwiftShader 崩溃；重跑通过）。pvrsrvkm.ko
+  仍正常加载并返回 `PVRSRV_ERROR_INVALID_DEVICE`（无 DT gpu 节点）。
+- compatible 审计（127 个，vmlinux 缺 38）：新匹配成功的串确认在 vmlinux
+  （`sprd,sc9860-i2c/spi/gpio`、`sprd,sharkl5-dma`、`sprd,gsp-lite_r3p0-sharkl5`、
+  `eta,eta6947_chg`、`sprd,sc2730-fgu`、`sprd,sharkl5-phy`、`linux,extcon-usb-gpio`）。
+  新发现的真缺口（下一轮）：
+  - **PMIC 子驱动 compatible 不匹配 sc2730**：5.10 的 `sc27xx_adc.c`（仅
+    `sprd,sc2731-adc`）、`gpio-pmic-eic-sprd.c`（`sprd,sc2731-eic`）、
+    `rtc-sc27xx.c`（`sprd,sc2731-rtc`）都不匹配真机节点的 `sprd,sc27xx-*`/
+    `sprd,sc2730-*`；`sc2730-regulator.c` 的 platform_driver 无 of_match_table
+    （`.name="sc27xx-regulator"`），of_platform_populate 后不会绑定 → adc/eic/
+    regulator/rtc 在真机上不 probe（fgu 依赖 pmic_adc、pmic_eic）。
+  - typec/fast-chg/tsensor 驱动（4.14 `sc27xx_typec.c`、`sc2730_fast_charger.c`、
+    `sc27xx_tsensor_thermal.c`）与 thermal 系列（`sprd_cluster0/1_thm.c`、
+    `sprd_soc_thm.c`、`sprd_thm_comm.c`、`sprd_cpu_cooling.c`、`spmd`）未移植。
+  - ap-eic 节点（`sprd,sharkl5-eic-*`）与 `GPIO_EIC_SPRD` 未补，指纹 `fpint-gpios`
+    暂缺；pinctrl 驱动 5.10 匹配 `sprd,sc9860-pinctrl` 而真机节点为
+    `sprd,sharkl5-pinctrl`（DTS 未加 pinctrl 节点）。
+  - 审计误报（同第十七轮）：`sprd,csi-regs*`、`sprd,sc9863a-*` 残留时钟、
+    `sprd,rogue`（外部 ko）、`sprd,headset`/`audio-codec-dig-agcp`、
+    `sprd,sc27xx-*` 前缀（第二 compatible `sc2730-*` 匹配）、`android,CustomIPI`、
+    `sprd,gsp-core`（第二 compatible 匹配）、`sprd,sp9863a-1h10`（machine）、
+    coresight 节点（未配 CONFIG_CORESIGHT）。
+
+## 第十九轮：PMIC sc2730 兼容 + typec/tsensor/thermal 驱动移植 + ap-eic/pinctrl，真机镜像 full22
+
+- PMIC 子驱动 sc2730 兼容：
+  - `sc27xx_adc.c` 换为 4.14 版（含 sc2730_adc_scale_init/sc2730_data；5.10 上游备份
+    `/tmp/opencode/sc27xx_adc.c.5.10-upstream`）。
+  - `gpio-pmic-eic-sprd.c` 换为 4.14 版（支持 `sprd,sharkl5-eic-*` 与多段 reg；
+    备份 `/tmp/opencode/gpio-eic-sprd.c.5.10`），of_match 增加 `sprd,sc27xx-eic`/
+    `sprd,sc2730-eic`；开 `CONFIG_GPIO_EIC_SPRD=y`。
+  - `rtc-sc27xx.c` of_match 加 `sprd,sc2730-rtc`；`sc2730-regulator.c` 增加
+    `of_match_table`（`sprd,sc27xx-regulator`/`sprd,sc2730-regulator`）。
+  - **修复 `drivers/regulator/Makefile` 漏掉 `obj-$(CONFIG_REGULATOR_SC2730)
+    += sc2730-regulator.o`**（此前 CONFIG 为 y 但驱动从未编进 vmlinux）。
+  - `sc27xx-poweroff.c` 增加 of_match_table（`sprd,sc27xx-poweroff`/
+    `sprd,sc2730-poweroff`）。
+- 驱动移植：
+  - `drivers/usb/typec/sc27xx_typec.c`（4.14）：加 `<linux/extcon-provider.h>`；
+    按 5.10 typec 框架把 dr_set/pr_set/vconn_set 改成 `struct typec_port *` 签名并挂
+    `typec_capability.ops = &sc27xx_typec_ops`；Kconfig `USB_SC27XX_TYPEC`，
+    `CONFIG_TYPEC=y`。
+  - `drivers/thermal/sc27xx_tsensor_thermal.c`（4.14）：Kconfig
+    `SC27XX_TSENSOR_THERMAL`。
+  - `drivers/thermal/sprd_thermal.c` 替换为 4.14 展讯框架版（5.10 上游版备份
+    `/tmp/opencode/sprd_thermal.c.5.10-upstream`），加 `sprd_thm_comm.c/h`、
+    `sprd_cluster0_thm.c`、`sprd_cluster1_thm.c`、`sprd_soc_thm.c`、
+    `sprd_dedicate_thm.c`；Kconfig/Makefile 加 `SPRD_DEDICATE_THERMAL`、
+    `SPRD_CLUSTER0_THERMAL`、`SPRD_CLUSTER1_THERMAL`、`SPRD_SOC_THERMAL`（均 y），
+    编译 0 error。
+  - pinctrl：`pinctrl-sprd.c/h` 换为 4.14 版（备份
+    `/tmp/opencode/pinctrl-sprd.{c,h}.5.10`），加 `pinctrl-sprd-sharkl5.c` 与 4.14
+    `pinctrl-sprd-sc9860.c`（匹配 5 参数框架），Kconfig
+    `PINCTRL_SPRD_SHARKL5=y`，补 `<linux/of_device.h>`。
+- DTS（`sp9863a-1h10.dts`）：
+  - `&{/soc}` 加 ap-eic 四节点 `eic_debounce@32000000`/`eic_latch@32000080`/
+    `eic_async@320000a0`/`eic_sync@320000c0`（`sprd,sharkl5-eic-*`，4 段 reg，
+    GIC_SPI 72）与 `pin_controller: pinctrl@32450000`（`sprd,sharkl5-pinctrl`，
+    暂不含 pinmux 子节点）；
+  - `fingerprint@2` 加 `fpint-gpios = <&eic_sync 13 0>`；
+  - `&pmic` 加 `poweroff@1820`。
+  - 尚未补：`ap_thm0/1/2`（thermal@32200000/210000/220000）与 `ap_efuse` nvmem
+    calib cells、thermal-zones 的 cluster0/1/gpu 等完整 zones（当前仅 soc-thmzone）。
+- 产物：`root/images/boot-5.10-full22.img`（36700160B，sha256 `ba9c6520…`，内 Image
+  30986240B，sha256 `15bf4a78…`）、`root/images/5.10-sp9863a-1h10-full22.dtb`
+  （62837B，sha256 `936e3ed8…`）、`qemu/config-5.10-w527-full22`；vmlinux 含
+  `sc2730_regulator_probe/driver`、`sc27xx_adc_driver`、`sc27xx_typec_driver`、
+  `sc27xx_fgu_probe`、`sprd_eic_driver`、`sprd_pinctrl_core_probe` 等。
+- compatible 审计（133 个，vmlinux 缺 34，较 full21 少 4）：确认已在 vmlinux：
+  `sprd,sc2730-regulator`/`sc27xx-regulator`、`sprd,sc2730-adc`、
+  `sprd,sc27xx-eic`/`sc2730-eic`、`sprd,sc2730-rtc`、`sprd,sc2730-typec`、
+  `sprd,sc2730-tsensor`、`sprd,cluster0-thermal`/`cluster1-thermal`/`soc-thermal`、
+  `sprd,sharkl5-pinctrl`、`sprd,sc2730-poweroff`。剩余 34 项几乎全为审计误报/残留
+  （`sprd,sc27xx-*` 前缀由第二 compatible 匹配；`sprd,csi-regs*`；
+  `sprd,sc9863a-*` 残留时钟；`sprd,gsp-core` 第二 compatible；`sprd,rogue` 外部 ko；
+  `sprd,headset`/`audio-codec-dig-agcp`；`android,CustomIPI`；coresight；machine
+  compatible）；真实剩余：`sprd,sc27xx-fast-chg`（fchg 节点 disabled、fast charger
+  驱动未移植）与未加的 ap_thm thermal 节点。
+- QEMU：`Image-5.10-qemu` 更新为 `15bf4a78…`，`./boot-auto.sh` 回归
+  `BOOT_COUNT=1 UPTIME=101.62`（logs/boot-full22b.out，surfaceflinger/system_server/
+  com.android.systemui 存活）。
+
+## 第二十轮：cache-efuse/fast charger 移植 + ap_thm/thermal-zones/pinctrl 子节点，真机镜像 full23
+
+- 驱动移植：
+  - `drivers/nvmem/sprd_cache_efuse.c`（4.14 `sprd,sharkl5-cache-efuse`，
+    `CONFIG_SPRD_CACHE_EFUSE=y`）；5.10 适配：`vm_map_ram(pages,count,-1,prot)` 改
+    `vmap(pages, count, VM_MAP, prot)`，`vm_unmap_ram` 改 `vunmap`（保留 nocache prot）。
+  - `drivers/power/supply/sc2730_fast_charger.c`（4.14 `sprd,sc2730-fast-charger`，
+    `CONFIG_FAST_CHARGER_SC2730=y`）；DTS `fchg@400` 保持 disabled（与 4.14 一致）。
+  - `CONFIG_GENERIC_ADC_THERMAL=y`（给 `tboard_thermistor`）。
+- DTS（`sp9863a-1h10.dts`，由 `/tmp/opencode/gen_full23.py` 从 reverse DTB 转换，
+  仅按属性白名单 `thermal-sensors/cooling-device/trip/io-channels/clocks/nvmem-cells/
+  interrupt-parent` 做 phandle→label 替换）：
+  - 新增 `cache_efuse: efuse@15c00`（含 thm0/1/2 sign/ratio/sen cells 与 dvfs bin
+    cells）；`&{/soc}` 加 `ap_thm0/1/2`（`thermal@32200000/210000/220000`，
+    `sprd,sharkl5-thermal`，`clocks=<&s5_aonapb_gate 32/33/34>`，nvmem-cells 引用
+    cache_efuse cells，子节点 prometheus0/ank1/ank2/prometheus1、cputop/ank0、
+    gpu-sensor）；`tboard_thermistor`（`generic-adc-thermal`，io-channels=<&pmic_adc 1>，
+    含 lookup table）；`tsensor@1b34` 加标签 `pmic_tsensor`。
+  - 删除 full21 的精简 `soc-thmzone`，换成 4.14 完整 `thermal-zones`（soc-thmzone、
+    prometheus/ank1/ank2/prometheus0/ank/ank0/gpu/cluster0/cluster1/osctsen/outtsen/
+    board 共 13 个 zone，含 trips 与 cooling-maps）及根级 `cooling-devices`
+    （cluster0/1-cooling）、`gpu-cooling-devices`（gpu-cooling0）。
+  - `&pin_controller` 补 7 个 pinmux 子节点（iis-matrix-cfg-inf0@e/f、
+    iis-matrix-cfg-inf1@f、vbc-iis-inf-sys@0/1、extint0_gpio144、extint0_eic0）。
+  - dtb 编译通过（69,172B）。
+- 产物：`root/images/boot-5.10-full23.img`（36700160B，sha256 `a4c40bdb…`，内 Image
+  31053824B，sha256 `3ac481b9…`）、`root/images/5.10-sp9863a-1h10-full23.dtb`
+  （69172B，sha256 `dbda79d2…`）、`qemu/config-5.10-w527-full23`。
+- compatible 审计（138 个，vmlinux 缺 35）：
+  - 新增确认 OK：`sprd,sharkl5-cache-efuse`、`sprd,sharkl5-thermal`、
+    `generic-adc-thermal`、`sprd,sc2730-fast-charger`；`sprd,sc27xx-regulator`
+    因 sc2730-regulator 编入已不再 missing。
+  - 新增 2 项真实缺失（cooling 驱动未移植）：`sprd,cluster-cooling`（4.14
+    `sprd_cpu_cooling.c`/`sprd_cpu_device.c` 依赖 4.14 cpufreq 头/驱动，未移植）、
+    `sprd,mali-power-model`（GPU 动态功耗模型驱动未移植）；其余为误报/残留/外部 ko
+    （`sc27xx-*` 前缀由第二 compatible 匹配、`csi-regs*`、`sc9863a-*` 残留时钟、
+    `gsp-core`、`rogue`、`headset`/`audio-codec-dig`、`CustomIPI`、coresight、
+    machine compatible）。
+- QEMU：`Image-5.10-qemu` 更新为 `3ac481b9…`，`./boot-auto.sh` 回归
+  `BOOT_COUNT=1 UPTIME=101.59`（logs/boot-full23.out，surfaceflinger/system_server
+  存活）。
+
+## 第二十一轮：sprd cpufreq/OPP + sprd_cpu_cooling/device 移植，真机镜像 full24
+
+- 驱动移植（4.14 → 5.10）：
+  - cpufreq：`sprd-cpufreqhw.c/.h`、`sprd-cpufreq-common.c/.h`、
+    `sprd-hwdvfs-normal.c/.h`、`sprd-sysfs-normal.c`、`sprd-hwdvfs-archdata.c/.h`
+    → `drivers/cpufreq/`；Kconfig.arm 加 `ARM_SPRD_HW_CPUFREQ` /
+    `ARM_SPRD_HW_CPUFREQ_NORMAL`，均 y。
+  - devfreq：`sprd-top-dvfs.c` → `drivers/devfreq/`，`SPRD_TOP_DVFS_DEVFREQ=y`。
+  - thermal cooling：`sprd_cpu_cooling.c`、`sprd_cpu_device.c` 与
+    `include/linux/{sprd_cpu_cooling.h,sprd_cpu_device.h,sprd-cpufreq.h}`，
+    `SPRD_CPU_COOLING=y`、`SPRD_CPU_COOLING_DEVICE=y`；关闭 `CPU_FREQ_THERMAL`
+    （4.14 同样用 sprd_cpu_cooling.c 替代上游 cpufreq_cooling.c，避免同名符号冲突）。
+- 5.10 适配：
+  - cpufreq core：`include/linux/cpufreq.h` 增 `CPUFREQ_ADJUST (2)` 与
+    `extern struct kobject *cpufreq_global_kobject`；`drivers/cpufreq/cpufreq.c`
+    导出 `cpufreq_global_kobject`，并在 `cpufreq_set_policy()` 的
+    `verify()` 后触发 `CPUFREQ_ADJUST` 策略 notifier 并再次 verify（供
+    sprd_cpu_cooling 限频）。
+  - `sprd-cpufreqhw.c`：verify 参数改 `struct cpufreq_policy_data *`；
+    `cpufreq_table_validate_and_show` 改 `policy->freq_table = freq_table`；
+    `set_boost` 签名加 `struct cpufreq_policy *`（调用点同步）。
+  - `sprd-hwdvfs-normal.c`：`i2c_lock_adapter/unlock_adapter` 改
+    `i2c_lock_bus/unlock_bus(..., I2C_LOCK_ROOT_ADAPTER)`。
+  - `sprd_cpu_cooling.c`：`cpufreq_quick_get_target`→`cpufreq_quick_get`；
+    `cpufreq_frequency_get_table`→本地 helper（`cpufreq_cpu_get`+
+    `policy->freq_table`+put）；notifier data 类型改
+    `struct cpufreq_policy_data *`；`trace_thermal_power_cpu_get_power` 6→5 参数
+    （合并 dynamic+static power）；3 个 cooling ops 回调去掉 5.10 已移除的
+    `struct thermal_zone_device *` 参数（用 `thermal_core.h` 的
+    `thermal_instance` 链表取 tz，`get_static_power` 对 tz NULL 用 25℃）；
+    删除 5.10 ops 不存在的 `.online_everything`/`.update_max_freq` 字段（函数
+    `__maybe_unused`）；`PM_QOS_CLUSTER0_CORE_MAX` 占位宏，
+    `pm_qos_add/update_request` 改 no-op helper（4.14 展讯 pm_qos 扩展与
+    sprd_hotplug 驱动未移植）。
+  - `sprd_cpu_device.c`：去掉不存在的 `#include <linux/sprd_otp.h>`。
+- DTS（`/tmp/opencode/gen_full24.py` 从 reverse 转换，375 行）：
+  - `&{/soc}` 加 `topdvfs_controller@322a0000`（`sprd,sharkl5-topdvfs`/syscon，
+    含 dcdc 子配置，syscons 引用 `s5_aon_apb_regs`/`s5_pmu_apb_regs`）与
+    `cpudvfs_dev@322a8000`（`sprd,sharkl5-cpudvfs`，含 cluster/dev 子节点与
+    OPP 表）。
+  - `&{/}` 加 `dvfs_dcdc_cpu0_supply`/`dvfs_dcdc_cpu1_supply`、`cpufreq_clus0`/
+    `cpufreq_clus1`/`cpufreq_scu`/`cpufreq_periph`/`cpufreq_gic`（nvmem-cells 引用
+    `cache_efuse` 的 `dvfs_bin_cpu0/cpu1/dsu` cells）。
+  - `&CPU0..2 { cpufreq-data-v1 = <&cpufreq_clus0>; }`、`&CPU3 { =
+    <&cpufreq_clus1>; }`。
+  - aliases 加 `cooling-device0=&cluster0_cooling`、
+    `cooling-device1=&cluster1_cooling`、`gpu-cooling0=&gpu_cooling0`
+    （`sprd_cpu_device.c` 用 `of_alias_get_id(child, "cooling-device")`）。
+  - dtb 编译通过（87,268B）。
+- 产物：`root/images/boot-5.10-full24.img`（36700160B，sha256 `4630cb69…`，内 Image
+  31059976B，sha256 `bd3d783e…`）、`root/images/5.10-sp9863a-1h10-full24.dtb`
+  （87268B，sha256 `ee9f982b…`）、`qemu/config-5.10-w527-full24`。
+- compatible 审计（140 个，vmlinux 缺 35）：确认新增 OK：`sprd,sharkl5-topdvfs`、
+  `sprd,sharkl5-cpudvfs`。经查 `sprd,cluster-cooling` 与 `sprd,mali-power-model`
+  **不是 of_match 驱动**：`sprd_cpu_device.c` 用
+  `of_find_node_by_name(NULL, "cooling-devices")` + `for_each_child_of_node` +
+  `of_alias_get_id(child, "cooling-device")` 读取节点数据，不需要 compatible 匹配
+  字符串 → 这两项从"真实缺失"改判为审计规则局限；其余 33 项均为已知误报/残留/
+  外部 ko 类。**审计真实缺失已清零**。
+- QEMU：`Image-5.10-qemu` 更新为 `bd3d783e…`，`./boot-auto.sh` 回归
+  `BOOT_COUNT=1 UPTIME=101.56`（logs/boot-full24.out，surfaceflinger/system_server
+  存活）。
+- 未验证/弱化点：sprd cpufreq/OPP、top-dvfs、cpu cooling 仅编译链接通过，未真机
+  运行；PM QoS 热插拔联动为 no-op（sprd_hotplug 未移植）；5.10 IPA 不调用
+  `online_everything`/`update_max_freq`。
+
+## 第二十二轮：补齐上一轮全部 no-op 软件弱化（PM QoS/hotplug/cooling 扩展/charger 通知），真机镜像 full25
+
+- PM QoS 旧框架恢复：把 4.14 `kernel/power/qos.c` 裁剪为
+  `kernel/power/pm_qos_legacy.c`（744 行：13 个 class 的 `pm_qos_array`、旧 API
+  `pm_qos_add/update/remove_request`/`pm_qos_request`/`pm_qos_add/remove_notifier`、
+  按 class 注册的 `/dev/<class>` misc 节点与 debugfs；底层 `pm_qos_read_value`/`pm_qos_update_target`/
+  `pm_qos_update_flags` 复用 5.10 `kernel/power/qos.c`，删除了 4.14 重复定义与
+  `trace_pm_qos_*` 调用），加入 `kernel/power/Makefile`；`include/linux/pm_qos.h`
+  补展讯 class enum（`PM_QOS_CLUSTER0/1_FREQ_MAX/MIN`、`CORE_MAX/MIN` 等 13 类）、
+  `CPU_CLUSTER0/1`、默认值宏、旧 API 声明、`pm_qos_request` 加
+  `pm_qos_class`/`work` 字段、`PM_QOS_SUM` 类型（5.10 qos.c 的 pm_qos_get_value
+  补 SUM 分支）。
+- cpufreq core 展讯扩展：`include/linux/cpufreq.h` 的 policy 加 `pm_qos_freq_nb`、
+  `target_freq`；`drivers/cpufreq/cpufreq.c` 加
+  `pm_qos_clusterx_freq_handler/init/exit`（PM_QOS_CLUSTERx_FREQ_MAX/MIN notifier
+  触发 `__cpufreq_driver_target` 重应用），`cpufreq_driver->init` 后 init、
+  policy inactive 时 exit；`__cpufreq_driver_target` 记录 `policy->target_freq`
+  并按集群 qos min/max clamp。
+- `sprd_cpu_cooling.c`：删除占位宏与 no-op helper，恢复真实
+  `pm_qos_add_request`/`pm_qos_update_request`（`HOTPLUG_CLUSTER_NUM` 对应
+  CORE_MAX/MIN class）；恢复 ops `.online_everything`/`.update_max_freq` 字段，
+  去掉 `__maybe_unused`。
+- thermal 冷却扩展：`include/linux/thermal.h` 的 `thermal_cooling_device_ops` 加
+  `online_everything`/`update_max_freq`；`gov_power_allocator.c` 的
+  `allow_maximum_power` 调 `online_everything`，新增 `allow_maximum_freq` 并在
+  `power_allocator_throttle` 的 trip 匹配后调用。
+- sprd_hotplug：4.14 `drivers/cpuhotplug/sprd_hotplug.c` 移植到 5.10
+  `drivers/cpuhotplug/`，新建 Kconfig（`SPRD_CPU_HOTPLUG_GOV`）/Makefile 并接入
+  `drivers/Kconfig`/`drivers/Makefile`，`CONFIG_SPRD_CPU_HOTPLUG_GOV=y`；适配
+  `init_timer_deferrable`→`timer_setup(..., TIMER_DEFERRABLE)`、
+  `dbs_check_cpu_sprd` 回调签名改 `struct timer_list *`。
+- charger-manager `cm_notify_event` 真实实现：按 psy 名匹配 charger/fuel gauge
+  对应的 cm；BATT_FULL/BATT_IN/BATT_OUT/EXT_PWR_IN_OUT/CHG_START_STOP 触发
+  `cm_monitor()`（try_charger_enable + power_supply_changed）并
+  `schedule_work(&setup_polling)`；其他事件调用
+  `power_supply_changed(cm->charger_psy)`。
+- 复核 `sprd,mali-power-model`/`gpu-cooling-devices`：4.14 内核树与 pvrsrvkm DDK
+  均无消费者；`sprd,cluster-cooling` 由 `sprd_cpu_device.c` 按 `cooling-devices`
+  节点名与 `cooling-device` alias 读取 → 两者为纯 DT 数据节点，无缺失驱动。
+- 未并入：4.14 charger-manager 的 JEITA 温度补偿/充电电流调节/watchdog feed 等
+  大改版功能仍在 5.10 上游 charger-manager 之外（当前为轮询+事件触发的基础充停）。
+- 产物：`root/images/boot-5.10-full25.img`（36700160B，sha256 `0cabd250…`，内 Image
+  31064072B，sha256 `7cb6a103…`）、`root/images/5.10-sp9863a-1h10-full25.dtb`
+  （87268B，sha256 `ee9f982b…`，同 full24）、`qemu/config-5.10-w527-full25`。
+- QEMU：`Image-5.10-qemu` 更新为 `7cb6a103…`，`./boot-auto.sh` 回归
+  `BOOT_COUNT=1 UPTIME=101.55`（logs/boot-full25.out，surfaceflinger/
+  system_server/com.android.systemui 存活）。
+- compatible 审计：140 个 / vmlinux 缺 35（与 full24 相同，均为误报/残留/外部 ko/
+  DT 数据节点）；新增符号确认：`pm_qos_add_request`、`pm_qos_update_request`、
+  `pm_qos_power_init`、`dbs_check_cpu_sprd`、`sprd_corechange_task`、
+  `cm_notify_event`。
+
+## 第二十三轮：修复验证代理审计出的阻断级问题（DTS 拓扑/charger-manager 实例化、PM QoS misc 冲突、thermal KABI、notifier 生命周期），真机镜像 full26
+
+- PM QoS legacy 修复：
+  - 5.10 `qos.c` 已注册 `/dev/cpu_dma_latency`（cpu_latency_qos），legacy 初始化
+    同步注册同名 misc 会在第一项就 `-EEXIST` 失败，导致后续 11 个 `/dev` 节点
+    全部缺失。现在 `pm_qos_legacy.c` 跳过 `PM_QOS_CPU_DMA_LATENCY` 的 misc 注册
+    （只保留其 debugfs 节点），其余 11 个 class 正常注册；失败路径回滚已注册节点。
+  - `qos.c` 的 `pm_qos_lock` 去掉 static，与 legacy 共用同一把锁保护 constraints
+    链表；删除未用的 `pm_qos_flags_remove_req`/`pm_qos_set_value`/重复前置声明与
+    孤立 kernel-doc；legacy add 时清零 `req->qos`；旧 API 声明移出
+    `#ifdef CONFIG_CPU_IDLE`。
+  - QEMU 验证：日志无 `cpu_dma_latency setup failed`/duplicate filename；串口检查
+    `/dev` 下 `cluster0/1_freq_max/min`、`cluster0/1_core_max/min`、
+    `network_latency`、`memory_bandwidth` 与 5.10 自带 `cpu_dma_latency` 全部存在
+    （logs/check-pmqos-full26.out，BC=1）。
+- CPU 拓扑与 cpufreq 映射（真机 DTS 硬缺口）：
+  - `sc9863a.dtsi` 的 `cpu-map` 由单簇 8 核恢复为 `cluster0`(CPU0-3) +
+    `cluster1`(CPU4-7) 两簇，使 `topology_physical_package_id` / `coregroup_mask`
+    正确区分大小簇。
+  - `sp9863a-1h10.dts` 的 `cpufreq-data-v1` 修正为 CPU0-3 → `cpufreq_clus0`、
+    CPU4-7 → `cpufreq_clus1`（此前 CPU3 误配 clus1、CPU4-7 没有属性）。
+- cpufreq PM QoS notifier 生命周期：
+  - `pm_qos_clusterx_freq_init()` 从 `cpufreq_driver->init` 后移到 `cpufreq_online`
+    成功末尾（`cpufreq_table_validate_and_sort` 与策略 min/max 就绪之后），
+    避免窗口期用 0 limits 触发限频；`struct cpufreq_policy` 增加
+    `pm_qos_freq_registered` 标记，init/exit 幂等，notifier 注册失败回滚已注册项；
+    错误路径 `out_free_policy` 补 `pm_qos_clusterx_freq_exit()`。
+- thermal KABI 与 cooling 回调：
+  - `thermal_cooling_device_ops` 不再在 `ANDROID_KABI_RESERVE(1)` 后追加字段，
+    改为 `ANDROID_KABI_USE(1, const struct thermal_cooling_device_ext_ops *ext_ops)`
+    复用预留槽（pahole 实测结构体仍为 56 字节，上游 ABI 不变）；新增
+    `struct thermal_cooling_device_ext_ops { online_everything, update_max_freq }`。
+  - `gov_power_allocator.c` 改为检查 `ops->ext_ops` 后调用；`sprd_cpu_cooling.c`
+    直接 include `<linux/pm_qos.h>`，补齐 tz 为空时的保护（`passive_delay`、
+    `temperature`、`sprd_cpufreq_update_opp` 均走 25℃/0 兜底），unregister 时
+    `pm_qos_remove_request()` 清理 CORE_MAX 请求。
+- charger-manager 实例化与事件处理：
+  - `sp9863a-1h10.dts` 新增 root 下 `charger-manager` 节点（`cm-chargers =
+    "eta6947_charger"`、`cm-fuel-gauge = "sc27xx-fgu"`、`vddgen0-supply =
+    <&vddgen0>`、`regulator@0` + `cable@0` 带 `extcon = <&pmic_typec>`），补
+    `vddgen0: DCDC_GEN0` regulator 与 `pmic_typec` label。
+  - `charger-manager.c` 补回 4.14 的 `uevent_notify`、`fullbatt_handler`、
+    `battout_handler`、`misc_event_handler`、`cm_notify_type_handle`；probe 前
+    收到的事件缓存到 `cm_event_type/cm_event_msg` 并在加入 `cm_list` 时重放；
+    `cm_notify_event` 持 `cm_list_mtx` 执行事件处理（消除解锁后使用 `cm` 的
+    UAF）；extcon 解析支持 `cm-cable-extcon` 字符串或 `extcon` phandle
+    （`extcon_find_edev_by_node`）；psy 未就绪返回 `-EPROBE_DEFER`；头文件补
+    `!CONFIG_CHARGER_MANAGER` 的 `cm_notify_event` 空桩。
+- `sprd_hotplug.c` 初始化错误路径：`kzalloc` 失败返回 `-ENOMEM`；kobject/sysfs/
+  pm_notifier 失败时 `kobject_put`、`del_timer_sync`、`kthread_stop` 并释放。
+- 未并入（仍存在的差距，真机前知悉）：
+  - charger-manager 4.14 的 JEITA 温度补偿/充电电流调节/watchdog feed、充满
+    电压复检 work（5.10 结构无 `fullbatt_vchk_work`/`force_set_full` 字段）。
+  - thermal 4.14 的 `thm_enable`/`reset_done`（Android thermal HAL 关闭限频的
+    sysfs 接口；5.10 走 `trace_android_vh_enable_thermal_power_throttle` hook，
+    当前默认等价于 thm_enable=1）。
+  - legacy `PM_QOS_CPU_DMA_LATENCY` 内核类未与 5.10 `cpu_latency` 桥接；树内无
+    调用者，`/dev/cpu_dma_latency` 使用 5.10 原生节点。
+- 产物：`root/images/boot-5.10-full26.img`（36700160B，sha256 `5c14e197…`，内 Image
+  31064072B，sha256 `40da85e6…`）、`root/images/5.10-sp9863a-1h10-full26.dtb`
+  （88239B，sha256 `7f13e3c2…`，含双簇 cpu-map、charger-manager、vddgen0）、
+  `qemu/config-5.10-w527-full26`（等值于 `qemu/config-5.10-qemu` 与
+  `kernel-5.10/.config`，sha256 `1a3259be…`，配置项未变）。
+- QEMU：`Image-5.10-qemu` 更新为 `40da85e6…`，`./boot-auto.sh` 回归
+  `BOOT_COUNT=1 UPTIME=101.84`（logs/boot-full26.out；75s 处 SwiftShader
+  SIGABRT 后 zygote 重启，97s systemui 拉起，surfaceflinger/system_server/
+  com.android.systemui 均在）。check-pmqos-full26.out 确认 `/dev` 节点齐全。
+- compatible 审计：DTS compatible 140 个 / vmlinux 缺 35（与 full24/full25 相同，
+  均为误报/残留/外部 ko/DT 数据节点），真实缺失 0。
+
+## 已知问题与下一步
+
+- bootanimation 切 GLES 引擎后启动约 2s 即 signal 11（同一 SwiftShader 4.1 JIT
+  崩溃），oneshot 服务崩了不影响 `sys.boot_completed=1`。
+- 真机镜像：`boot-5.10-full26.img` + `5.10-sp9863a-1h10-full26.dtb`（以及重签 GSI、
+  `pvrsrvkm-1.11@5471373-5.10.245.ko`/固件）已就绪，设备一直离线，尚未刷机验证；
+  full25/full24/full23/full22/full21/full20/full19/full18/full17/full16 保留作前几版。
+- 主机侧已知问题见第二十三轮“未并入”列表（charger-manager 高级充电管理、thermal
+  thm_enable、legacy CPU_DMA 桥接）；剩余为真机刷机与运行时验证（5.10 启动到
+  Android 12 GSI、相机/CPP/FD/flash、GPU、VSP/JPG、headset、
+  cpufreq/hotplug/cooling、充电/电量计）。

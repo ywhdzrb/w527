@@ -1,0 +1,8 @@
+# 构建中间产物
+stub_classes/
+out/
+dex/
+module.jar
+base.apk
+unsigned.apk
+*.idsig

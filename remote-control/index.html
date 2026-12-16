@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>手表远程控制</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: #0f1115; color: #e6e6e6;
+    font: 14px/1.4 system-ui, -apple-system, "Noto Sans SC", sans-serif;
+    display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px;
+  }
+  #status { font-size: 12px; color: #8a8f98; }
+  #status.online { color: #6ee7a8; }
+  #status.offline { color: #ff7b7b; }
+  .screen-wrap {
+    position: relative; background: #000; border-radius: 18px; padding: 6px;
+    box-shadow: 0 8px 40px rgba(0,0,0,.5);
+  }
+  canvas { display: block; width: min(92vw, 420px); height: auto; border-radius: 14px; touch-action: none; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  button, input {
+    background: #1e2229; color: #e6e6e6; border: 1px solid #333a44;
+    border-radius: 10px; padding: 8px 14px; font-size: 14px;
+  }
+  button:active { background: #2b313a; }
+  input[type=text] { width: min(70vw, 340px); }
+  #log { font-size: 11px; color: #8a8f98; max-width: 520px; min-height: 16px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="status">未连接</div>
+<div class="screen-wrap"><canvas id="screen" width="408" height="502"></canvas></div>
+<div class="row">
+  <button data-key="4">返回</button>
+  <button data-key="3">主页</button>
+  <button data-key="26">电源</button>
+  <button data-key="24">音量+</button>
+  <button data-key="25">音量-</button>
+  <button id="wake">唤醒</button>
+</div>
+<div class="row">
+  <input id="text" type="text" placeholder="输入 ASCII 文本后回车发送">
+  <button id="sendText">发送</button>
+</div>
+<div class="row">
+  <input id="shell" type="text" placeholder="shell 命令（root）">
+  <button id="sendShell">执行</button>
+</div>
+<div id="log"></div>
+<script>
+const params = new URLSearchParams(location.search);
+const token = params.get('token') || localStorage.getItem('rc_token') || '';
+const host = location.hostname;
+const wsPort = params.get('port') || '8444';
+if (token) localStorage.setItem('rc_token', token);
+
+const statusEl = document.getElementById('status');
+const logEl = document.getElementById('log');
+const canvas = document.getElementById('screen');
+const ctx = canvas.getContext('2d');
+let ws, img;
+
+function log(s) { logEl.textContent = s; }
+
+function connect() {
+  if (!token) { statusEl.textContent = '缺少 token（?token=...）'; statusEl.className = 'offline'; return; }
+  const url = `ws://${host.includes(':') ? '[' + host + ']' : host}:${wsPort}/`;
+  ws = new WebSocket(url);
+  ws.onopen = () => {
+    statusEl.textContent = '已连接，等待手表...';
+    statusEl.className = 'online';
+    sendRaw({ auth: token, cmd: 'start_stream' });
+  };
+  ws.onclose = () => {
+    statusEl.textContent = '连接断开，3 秒后重连';
+    statusEl.className = 'offline';
+    setTimeout(connect, 3000);
+  };
+  ws.onerror = () => { statusEl.textContent = '连接错误'; statusEl.className = 'offline'; };
+  ws.onmessage = (ev) => {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch { return; }
+    if (msg.type === 'frame') {
+      const im = new Image();
+      im.onload = () => { ctx.drawImage(im, 0, 0, canvas.width, canvas.height); };
+      im.src = 'data:image/jpeg;base64,' + msg.data;
+      statusEl.textContent = `画面 ${msg.w} x ${msg.h}`;
+      statusEl.className = 'online';
+    } else if (msg.type === 'status' || msg.type === 'log') {
+      log(msg.msg || '');
+    }
+  };
+}
+
+function sendRaw(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+function cmd(obj) { obj.auth = token; sendRaw(obj); }
+
+let down = null;
+function toPhone(ev) {
+  const r = canvas.getBoundingClientRect();
+  const x = Math.round((ev.clientX - r.left) / r.width * canvas.width);
+  const y = Math.round((ev.clientY - r.top) / r.height * canvas.height);
+  return { x, y };
+}
+canvas.addEventListener('pointerdown', (ev) => { down = toPhone(ev); canvas.setPointerCapture(ev.pointerId); });
+canvas.addEventListener('pointerup', (ev) => {
+  if (!down) return;
+  const up = toPhone(ev);
+  const dx = Math.abs(up.x - down.x), dy = Math.abs(up.y - down.y);
+  if (dx < 8 && dy < 8) {
+    cmd({ cmd: 'tap', x: up.x, y: up.y });
+  } else {
+    cmd({ cmd: 'swipe', x1: down.x, y1: down.y, x2: up.x, y2: up.y, ms: 250 });
+  }
+  down = null;
+});
+
+document.querySelectorAll('button[data-key]').forEach((b) => {
+  b.onclick = () => cmd({ cmd: 'key', code: Number(b.dataset.key) });
+});
+document.getElementById('wake').onclick = () => cmd({ cmd: 'wake' });
+function sendText() {
+  const v = document.getElementById('text').value;
+  if (v) { cmd({ cmd: 'text', s: v }); document.getElementById('text').value = ''; }
+}
+document.getElementById('sendText').onclick = sendText;
+document.getElementById('text').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendText(); });
+document.getElementById('sendShell').onclick = () => {
+  const v = document.getElementById('shell').value;
+  if (v) { cmd({ cmd: 'shell', cmd: v }); document.getElementById('shell').value = ''; }
+};
+
+connect();
+</script>
+</body>
+</html>

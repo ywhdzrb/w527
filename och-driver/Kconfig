@@ -1,0 +1,12 @@
+#
+# Makefile for och1973 sensors driver.
+#
+config SENSORS_OCH1973
+	tristate "OCH1973 accelerometer sensor device with I2C bus"
+	depends on I2C
+	default n
+	help
+	  Say Y here if you have a OCH1973 device on the board and use I2C
+	  communication, else say N.
+
+	  To compile this driver as a module, choose M here.
