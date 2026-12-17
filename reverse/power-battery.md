@@ -4,7 +4,6 @@
 > 4.14 源码版 sc27xx_fuel_gauge/charger-manager 与完整电源节点（见 `qemu/README.md` 第 24/25 轮），
 > 镜像中二进制专有增强函数未迁入。
 
-
 对象：`vmlinux_prod.elf` 中 charger-manager 扩展与 sc27xx 电量计增强
 （标准驱动里没有、原厂源码树也没有的函数与 sysfs 节点）。
 

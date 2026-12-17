@@ -25,9 +25,9 @@
   换整棵 `/system` 时注意保留或重签尾部 vbmeta（见 3.3）。
 - **vendor/product 同理**：链描述符的密钥分别对应 `rsa4096_vendor.pem` /
   `rsa4096_product.pem`，需要时可以重签。
-- **当前实际自建系统路线（2026-12-17 full28）**：AOSP common **5.10**
-  + Android 12 GSI（system-as-root，无 ramdisk）+ `/firmware/android/fstab` 首阶段挂载
-  + p31 dtb 用 SPRD dt_table 容器并 AVB 重签（`make_dtb_p31.sh`）+ vendor 镜像替换
+- **当前实际自建系统路线（2026-12-17 full28）**：AOSP common **5.10** 与
+  Android 12 GSI（system-as-root，无 ramdisk）、`/firmware/android/fstab` 首阶段挂载、
+  p31 dtb 用 SPRD dt_table 容器并 AVB 重签（`make_dtb_p31.sh`）、vendor 镜像替换
   5.10 `pvrsrvkm.ko`/rgx 固件并用 vendor key 重签（`make_vendor_510.sh`）。QEMU 已启动到
   `sys.boot_completed=1`，真机尚未刷入；详见 `../qemu/README.md` 第 24/25 轮与
   `../boot-5.10-audit.md` 顶部修复状态。2026-11 的 4.14 ramdisk/initramfs 方案已归档为
