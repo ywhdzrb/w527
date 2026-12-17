@@ -38,6 +38,7 @@ systemctl --user enable --now watch-remote.service watch-remote-web.service
 ## 手表端
 
 WatchRemote App（`watch-app/` 下执行 `bash build.sh` 生成 APK）：
+
 1. 安装后打开，填服务器地址（局域网 IPv4 或公网 IPv6；手表开着 CMFA/FlClash VPN
    时 IPv6 会被阻断，请填局域网 IPv4 `192.168.x.x`）、端口（9443）、token，点「保存并启动」
 2. 允许电池优化白名单（界面按钮）

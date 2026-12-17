@@ -5,7 +5,6 @@
 > 原厂镜像里额外的 `cm_*` 二进制补丁函数未在源码树中、未迁入 5.10；如需原厂快充行为以后
 > 再按本文补齐。
 
-
 对象：`vmlinux_prod.elf` 中 charger-manager 的厂商扩展函数（标准 charger-manager.c 里没有，
 原厂源码树 `drivers/power/supply/charger-manager.c` 3209 行也无这些函数，属于镜像构建时的补丁版）。
 
