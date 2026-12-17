@@ -1007,14 +1007,100 @@ u0_a90 799 com.android.systemui
 - compatible 审计：DTS compatible 140 个 / vmlinux 缺 35（与 full24/full25 相同，
   均为误报/残留/外部 ko/DT 数据节点），真实缺失 0。
 
+## 第二十四轮：按 boot 对账报告（boot-5.10-audit.md）修复真机启动链 P0，full27
+
+针对 `boot-5.10-audit.md` 列出的真机启动缺口逐项修复，QEMU 回归通过（真机仍未刷）：
+
+- `/chosen/bootargs` 恢复原厂完整串（`earlycon=sprd_serial,0x70100000,115200n8
+  console=ttyS1,115200n8 loop.max_part=7 loglevel=1 swiotlb=1 init=/init
+  root=/dev/mmcblk0p30 rootfstype=ext4 ro rootwait
+  androidboot.hardware=uws6152_1h10_go androidboot.dtbo_idx=0 printk.devkmsg=on`），
+  并追加 `androidboot.selinux=permissive`；`stdout-path` 改为
+  `/soc/ap-apb/serial@70100000`。
+- p31 DTB 容器与 AVB：新增 `fw-re/tools/make_dtb_p31.sh`，生成 SPRD dt_table
+  （magic 0x44525053/version 1/entry platform 0x1808、variant 1、soc_rev 0x20000、
+  offset 0x800、size 0x20000）+ FDT@0x800 + `avbtool add_hash_footer`
+  （partition_name dtb、partition_size 8MiB、boot key）。产物
+  `root/images/5.10-dtb-p31-full27.img`（8388608B，sha256 `03e32b64…`，
+  Original image size 133120、VBMeta offset 135168、AVB0@0x21000、AVBf@0x7fffc0，
+  `avbtool verify_image --key rsa4096_boot.pem` 通过）。
+- `/firmware/android`：新增 `vbmeta`（parts = vbmeta,boot,recovery,system,vendor,product）
+  与 `fstab`：system/vendor/product 使用 `wait,first_stage_mount`，data 用 f2fs
+  （原厂 flags `wait,check,fileencryption=aes-256-xts,reservedsize=128M,quota`）
+  并附 `data_ext4`（`mnt_point = "/data"`）回退，dev 均为
+  `/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/...`。
+- 块设备路径：在 `/soc` 下重建 `ap-apb` simple-bus，节点改为
+  `sdio@71400000`（3.5.10 原来直接放在 `/soc` 下叫 `mmc@71400000`），恢复
+  `/soc/ap-apb/sdio@71400000` 设备层级；vold fstab、ueventd/init rc 与 marlin3
+  的 `wcnmodem/gnssmodem` 固件路径全部对齐。另在 ap-apb 下补 `i2c@70500000`。
+- `/data` 配置：`CONFIG_NR_CPUS=4`、`F2FS_FS`(+XATTR/SECURITY/POSIX_ACL)、
+  `FS_ENCRYPTION`+`FS_ENCRYPTION_INLINE_CRYPT`、`BLK_INLINE_ENCRYPTION`
+  (+FALLBACK)、`CRYPTO_XTS`、`CRYPTO_AES_ARM64_NEON_BLK`、`QFMT_V2`、
+  `DM_VERITY_FEC`、`PSTORE`/`PSTORE_RAM`/`PSTORE_PMSG`/`PSTORE_CONSOLE`、
+  `PWM_SPRD`、`BACKLIGHT_PWM`、`SPRD_WATCHDOG`、`SPRD_7SRESET`、
+  `INPUT_SC27XX_VIBRA`、`SPI_SPIDEV`、`IIO_KFIFO_BUF`、`USB_ACM`、`USB_SERIAL`、
+  `RC_CORE`、`CUSE` 均启用；`MODVERSIONS` 仍关闭（与现有 pvrsrvkm ko 匹配）。
+- CPU 拓扑：`sc9863a.dtsi` 改为真机 4 核（CPU0-2 Cortex-A55 capacity 544，
+  CPU3 Cortex-A75 capacity 1024；cpu-map cluster0 3 核 + cluster1 1 核；pmu 4 个
+  SPI 112-115；删除 CPU4-7、ETM4-7 与 funnel big 输入），board 的
+  `cpufreq-data-v1` 改为 CPU0-2→`cpufreq_clus0`、CPU3→`cpufreq_clus1`。
+- reserved-memory：补齐 warm-boot/ddrbist/sipc-mem/cp-modem/sml/tos（0xbe0000）/
+  iq-mem/writeback/ramoops(pstore)，writeback 从 `/soc` 移入 reserved-memory
+  并保留 `s5_wb_reserved` 供 dpu 引用；`/memory@80000000` 等保留。
+- 显示/DTBO 内容并入 base DTS：新增 `/display-subsystem`（ports=<&dpu_port>、
+  gsp=<&gsp>）、`sprd-gsp` master（cores=<&gsp_core0>）、`/lcds/lcd_co5300_mipi_410x502_qc_hd`
+  （原厂 lcds 节点，panel 加 `sprd,force-attached`）、gpio-keys（Power/AI Key）、
+  `sprd_backlight`(pwm-backlight, pwms=<&pwms 2 40000>)、`flash-lcd`、
+  pin_controller 的 gpio_124/144-147 pinmux 节点与 pinctrl 属性；`ddr_dfs` 节点
+  在 5.10 DTS 不存在，其 DTBO scene 属性未搬（非启动必需）。
+- 外设与驱动：`aon` simple-bus 下新增 `usb@5fff0000`（sprd,sharkl5-musb，
+  usb-phy=<&hsphy>、extcon_gpio）、`pwm@32260000`、`watchdog@322f0000`、
+  `mailbox@320a0000`；PMIC 下补 `rtc@200`、`vibrator@1b90`、`led-controller@180`、
+  `hw_reset@1bc0`（7sreset）；`i2c2@70500000` 下补 tyhx,hx3918、as,as1509_i2c、
+  da,da217 节点；SIPC/SPIPE/SPOOL/SIPX/SETH 节点照原厂补入。驱动匹配：
+  pwm-sprd 加 sharkl5-pwm、sprd_wdt 加 sharkl5-wdt、sc27xx-vibra 加
+  sc2730-vibrator、leds-sc27xx-bltc 加 sc2730-bltc，移植 4.14
+  `drivers/soc/sprd/sprd_7sreset.c` 并加 `CONFIG_SPRD_7SRESET`。
+- USB MUSB：把 4.14 展讯对 musb core/gadget/host/寄存器/DMA 的私有改动 backport
+  到 5.10 `drivers/usb/musb/`（musb_regs.h/musb_core.h/musb_dma.h/musb_core.c/
+  musb_gadget*.c/musb_host*.c/musb_sprd.c 等），Makefile 加
+  `obj-$(CONFIG_USB_MUSB_SPRD) += musb_sprd.o`，目录级编译 0 error 0 warning；
+  `CONFIG_USB_MUSB_SPRD=y` 已参与 full27 整内核链接（真机枚举/ADB 仍未验证）。
+- vendor 分区工具：新增 `fw-re/tools/make_vendor_510.sh`，生成
+  `root/images/vendor-5.10-full27.img`（419430400B，sha256 `7fe3b636…`）：
+  替换 `/lib/modules/pvrsrvkm.ko` 为 1.84MB 的 5.10 版、原厂 signed 固件链接换成
+  5.10 DDK 的 `rgx.fw.22.102.54.38`(118784B) 与 `rgx.sh.22.102.54.38`(404192B)、
+  保留 `u:object_r:vendor_file:s0` xattr 与 root:root 0644，用 vendor key 重签
+  AVB hashtree（`avbtool verify_image` 通过）。宿主无 `fec` 工具，本镜像 hashtree
+  描述符 FEC num roots=0（stock 为 2）。
+- 仍未完成/未验证：`CONFIG_SPRD_SIPC_SETH`/`ZERO_COPY_SIPX` 开启后 seth/sipx
+  在 5.10 编译失败（timer_setup/netdev_ops 等 API），已保持关闭，仅保留 SIPC/
+  SPIPE/SPOOL 内建与节点；`CONFIG_SPRD_CPROC` 驱动仍未移植；SPRD timer 节点
+  未补（arch timer 正常）；charger-manager JEITA/watchdog、thermal thm_enable
+  等上一轮差距不变；所有真机路径（U-Boot 读 p31、first-stage 挂 vendor/data、
+  GPU 固件加载、USB ADB、显示/触摸/传感器）仍需设备上线后验证。
+- 产物（full27）：
+  - `root/images/boot-5.10-full27.img` 36700160B，sha256 `df39e7f3…`
+    （内 Image 31782920B，sha256 `0d435a17…`）
+  - `root/images/5.10-sp9863a-1h10-full27.dtb` 98825B，sha256 `83459d0d…`
+  - `root/images/5.10-dtb-p31-full27.img` 8388608B，sha256 `03e32b64…`
+  - `root/images/vendor-5.10-full27.img` 419430400B，sha256 `7fe3b636…`
+  - `qemu/config-5.10-w527-full27` = `qemu/config-5.10-qemu` = `.config`
+    （sha256 `2a222fc2…`）
+- QEMU：`Image-5.10-qemu` 更新为 `0d435a17…`，`./boot-auto.sh` 回归
+  `BOOT_COUNT=1 UPTIME=101.55`（logs/boot-full27.out；surfaceflinger/
+  system_server/com.android.systemui 存活，日志无 Call trace/BUG/panic）。
+
 ## 已知问题与下一步
 
 - bootanimation 切 GLES 引擎后启动约 2s 即 signal 11（同一 SwiftShader 4.1 JIT
   崩溃），oneshot 服务崩了不影响 `sys.boot_completed=1`。
-- 真机镜像：`boot-5.10-full26.img` + `5.10-sp9863a-1h10-full26.dtb`（以及重签 GSI、
-  `pvrsrvkm-1.11@5471373-5.10.245.ko`/固件）已就绪，设备一直离线，尚未刷机验证；
-  full25/full24/full23/full22/full21/full20/full19/full18/full17/full16 保留作前几版。
-- 主机侧已知问题见第二十三轮“未并入”列表（charger-manager 高级充电管理、thermal
-  thm_enable、legacy CPU_DMA 桥接）；剩余为真机刷机与运行时验证（5.10 启动到
-  Android 12 GSI、相机/CPP/FD/flash、GPU、VSP/JPG、headset、
+- 真机镜像：`boot-5.10-full27.img` + `5.10-dtb-p31-full27.img` +
+  `vendor-5.10-full27.img`（以及重签 GSI）已就绪，设备一直离线，尚未刷机验证；
+  full26/full25/full24/full23/full22/full21/full20/full19/full18/full17/full16 保留作前几版。
+- 主机侧已知缺口见第二十三/二十四轮：charger-manager 高级充电管理、thermal
+  thm_enable、legacy CPU_DMA 桥接、SETH/SIPX 编译适配与 SPRD_CPROC 未移植、
+  SPRD timer 节点未补、MODVERSIONS 关闭、vendor 镜像 FEC roots=0（宿主无 fec
+  工具）；剩余为真机刷机与运行时验证（5.10 启动到 Android 12 GSI、
+  显示/触摸/传感器、USB ADB、相机/CPP/FD/flash、GPU、VSP/JPG、headset、
   cpufreq/hotplug/cooling、充电/电量计）。

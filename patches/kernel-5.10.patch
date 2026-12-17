@@ -14,50 +14,254 @@ index 0995e337b..0c8a90882 100644
  KASAN_SHADOW_SCALE_SHIFT := 4
  else ifeq ($(CONFIG_KASAN_GENERIC), y)
 diff --git a/arch/arm64/boot/dts/sprd/sc9863a.dtsi b/arch/arm64/boot/dts/sprd/sc9863a.dtsi
-index 8cf4a6575..9784ba266 100644
+index 8cf4a6575..92c00dc38 100644
 --- a/arch/arm64/boot/dts/sprd/sc9863a.dtsi
 +++ b/arch/arm64/boot/dts/sprd/sc9863a.dtsi
-@@ -28,16 +28,19 @@ core2 {
- 				core3 {
- 					cpu = <&CPU3>;
+@@ -25,21 +25,12 @@ core1 {
+ 				core2 {
+ 					cpu = <&CPU2>;
  				};
--				core4 {
+-				core3 {
 +			};
 +
 +			cluster1 {
 +				core0 {
- 					cpu = <&CPU4>;
+ 					cpu = <&CPU3>;
  				};
+-				core4 {
+-					cpu = <&CPU4>;
+-				};
 -				core5 {
-+				core1 {
- 					cpu = <&CPU5>;
- 				};
+-					cpu = <&CPU5>;
+-				};
 -				core6 {
-+				core2 {
- 					cpu = <&CPU6>;
- 				};
+-					cpu = <&CPU6>;
+-				};
 -				core7 {
-+				core3 {
- 					cpu = <&CPU7>;
- 				};
+-					cpu = <&CPU7>;
+-				};
  			};
+ 		};
+ 
+@@ -48,6 +39,7 @@ CPU0: cpu@0 {
+ 			compatible = "arm,cortex-a55";
+ 			reg = <0x0 0x0>;
+ 			enable-method = "psci";
++			capacity-dmips-mhz = <544>;
+ 			cpu-idle-states = <&CORE_PD>;
+ 		};
+ 
+@@ -56,6 +48,7 @@ CPU1: cpu@100 {
+ 			compatible = "arm,cortex-a55";
+ 			reg = <0x0 0x100>;
+ 			enable-method = "psci";
++			capacity-dmips-mhz = <544>;
+ 			cpu-idle-states = <&CORE_PD>;
+ 		};
+ 
+@@ -64,46 +57,16 @@ CPU2: cpu@200 {
+ 			compatible = "arm,cortex-a55";
+ 			reg = <0x0 0x200>;
+ 			enable-method = "psci";
++			capacity-dmips-mhz = <544>;
+ 			cpu-idle-states = <&CORE_PD>;
+ 		};
+ 
+ 		CPU3: cpu@300 {
+ 			device_type = "cpu";
+-			compatible = "arm,cortex-a55";
++			compatible = "arm,cortex-a75", "arm,armv8";
+ 			reg = <0x0 0x300>;
+ 			enable-method = "psci";
+-			cpu-idle-states = <&CORE_PD>;
+-		};
+-
+-		CPU4: cpu@400 {
+-			device_type = "cpu";
+-			compatible = "arm,cortex-a55";
+-			reg = <0x0 0x400>;
+-			enable-method = "psci";
+-			cpu-idle-states = <&CORE_PD>;
+-		};
+-
+-		CPU5: cpu@500 {
+-			device_type = "cpu";
+-			compatible = "arm,cortex-a55";
+-			reg = <0x0 0x500>;
+-			enable-method = "psci";
+-			cpu-idle-states = <&CORE_PD>;
+-		};
+-
+-		CPU6: cpu@600 {
+-			device_type = "cpu";
+-			compatible = "arm,cortex-a55";
+-			reg = <0x0 0x600>;
+-			enable-method = "psci";
+-			cpu-idle-states = <&CORE_PD>;
+-		};
+-
+-		CPU7: cpu@700 {
+-			device_type = "cpu";
+-			compatible = "arm,cortex-a55";
+-			reg = <0x0 0x700>;
+-			enable-method = "psci";
++			capacity-dmips-mhz = <1024>;
+ 			cpu-idle-states = <&CORE_PD>;
+ 		};
+ 	};
+@@ -135,14 +98,10 @@ timer {
+ 
+ 	pmu {
+ 		compatible = "arm,armv8-pmuv3";
+-		interrupts = <GIC_SPI 144 IRQ_TYPE_LEVEL_HIGH>,
+-			     <GIC_SPI 145 IRQ_TYPE_LEVEL_HIGH>,
+-			     <GIC_SPI 146 IRQ_TYPE_LEVEL_HIGH>,
+-			     <GIC_SPI 147 IRQ_TYPE_LEVEL_HIGH>,
+-			     <GIC_SPI 148 IRQ_TYPE_LEVEL_HIGH>,
+-			     <GIC_SPI 149 IRQ_TYPE_LEVEL_HIGH>,
+-			     <GIC_SPI 150 IRQ_TYPE_LEVEL_HIGH>,
+-			     <GIC_SPI 151 IRQ_TYPE_LEVEL_HIGH>;
++		interrupts = <GIC_SPI 112 IRQ_TYPE_LEVEL_HIGH>,
++			     <GIC_SPI 113 IRQ_TYPE_LEVEL_HIGH>,
++			     <GIC_SPI 114 IRQ_TYPE_LEVEL_HIGH>,
++			     <GIC_SPI 115 IRQ_TYPE_LEVEL_HIGH>;
+ 	};
+ 
+ 	soc {
+@@ -378,34 +337,6 @@ funnel_big_out_port: endpoint {
+ 			in-ports {
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+-
+-				port@0 {
+-					reg = <0>;
+-					funnel_big_in_port0: endpoint {
+-						remote-endpoint = <&etm4_out>;
+-					};
+-				};
+-
+-				port@1 {
+-					reg = <1>;
+-					funnel_big_in_port1: endpoint {
+-						remote-endpoint = <&etm5_out>;
+-					};
+-				};
+-
+-				port@2 {
+-					reg = <2>;
+-					funnel_big_in_port2: endpoint {
+-						remote-endpoint = <&etm6_out>;
+-					};
+-				};
+-
+-				port@3 {
+-					reg = <3>;
+-					funnel_big_in_port3: endpoint {
+-						remote-endpoint = <&etm7_out>;
+-					};
+-				};
+ 			};
+ 		};
+ 
+@@ -477,73 +408,9 @@ etm3_out: endpoint {
+ 			};
+ 		};
+ 
+-		etm@13440000 {
+-			compatible = "arm,coresight-etm4x", "arm,primecell";
+-			reg = <0 0x13440000 0 0x1000>;
+-			cpu = <&CPU4>;
+-			clocks = <&ext_26m>;
+-			clock-names = "apb_pclk";
+-
+-			out-ports {
+-				port {
+-					etm4_out: endpoint {
+-						remote-endpoint =
+-						<&funnel_big_in_port0>;
+-					};
+-				};
+-			};
+-		};
+-
+-		etm@13540000 {
+-			compatible = "arm,coresight-etm4x", "arm,primecell";
+-			reg = <0 0x13540000 0 0x1000>;
+-			cpu = <&CPU5>;
+-			clocks = <&ext_26m>;
+-			clock-names = "apb_pclk";
+-
+-			out-ports {
+-				port {
+-					etm5_out: endpoint {
+-						remote-endpoint =
+-						<&funnel_big_in_port1>;
+-					};
+-				};
+-			};
+-		};
+-
+-		etm@13640000 {
+-			compatible = "arm,coresight-etm4x", "arm,primecell";
+-			reg = <0 0x13640000 0 0x1000>;
+-			cpu = <&CPU6>;
+-			clocks = <&ext_26m>;
+-			clock-names = "apb_pclk";
+ 
+-			out-ports {
+-				port {
+-					etm6_out: endpoint {
+-						remote-endpoint =
+-						<&funnel_big_in_port2>;
+-					};
+-				};
+-			};
+-		};
+ 
+-		etm@13740000 {
+-			compatible = "arm,coresight-etm4x", "arm,primecell";
+-			reg = <0 0x13740000 0 0x1000>;
+-			cpu = <&CPU7>;
+-			clocks = <&ext_26m>;
+-			clock-names = "apb_pclk";
+ 
+-			out-ports {
+-				port {
+-					etm7_out: endpoint {
+-						remote-endpoint =
+-						<&funnel_big_in_port3>;
+-					};
+-				};
+-			};
+-		};
+ 
+ 		ap-ahb {
+ 			compatible = "simple-bus";
 diff --git a/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts b/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
-index 5c32c1596..4e7277979 100644
+index 5c32c1596..2e3a542d9 100644
 --- a/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
 +++ b/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
-@@ -8,6 +8,7 @@
+@@ -8,15 +8,30 @@
  /dts-v1/;
  
  #include "sc9863a.dtsi"
 +#include "sprd-sound-fe-be.dtsi"
  
  / {
- 	model = "Spreadtrum SP9863A-1H10 Board";
-@@ -17,6 +18,16 @@ / {
+-	model = "Spreadtrum SP9863A-1H10 Board";
++	model = "Unisoc UWS6152 1H10 board";
+ 
+-	compatible = "sprd,sp9863a-1h10", "sprd,sc9863a";
++	compatible = "sprd,uws6152", "sprd,sp9863a-1h10", "sprd,sc9863a";
++
++	sprd,sc-id = <0x1808 0x1 0x20000>;
++	cpuinfo_hardware = "Unisoc UWS6152";
+ 
  	aliases {
  		serial0 = &uart0;
  		serial1 = &uart1;
 +		i2c0 = &s5_i2c0;
++		i2c2 = &i2c2;
 +		i2c3 = &i2c3;
 +		i2c4 = &s5_i2c4;
 +		spi0 = &s5_spi0;
@@ -70,7 +274,7 @@ index 5c32c1596..4e7277979 100644
  	};
  
  	memory@80000000 {
-@@ -24,6 +35,16 @@ memory@80000000 {
+@@ -24,9 +39,56 @@ memory@80000000 {
  		reg = <0x0 0x80000000 0x0 0x80000000>;
  	};
  
@@ -79,15 +283,57 @@ index 5c32c1596..4e7277979 100644
 +		#size-cells = <0x2>;
 +		ranges;
 +
-+		pslog: pslog@9efc0000 {
++		warm_boot_reserved: warm-boot@0x853f0000 {
++			reg = <0x0 0x853f0000 0x0 0x10000>;
++		};
++
++		ddrbist_reserved: ddrbist-mem@80000000 {
++			reg = <0x0 0x80000000 0x0 0x1000>;
++		};
++
++		smem_reserved: sipc-mem@87800000 {
++			reg = <0x0 0x87800000 0x0 0x400000>;
++		};
++
++		cp_reserved: cp-modem@89600000 {
++			reg = <0x0 0x89600000 0x0 0x4600000>;
++		};
++
++		sml_reserved: sml-mem@94000000 {
++			reg = <0x0 0x94000000 0x0 0x20000>;
++		};
++
++		tos_reserved: tos-mem@94020000 {
++			reg = <0x0 0x94020000 0x0 0xbe0000>;
++		};
++
++		iq_reserved: iq-mem@98100000 {
++			compatible = "sprd,iq-mem";
++			reg = <0x0 0x98100000 0x0 0x4000000>;
++		};
++
++		s5_wb_reserved: writeback@9eb0c000 {
++			reg = <0x0 0x9eb0c000 0x0 0x12d000>;
++		};
++
++		pslog: pstore@9efc0000 {
++			compatible = "ramoops";
 +			reg = <0x0 0x9efc0000 0x0 0x40000>;
++			record-size = <0x8000>;
++			console-size = <0x8000>;
++			pmsg-size = <0x8000>;
 +		};
 +	};
 +
  	chosen {
- 		stdout-path = "serial1:115200n8";
- 		bootargs = "earlycon";
-@@ -37,3 +58,2557 @@ &uart0 {
+-		stdout-path = "serial1:115200n8";
+-		bootargs = "earlycon";
++		stdout-path = "/soc/ap-apb/serial@70100000";
++		bootargs = "earlycon=sprd_serial,0x70100000,115200n8 console=ttyS1,115200n8 loop.max_part=7 loglevel=1  swiotlb=1 init=/init root=/dev/mmcblk0p30 rootfstype=ext4 ro rootwait androidboot.hardware=uws6152_1h10_go androidboot.dtbo_idx=0 printk.devkmsg=on androidboot.selinux=permissive";
+ 	};
+ };
+ 
+@@ -37,3 +99,3041 @@ &uart0 {
  &uart1 {
  	status = "okay";
  };
@@ -145,30 +391,6 @@ index 5c32c1596..4e7277979 100644
 +				};
 +			};
 +		};
-+	};
-+
-+	mmc@71400000 {
-+		compatible = "sprd,sdhci-r11";
-+		reg = <0 0x71400000 0 0x1000>;
-+		interrupts = <GIC_SPI 10 IRQ_TYPE_LEVEL_HIGH>;
-+		clocks = <&s5_ap_clk 20>, <&s5_apapb_gate 25>;
-+		clock-names = "sdio", "enable";
-+		assigned-clocks = <&s5_ap_clk 20>;
-+		assigned-clock-parents = <&s5_pll2 2>;
-+		bus-width = <8>;
-+		non-removable;
-+		no-sd;
-+		no-sdio;
-+		cap-mmc-hw-reset;
-+		mmc-hs400-1_8v;
-+		mmc-hs200-1_8v;
-+		mmc-ddr-1_8v;
-+		sprd,phy-delay-mmc-hs400 = <0x4b 0x72 0x38 0x38>;
-+		sprd,phy-delay-mmc-hs200 = <0x7f 0xde 0xca 0xca>;
-+		sprd,phy-delay-mmc-ddr52 = <0x30 0x27 0x19 0x19>;
-+		sprd,phy-delay-mmc-highspeed = <0x7f 0x40 0x40 0x40>;
-+		vmmc-supply = <&vddemmccore>;
-+		status = "okay";
 +	};
 +};
 +
@@ -361,9 +583,6 @@ index 5c32c1596..4e7277979 100644
 +		arqos-threshold = [0c];
 +		awqos-threshold = [0f];
 +	};
-+	s5_wb_reserved: writeback@9eb0c000 {
-+		reg = <0 0x9eb0c000 0 0x12d000>;
-+	};
 +	s5_dpu: dpu@20300000 {
 +		compatible = "sprd,display-processor";
 +		reg = <0 0x20300000 0 0x1000>;
@@ -385,7 +604,7 @@ index 5c32c1596..4e7277979 100644
 +			 <&s5_pll2 3>, <&s5_pll2 9>, <&s5_pll2 12>,
 +			 <&s5_pll2 2>, <&s5_ap_clk 22>, <&s5_ap_clk 23>,
 +			 <&s5_apahb_gate 1>;
-+		port {
++		dpu_port: port {
 +			s5_dpu_out: endpoint {
 +				remote-endpoint = <&s5_dsi_in>;
 +			};
@@ -426,6 +645,7 @@ index 5c32c1596..4e7277979 100644
 +			#address-cells = <1>;
 +			#size-cells = <0>;
 +			reg = <0>;
++			sprd,force-attached = "lcd_co5300_mipi_410x502_qc_hd";
 +			reset-gpio = <&ap_gpio 50 0>;
 +			port {
 +				reg = <1>;
@@ -1995,6 +2215,12 @@ index 5c32c1596..4e7277979 100644
 +};
 +
 +&pin_controller {
++	pinctrl-names = "gpio_124", "gpio_144", "gpio_145", "gpio_146", "gpio_147";
++	pinctrl-0 = <&gpio_124>;
++	pinctrl-1 = <&gpio_144>;
++	pinctrl-2 = <&gpio_145>;
++	pinctrl-3 = <&gpio_146>;
++	pinctrl-4 = <&gpio_147>;
 +				compatible = "sprd,sharkl5-pinctrl";
 +				reg = <0x00 0x32450000 0x00 0x10000>;
 +
@@ -2032,6 +2258,31 @@ index 5c32c1596..4e7277979 100644
 +					pins = "SHARKL5_EXTINT0";
 +					function = "func1";
 +				};
++
++	gpio_124: keyin0 {
++		pins = "SHARKL5_KEYIN0";
++		function = "func4";
++	};
++
++	gpio_144: extint0 {
++		pins = "SHARKL5_EXTINT0";
++		function = "func4";
++	};
++
++	gpio_145: extint1 {
++		pins = "SHARKL5_EXTINT1";
++		function = "func4";
++	};
++
++	gpio_146: sda3 {
++		pins = "SHARKL5_SDA3";
++		function = "func4";
++	};
++
++	gpio_147: scl3 {
++		pins = "SHARKL5_SCL3";
++		function = "func4";
++	};
 +};
 +
 +&{/} {
@@ -2594,11 +2845,7 @@ index 5c32c1596..4e7277979 100644
 +&CPU0 { cpufreq-data-v1 = <&cpufreq_clus0>; };
 +&CPU1 { cpufreq-data-v1 = <&cpufreq_clus0>; };
 +&CPU2 { cpufreq-data-v1 = <&cpufreq_clus0>; };
-+&CPU3 { cpufreq-data-v1 = <&cpufreq_clus0>; };
-+&CPU4 { cpufreq-data-v1 = <&cpufreq_clus1>; };
-+&CPU5 { cpufreq-data-v1 = <&cpufreq_clus1>; };
-+&CPU6 { cpufreq-data-v1 = <&cpufreq_clus1>; };
-+&CPU7 { cpufreq-data-v1 = <&cpufreq_clus1>; };
++&CPU3 { cpufreq-data-v1 = <&cpufreq_clus1>; };
 +
 +/* W527 full26：charger-manager 实例化（5.10 parser 要求字符串/extcon phandle 适配） */
 +&regulators {
@@ -2642,6 +2889,489 @@ index 5c32c1596..4e7277979 100644
 +				cm-cable-name = "USB";
 +				extcon = <&pmic_typec>;
 +			};
++		};
++	};
++};
++
++
++/* ===== full27：按原厂设备树恢复启动/存储/显示/USB/传感器/PMIC 节点 ===== */
++&{/soc} {
++	ap-apb {
++		compatible = "simple-bus";
++		#address-cells = <0x2>;
++		#size-cells = <0x2>;
++		ranges;
++
++		sdio3_emmc: sdio@71400000 {
++			compatible = "sprd,sdhci-r11";
++			reg = <0x0 0x71400000 0x0 0x1000>;
++			interrupts = <GIC_SPI 10 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&s5_ap_clk 20>, <&s5_apapb_gate 25>;
++			clock-names = "sdio", "enable";
++			assigned-clocks = <&s5_ap_clk 20>;
++			assigned-clock-parents = <&s5_pll2 2>;
++			bus-width = <8>;
++			non-removable;
++			no-sd;
++			no-sdio;
++			cap-mmc-hw-reset;
++			mmc-hs400-1_8v;
++			mmc-hs200-1_8v;
++			mmc-ddr-1_8v;
++			sprd,name = "sdio_emmc";
++			sprd,phy-delay-mmc-hs400 = <0x4b 0x72 0x38 0x38>;
++			sprd,phy-delay-mmc-hs200 = <0x7f 0xde 0xca 0xca>;
++			sprd,phy-delay-mmc-ddr52 = <0x30 0x27 0x19 0x19>;
++			sprd,phy-delay-mmc-highspeed = <0x7f 0x40 0x40 0x40>;
++			vmmc-supply = <&vddemmccore>;
++			status = "okay";
++		};
++
++		i2c2: i2c@70500000 {
++			compatible = "sprd,sc9860-i2c";
++			reg = <0x0 0x70500000 0x0 0x100>;
++			interrupts = <GIC_SPI 13 IRQ_TYPE_LEVEL_HIGH>;
++			clock-frequency = <400000>;
++			clock-names = "enable", "i2c", "source";
++			clocks = <&s5_apapb_gate 11>, <&s5_ap_clk 6>, <&ext_26m>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "okay";
++
++			hx3918@44 {
++				compatible = "tyhx,hx3918";
++				reg = <0x44>;
++				hx3918,irq-gpio = <&ap_gpio 112 0>;
++				status = "okay";
++			};
++
++			as1509@19 {
++				compatible = "as,as1509_i2c";
++				reg = <0x19>;
++				as,pwr-gpio = <&ap_gpio 74 0>;
++				as,irq-gpio = <&eic_async 15 1>;
++				as,key-code = <0xac 0xd9 0x8b>;
++			};
++
++			mir3da@26 {
++				compatible = "da,da217";
++				reg = <0x26>;
++				layout = <7>;
++				irq1-gpios = <&eic_sync 12 1>;
++				irq2-gpios = <&eic_sync 12 1>;
++			};
++		};
++	};
++
++	aon {
++		compatible = "simple-bus";
++		#address-cells = <0x2>;
++		#size-cells = <0x2>;
++		ranges;
++
++		usb: usb@5fff0000 {
++			compatible = "sprd,sharkl5-musb";
++			reg = <0x0 0x5fff0000 0x0 0x2000>;
++			interrupts = <GIC_SPI 69 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "mc";
++			clocks = <&s5_aonapb_gate 23>;
++			clock-names = "core_clk";
++			syscons = <&s5_pmu_apb_regs 0xe0 0xff000000>;
++			syscon-names = "usb_pub_slp_poll";
++			usb-phy = <&hsphy>;
++			dr_mode = "peripheral";
++			dr-mode = "peripheral";
++			wakeup-source;
++			extcon = <&extcon_gpio>;
++			status = "okay";
++		};
++
++		pwms: pwm@32260000 {
++			compatible = "sprd,sharkl5-pwm";
++			reg = <0x0 0x32260000 0x0 0x10000>;
++			clock-names = "clk_parent", "clk_pwm0", "clk_pwm0_eb",
++				      "clk_pwm1", "clk_pwm1_eb", "clk_pwm2",
++				      "clk_pwm2_eb", "clk_pwm3", "clk_pwm3_eb";
++			clocks = <&ext_26m>, <&s5_aon_clk 6>, <&s5_aonapb_gate 50>,
++				 <&s5_aon_clk 7>, <&s5_aonapb_gate 51>,
++				 <&s5_aon_clk 8>, <&s5_aonapb_gate 52>,
++				 <&s5_aon_clk 9>, <&s5_aonapb_gate 53>;
++			#pwm-cells = <2>;
++			status = "okay";
++		};
++
++		watchdog@322f0000 {
++			compatible = "sprd,sharkl5-wdt";
++			reg = <0x0 0x322f0000 0x0 0x10000>;
++			interrupts = <GIC_SPI 79 IRQ_TYPE_LEVEL_HIGH>;
++			timeout-sec = <12>;
++			clock-names = "enable", "rtc_enable";
++			clocks = <&s5_aonapb_gate 55>, <&s5_aonapb_gate 65>;
++		};
++	};
++};
++
++&{/} {
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		key-power {
++			wakeup-source;
++			debounce-interval = <2>;
++			gpios = <&pmic_eic 1 1>;
++			linux,code = <116>;
++			label = "Power Key";
++		};
++
++		key_ai {
++			gpio-key,level-trigger;
++			gpio-key,wakeup;
++			debounce-interval = <2>;
++			gpios = <&eic_async 2 1>;
++			linux,code = <67>;
++			label = "Ai Key";
++		};
++	};
++
++	pwm_backlight: sprd_backlight {
++		default-brightness-level = <29>;
++		brightness-levels = <2 2 2 2 2 2 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 247 247 247 247>;
++		pwm-names = "backlight";
++		pwms = <&pwms 2 40000>;
++		compatible = "pwm-backlight";
++	};
++
++	flash_lcd: flash-lcd {
++		status = "okay";
++		sprd,dpu = <&s5_dpu>;
++		compatible = "sprd,lcd-flash";
++	};
++
++	gsp: sprd-gsp {
++		compatible = "sprd,gsp-lite_r3p0-sharkl5";
++		core-cnt = <1>;
++		io-cnt = <7>;
++		cores = <&gsp_core0>;
++	};
++
++	display-subsystem {
++		compatible = "sprd,display-subsystem";
++		ports = <&dpu_port>;
++		gsp = <&gsp>;
++	};
++
++	lcds {
++		lcd_co5300_mipi_410x502_qc_hd: lcd_co5300_mipi_410x502_qc_hd {
++			sprd,dsi-work-mode = <0x00>;
++			sprd,dsi-lane-number = <0x01>;
++			sprd,dsi-color-format = "rgb888";
++			sprd,phy-bit-clock = <0x59d80>;
++			sprd,phy-escape-clock = <0x4e20>;
++			sprd,width-mm = <0x2a>;
++			sprd,height-mm = <0x2b>;
++			sprd,esd-check-enable = <0x00>;
++			sprd,esd-check-mode = <0x00>;
++			sprd,esd-check-period = <0x3e8>;
++			sprd,esd-check-register = <0x0a>;
++			sprd,esd-check-value = <0x9c>;
++			sprd,reset-on-sequence = <0x01 0x05 0x00 0x05 0x01 0x14>;
++			sprd,reset-off-sequence = <0x01 0x05>;
++			sprd,use-dcs-write;
++			sprd,initial-command = [15 00 00 02 fe 00 15 00 00 02 3a 77 15 00 00 02 35 00 15 00 00 02 53 20 15 00 00 02 51 00 15 00 00 02 63 ff 39 00 00 05 2a 00 16 01 ad 39 00 00 05 2b 00 00 01 f5 39 00 00 05 31 00 16 01 ad 39 00 00 05 30 00 00 01 f5 05 00 00 01 12 05 78 00 01 11 05 32 00 01 29];
++			sprd,sleep-in-command = [15 32 00 01 28 15 78 00 01 10];
++			sprd,sleep-out-command = [15 78 00 01 11 15 32 00 01 29];
++
++			oled-backlight {
++				default-brightness-level = <0x19>;
++				sprd,max-level = <0xff>;
++				brightness-levels = <0x15000002 0x51001500 0x25111 0x15000002 0x51121500 0x25113 0x15000002 0x51141500 0x25115 0x15000002 0x51161500 0x25117 0x15000002 0x51181500 0x25119 0x15000002 0x511a1500 0x2511b 0x15000002 0x511c1500 0x2511d 0x15000002 0x511e1500 0x2511f 0x15000002 0x51201500 0x25121 0x15000002 0x51221500 0x25123 0x15000002 0x51241500 0x25125 0x15000002 0x51261500 0x25127 0x15000002 0x51281500 0x25129 0x15000002 0x512a1500 0x2512b 0x15000002 0x512c1500 0x2512d 0x15000002 0x512e1500 0x2512f 0x15000002 0x51301500 0x25131 0x15000002 0x51321500 0x25133 0x15000002 0x51341500 0x25135 0x15000002 0x51361500 0x25137 0x15000002 0x51381500 0x25139 0x15000002 0x513a1500 0x2513b 0x15000002 0x513c1500 0x2513d 0x15000002 0x513e1500 0x2513f 0x15000002 0x51401500 0x25141 0x15000002 0x51421500 0x25143 0x15000002 0x51441500 0x25145 0x15000002 0x51461500 0x25147 0x15000002 0x51481500 0x25149 0x15000002 0x514a1500 0x2514b 0x15000002 0x514c1500 0x2514d 0x15000002 0x514e1500 0x2514f 0x15000002 0x51501500 0x25151 0x15000002 0x51521500 0x25153 0x15000002 0x51541500 0x25155 0x15000002 0x51561500 0x25157 0x15000002 0x51581500 0x25159 0x15000002 0x515a1500 0x2515b 0x15000002 0x515c1500 0x2515d 0x15000002 0x515e1500 0x2515f 0x15000002 0x51601500 0x25161 0x15000002 0x51621500 0x25163 0x15000002 0x51641500 0x25165 0x15000002 0x51661500 0x25167 0x15000002 0x51681500 0x25169 0x15000002 0x516a1500 0x2516b 0x15000002 0x516c1500 0x2516d 0x15000002 0x516e1500 0x2516f 0x15000002 0x51701500 0x25171 0x15000002 0x51721500 0x25173 0x15000002 0x51741500 0x25175 0x15000002 0x51761500 0x25177 0x15000002 0x51781500 0x25179 0x15000002 0x517a1500 0x2517b 0x15000002 0x517c1500 0x2517d 0x15000002 0x517e1500 0x2517f 0x15000002 0x51801500 0x25181 0x15000002 0x51821500 0x25183 0x15000002 0x51841500 0x25185 0x15000002 0x51861500 0x25187 0x15000002 0x51881500 0x25189 0x15000002 0x518a1500 0x2518b 0x15000002 0x518c1500 0x2518d 0x15000002 0x518e1500 0x2518f 0x15000002 0x51901500 0x25191 0x15000002 0x51921500 0x25193 0x15000002 0x51941500 0x25195 0x15000002 0x51961500 0x25197 0x15000002 0x51981500 0x25199 0x15000002 0x519a1500 0x2519b 0x15000002 0x519c1500 0x2519d 0x15000002 0x519e1500 0x2519f 0x15000002 0x51a01500 0x251a1 0x15000002 0x51a21500 0x251a3 0x15000002 0x51a41500 0x251a5 0x15000002 0x51a61500 0x251a7 0x15000002 0x51a81500 0x251a9 0x15000002 0x51aa1500 0x251ab 0x15000002 0x51ac1500 0x251ad 0x15000002 0x51ae1500 0x251af 0x15000002 0x51b01500 0x251b1 0x15000002 0x51b21500 0x251b3 0x15000002 0x51b41500 0x251b5 0x15000002 0x51b61500 0x251b7 0x15000002 0x51b81500 0x251b9 0x15000002 0x51ba1500 0x251bb 0x15000002 0x51bc1500 0x251bd 0x15000002 0x51be1500 0x251bf 0x15000002 0x51c01500 0x251c1 0x15000002 0x51c21500 0x251c3 0x15000002 0x51c41500 0x251c5 0x15000002 0x51c61500 0x251c7 0x15000002 0x51c81500 0x251c9 0x15000002 0x51ca1500 0x251cb 0x15000002 0x51cc1500 0x251cd 0x15000002 0x51ce1500 0x251cf 0x15000002 0x51d01500 0x251d1 0x15000002 0x51d21500 0x251d3 0x15000002 0x51d41500 0x251d5 0x15000002 0x51d61500 0x251d7 0x15000002 0x51d81500 0x251d9 0x15000002 0x51da1500 0x251db 0x15000002 0x51dc1500 0x251dd 0x15000002 0x51de1500 0x251df 0x15000002 0x51e01500 0x251e1 0x15000002 0x51e21500 0x251e3 0x15000002 0x51e41500 0x251e5 0x15000002 0x51e61500 0x251e7 0x15000002 0x51e81500 0x251e9 0x15000002 0x51ea1500 0x251eb 0x15000002 0x51ec1500 0x251ed 0x15000002 0x51ee1500 0x251ef 0x15000002 0x51f01500 0x251f1 0x15000002 0x51f21500 0x251f3 0x15000002 0x51f41500 0x251f5 0x15000002 0x51f61500 0x251f7 0x15000002 0x51f81500 0x251f9 0x15000002 0x51fa1500 0x251fb 0x15000002 0x51fc1500 0x251fd 0x15000002 0x51fe1500 0x251ff 0x15000002 0x51ff1500 0x251ff 0x15000002 0x51ff1500 0x251ff 0x15000002 0x51ff1500 0x251ff 0x15000002 0x51ff1500 0x251ff 0x15000002 0x51ff1500 0x251ff 0x15000002 0x51ff1500 0x251ff 0x15000002 0x51ff1500 0x251ff 0x15000002 0x51ff1500 0x251ff>;
++			};
++
++			display-timings {
++
++				timing0 {
++					clock-frequency = <0xc35000>;
++					hactive = <0x198>;
++					vactive = <0x1f6>;
++					hback-porch = <0x00>;
++					hfront-porch = <0x00>;
++					vback-porch = <0x00>;
++					vfront-porch = <0x00>;
++					hsync-len = <0x00>;
++					vsync-len = <0x00>;
++				};
++			};
++		};
++	};
++
++	firmware {
++		android {
++			compatible = "android,firmware";
++
++			vbmeta {
++				compatible = "android,vbmeta";
++				parts = "vbmeta,boot,recovery,system,vendor,product";
++			};
++
++			fstab {
++				compatible = "android,fstab";
++
++				system {
++					compatible = "android,system";
++					dev = "/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/system";
++					type = "ext4";
++					mnt_flags = "ro";
++					fsmgr_flags = "wait,first_stage_mount";
++				};
++
++				vendor {
++					compatible = "android,vendor";
++					dev = "/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/vendor";
++					type = "ext4";
++					mnt_flags = "ro,barrier=1";
++					fsmgr_flags = "wait,first_stage_mount";
++				};
++
++				product {
++					compatible = "android,product";
++					dev = "/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/product";
++					type = "ext4";
++					mnt_flags = "ro,barrier=1";
++					fsmgr_flags = "wait,first_stage_mount";
++				};
++
++				data {
++					compatible = "android,data";
++					dev = "/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/userdata";
++					type = "f2fs";
++					mnt_flags = "noatime,nosuid,nodev,discard,inline_xattr,inline_data,inlinecrypt";
++					fsmgr_flags = "wait,check,fileencryption=aes-256-xts,reservedsize=128M,quota";
++				};
++
++				data_ext4 {
++					compatible = "android,data";
++					dev = "/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/userdata";
++					mnt_point = "/data";
++					type = "ext4";
++					mnt_flags = "discard,noatime,nosuid,nodev,nomblk_io_submit,noauto_da_alloc,inlinecrypt";
++					fsmgr_flags = "wait,check,fileencryption=aes-256-xts,quota";
++				};
++			};
++		};
++	};
++};
++
++&pmic {
++	rtc@200 {
++		compatible = "sprd,sc2730-rtc";
++		reg = <0x200>;
++		interrupts = <1 IRQ_TYPE_LEVEL_HIGH>;
++		status = "okay";
++	};
++
++	vibrator@1b90 {
++		compatible = "sprd,sc2730-vibrator";
++		reg = <0x1b90>;
++	};
++
++	led-controller@180 {
++		compatible = "sprd,sc2730-bltc";
++		reg = <0x180>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		led@0 {
++			reg = <0>;
++			label = "red";
++			linux,default-trigger = "none";
++		};
++
++		led@1 {
++			reg = <1>;
++			label = "green";
++			linux,default-trigger = "none";
++		};
++
++		led@2 {
++			reg = <2>;
++			label = "blue";
++			linux,default-trigger = "none";
++		};
++	};
++
++	hw_reset@1bc0 {
++		compatible = "sprd,sc27xx-7sreset", "sprd,sc2730-7sreset";
++		reg = <0x1bf8 0x1bc0>;
++	};
++};
++
++/* 原厂 SIPC/SPIPE/SPOOL/SIPX/SETH 节点（驱动已内建，便于 modem/GNSS/网络服务） */
++&{/} {
++	sprd-sipc {
++		compatible = "sprd,sipc";
++
++		sipc0: sipc@87800000 {
++			sprd,name = "sipc-lte";
++			sprd,dst = <5 2>;
++			sprd,smem-info = <0x87800000 0x87800000 0x400000>;
++		};
++
++		sipc1: sipc@d000 {
++			sprd,name = "sipc-pmsys";
++			sprd,dst = <6 1 6>;
++			sprd,smem-info = <0xdc00 0x2000bc00 0x2000>;
++		};
++	};
++
++	sprd-spipe {
++		compatible = "sprd,spipe";
++
++		spipe@0 {
++			sprd,name = "spipe_pm";
++			sprd,dst = <6>;
++			sprd,channel = <4>;
++			sprd,ringnr = <2>;
++			sprd,size-rxbuf = <0xb00>;
++			sprd,size-txbuf = <0x180>;
++		};
++
++		spipe@1 {
++			sprd,name = "slog_pm";
++			sprd,dst = <6>;
++			sprd,channel = <5>;
++			sprd,ringnr = <1>;
++			sprd,size-rxbuf = <0x5c0>;
++			sprd,size-txbuf = <0x20>;
++		};
++
++		spipe@2 {
++			sprd,name = "sctl_pm";
++			sprd,dst = <6>;
++			sprd,channel = <6>;
++			sprd,ringnr = <1>;
++			sprd,size-rxbuf = <0x40>;
++			sprd,size-txbuf = <0x20>;
++		};
++
++		spipe@3 {
++			sprd,name = "spipe_lte";
++			sprd,dst = <5>;
++			sprd,channel = <4>;
++			sprd,ringnr = <15>;
++			sprd,size-rxbuf = <0x1000>;
++			sprd,size-txbuf = <0x1000>;
++		};
++
++		spipe@4 {
++			sprd,name = "sdiag_lte";
++			sprd,dst = <5>;
++			sprd,channel = <21>;
++			sprd,ringnr = <1>;
++			sprd,size-rxbuf = <0x40000>;
++			sprd,size-txbuf = <0x8000>;
++		};
++
++		spipe@5 {
++			sprd,name = "stty_lte";
++			sprd,dst = <5>;
++			sprd,channel = <6>;
++			sprd,ringnr = <32>;
++			sprd,size-rxbuf = <0x800>;
++			sprd,size-txbuf = <0x800>;
++		};
++	};
++
++	sprd-spool {
++		compatible = "sprd,spool";
++		sprd,name = "slog_lte";
++		sprd,dst = <5>;
++		sprd,channel = <5>;
++		sprd,tx-blksize = <0>;
++		sprd,tx-blknum = <0>;
++		sprd,rx-blksize = <0x10000>;
++		sprd,rx-blknum = <4>;
++	};
++
++	sprd-sipx {
++		compatible = "sprd,sipx";
++		sprd,name = "sipx_lte";
++		sprd,dst = <5>;
++		sprd,dl-pool = <0x200>;
++		sprd,dl-ack-pool = <0x40>;
++		sprd,ul-pool = <0x400>;
++		sprd,ul-ack-pool = <0x400>;
++	};
++
++	seth_ch7: seth@0 {
++		compatible = "sprd,seth";
++		sprd,dst = <5>;
++		sprd,channel = <7>;
++		sprd,blknum = <0x100>;
++	};
++
++	seth_ch8: seth@1 {
++		compatible = "sprd,seth";
++		sprd,dst = <5>;
++		sprd,channel = <8>;
++		sprd,blknum = <0x100>;
++	};
++
++	seth_ch9: seth@2 {
++		compatible = "sprd,seth";
++		sprd,dst = <5>;
++		sprd,channel = <9>;
++		sprd,blknum = <0x100>;
++	};
++
++	seth_ch18: seth@3 {
++		compatible = "sprd,seth";
++		sprd,dst = <5>;
++		sprd,channel = <18>;
++		sprd,blknum = <0x100>;
++	};
++
++	seth_ch19: seth@4 {
++		compatible = "sprd,seth";
++		sprd,dst = <5>;
++		sprd,channel = <19>;
++		sprd,blknum = <0x100>;
++	};
++
++	seth_ch29: seth@5 {
++		compatible = "sprd,seth";
++		sprd,dst = <5>;
++		sprd,channel = <20>;
++		sprd,blknum = <0x100>;
++	};
++
++	seth_ch24: seth@6 {
++		compatible = "sprd,seth";
++		sprd,dst = <5>;
++		sprd,channel = <24>;
++		sprd,blknum = <0x100>;
++	};
++
++	seth_ch25: seth@7 {
++		compatible = "sprd,seth";
++		sprd,dst = <5>;
++		sprd,channel = <25>;
++		sprd,blknum = <0x100>;
++	};
++};
++
++&{/soc} {
++	aon {
++		aon_mailbox: mailbox@320a0000 {
++			compatible = "sprd,mailbox";
++			reg = <0x0 0x320a0000 0x0 0x8000>, <0x0 0x320a8000 0x0 0x8000>;
++			syscons = <&s5_aon_apb_regs 0x04 0x04>;
++			syscon-names = "clk";
++			interrupts = <GIC_SPI 82 IRQ_TYPE_LEVEL_HIGH>,
++				     <GIC_SPI 83 IRQ_TYPE_LEVEL_HIGH>,
++				     <GIC_SPI 84 IRQ_TYPE_LEVEL_HIGH>;
++			sprd,sensor = <6>;
++			sprd,core-cnt = <7>;
++			sprd,version = <3>;
 +		};
 +	};
 +};
@@ -64655,6 +65385,18 @@ index 000000000..0ea1f4cd8
 +MODULE_AUTHOR("tikva");
 +MODULE_DESCRIPTION("DW touch customized sysfs nodes");
 +MODULE_LICENSE("GPL v2");
+diff --git a/drivers/input/misc/sc27xx-vibra.c b/drivers/input/misc/sc27xx-vibra.c
+index 295251abb..c13f3faa4 100644
+--- a/drivers/input/misc/sc27xx-vibra.c
++++ b/drivers/input/misc/sc27xx-vibra.c
+@@ -135,6 +135,7 @@ static int sc27xx_vibra_probe(struct platform_device *pdev)
+ 
+ static const struct of_device_id sc27xx_vibra_of_match[] = {
+ 	{ .compatible = "sprd,sc2731-vibrator", },
++	{ .compatible = "sprd,sc2730-vibrator", },
+ 	{}
+ };
+ MODULE_DEVICE_TABLE(of, sc27xx_vibra_of_match);
 diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
 index cc18f54ea..c9e3e28b1 100644
 --- a/drivers/input/touchscreen/Kconfig
@@ -108388,6 +109130,18 @@ index 000000000..e6d0f4b90
 +
 +#endif /*Hynitron_COMMON_H__*/
 +
+diff --git a/drivers/leds/leds-sc27xx-bltc.c b/drivers/leds/leds-sc27xx-bltc.c
+index e199ea15e..22191d058 100644
+--- a/drivers/leds/leds-sc27xx-bltc.c
++++ b/drivers/leds/leds-sc27xx-bltc.c
+@@ -340,6 +340,7 @@ static int sc27xx_led_remove(struct platform_device *pdev)
+ 
+ static const struct of_device_id sc27xx_led_of_match[] = {
+ 	{ .compatible = "sprd,sc2731-bltc", },
++	{ .compatible = "sprd,sc2730-bltc", },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, sc27xx_led_of_match);
 diff --git a/drivers/mfd/sprd-sc27xx-spi.c b/drivers/mfd/sprd-sc27xx-spi.c
 index 6b7956604..53518c17d 100644
 --- a/drivers/mfd/sprd-sc27xx-spi.c
@@ -235888,6 +236642,18 @@ index 3bf4b2639..28d7e537c 100644
  
  static struct platform_driver sc27xx_fgu_driver = {
  	.probe = sc27xx_fgu_probe,
+diff --git a/drivers/pwm/pwm-sprd.c b/drivers/pwm/pwm-sprd.c
+index b23456d38..5b5c089e2 100644
+--- a/drivers/pwm/pwm-sprd.c
++++ b/drivers/pwm/pwm-sprd.c
+@@ -285,6 +285,7 @@ static int sprd_pwm_remove(struct platform_device *pdev)
+ 
+ static const struct of_device_id sprd_pwm_of_match[] = {
+ 	{ .compatible = "sprd,ums512-pwm", },
++	{ .compatible = "sprd,sharkl5-pwm", },
+ 	{ },
+ };
+ MODULE_DEVICE_TABLE(of, sprd_pwm_of_match);
 diff --git a/drivers/regulator/Kconfig b/drivers/regulator/Kconfig
 index e16967d9f..354173838 100644
 --- a/drivers/regulator/Kconfig
@@ -236499,24 +237265,31 @@ index 36452bed8..95a4cab1c 100644
 +obj-$(CONFIG_ARCH_SPRD) += sprd/
 diff --git a/drivers/soc/sprd/Kconfig b/drivers/soc/sprd/Kconfig
 new file mode 100644
-index 000000000..3d11e069f
+index 000000000..ae46ce7f7
 --- /dev/null
 +++ b/drivers/soc/sprd/Kconfig
-@@ -0,0 +1,5 @@
+@@ -0,0 +1,11 @@
 +menu "SPRD SoC drivers"
 +source "drivers/soc/sprd/iommu/Kconfig"
 +source "drivers/soc/sprd/modem/sipc/Kconfig"
 +source "drivers/soc/sprd/domain/Kconfig"
 +endmenu
++
++config SPRD_7SRESET
++	tristate "Spreadtrum PMIC 7s reset driver"
++	depends on ARCH_SPRD || COMPILE_TEST
++	help
++	  This driver supports 7S reset of PMIC (2730, 2731, 2720, 2721).
 diff --git a/drivers/soc/sprd/Makefile b/drivers/soc/sprd/Makefile
 new file mode 100644
-index 000000000..5d18308bd
+index 000000000..bb3ff937e
 --- /dev/null
 +++ b/drivers/soc/sprd/Makefile
-@@ -0,0 +1,3 @@
+@@ -0,0 +1,4 @@
 +obj-$(CONFIG_SPRD_SIPC) += modem/sipc/
 +obj-$(CONFIG_SPRD_IOMMU) += iommu/
 +obj-$(CONFIG_SPRD_MM_PW_DOMAIN_R6P0) += domain/
++obj-$(CONFIG_SPRD_7SRESET)	+= sprd_7sreset.o
 diff --git a/drivers/soc/sprd/domain/Kconfig b/drivers/soc/sprd/domain/Kconfig
 new file mode 100644
 index 000000000..95e42a8c8
@@ -252869,6 +253642,407 @@ index 000000000..9111918d2
 +	return is_power_of_2(y) ? (x & (y - 1)) : (x % y);
 +}
 +#endif
+diff --git a/drivers/soc/sprd/sprd_7sreset.c b/drivers/soc/sprd/sprd_7sreset.c
+new file mode 100644
+index 000000000..7ba987d68
+--- /dev/null
++++ b/drivers/soc/sprd/sprd_7sreset.c
+@@ -0,0 +1,395 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Copyright (C) 2018 Spreadtrum Communications Inc.
++ */
++
++#include <linux/init.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/sysfs.h>
++#include <linux/platform_device.h>
++#include <linux/regmap.h>
++#include <linux/of.h>
++#include <linux/of_address.h>
++#include <linux/of_device.h>
++
++/*
++ * SC2730 7s reset mask
++ */
++#define BIT_KEY2_7S_RST_EN		BIT(9)
++#define BIT_PBINT_7S_RST_SWMODE		BIT(8)
++#define BITS_PBINT_7S_RST_THRESHOLD(x)	GENMASK(7, 4)
++#define BIT_PBINT_7S_RST_DISABLE	BIT(1)
++#define BIT_PBINT_7S_RST_MODE		BIT(0)
++
++struct sprd_7sreset {
++	struct device *dev;
++	struct regmap *reg_map;
++	u32 reg_reset_ctrl;
++	u32 reg_7s_ctrl;
++	unsigned long chip_ver;
++};
++
++static const struct of_device_id sprd_7sreset_of_match[] = {
++	{.compatible = "sprd,sc2720-7sreset", .data = (void *)0x2720},
++	{.compatible = "sprd,sc2721-7sreset", .data = (void *)0x2721},
++	{.compatible = "sprd,sc2730-7sreset", .data = (void *)0x2730},
++	{.compatible = "sprd,sc2731-7sreset", .data = (void *)0x2731},
++	{}
++};
++MODULE_DEVICE_TABLE(of, sprd_7sreset_of_match);
++
++static int sprd_7sreset_disable(struct device *dev, int disable)
++{
++	struct sprd_7sreset *sprd_7sreset_dev = dev_get_drvdata(dev);
++
++	if (disable)
++		return regmap_update_bits(sprd_7sreset_dev->reg_map,
++					  sprd_7sreset_dev->reg_7s_ctrl,
++					  BIT_PBINT_7S_RST_DISABLE,
++					  BIT_PBINT_7S_RST_DISABLE);
++
++	return regmap_update_bits(sprd_7sreset_dev->reg_map,
++				  sprd_7sreset_dev->reg_7s_ctrl,
++				  BIT_PBINT_7S_RST_DISABLE, 0);
++}
++
++static int sprd_7sreset_is_disable(struct device *dev)
++{
++	int ret;
++	u32 r_val;
++	struct sprd_7sreset *sprd_7sreset_dev = dev_get_drvdata(dev);
++
++	ret = regmap_read(sprd_7sreset_dev->reg_map,
++			  sprd_7sreset_dev->reg_7s_ctrl, &r_val);
++	if (ret)
++		return ret;
++
++	return !!(r_val & BIT_PBINT_7S_RST_DISABLE);
++}
++
++static int sprd_7sreset_set_keymode(struct device *dev, int mode)
++{
++	u32 reg;
++	struct sprd_7sreset *sprd_7sreset_dev = dev_get_drvdata(dev);
++
++	if (sprd_7sreset_dev->chip_ver == 0x2731)
++		reg = sprd_7sreset_dev->reg_reset_ctrl;
++	else
++		reg = sprd_7sreset_dev->reg_7s_ctrl;
++
++	if (!mode)
++		return regmap_update_bits(sprd_7sreset_dev->reg_map, reg,
++					  BIT_KEY2_7S_RST_EN,
++					  BIT_KEY2_7S_RST_EN);
++
++	return regmap_update_bits(sprd_7sreset_dev->reg_map, reg,
++				  BIT_KEY2_7S_RST_EN, 0);
++}
++
++static int sprd_7sreset_get_keymode(struct device *dev)
++{
++	int ret;
++	u32 reg, r_val;
++	struct sprd_7sreset *sprd_7sreset_dev = dev_get_drvdata(dev);
++
++	if (sprd_7sreset_dev->chip_ver == 0x2731)
++		reg = sprd_7sreset_dev->reg_reset_ctrl;
++	else
++		reg = sprd_7sreset_dev->reg_7s_ctrl;
++
++	ret = regmap_read(sprd_7sreset_dev->reg_map, reg, &r_val);
++	if (ret)
++		return ret;
++
++	return !(r_val & BIT_KEY2_7S_RST_EN);
++}
++
++static int sprd_7sreset_set_resetmode(struct device *dev, int mode)
++{
++	struct sprd_7sreset *sprd_7sreset_dev = dev_get_drvdata(dev);
++
++	if (mode)
++		return regmap_update_bits(sprd_7sreset_dev->reg_map,
++					  sprd_7sreset_dev->reg_7s_ctrl,
++					  BIT_PBINT_7S_RST_MODE,
++					  BIT_PBINT_7S_RST_MODE);
++
++	return regmap_update_bits(sprd_7sreset_dev->reg_map,
++				  sprd_7sreset_dev->reg_7s_ctrl,
++				  BIT_PBINT_7S_RST_MODE, 0);
++}
++
++static int sprd_7sreset_get_resetmode(struct device *dev)
++{
++	int ret;
++	u32 r_val;
++	struct sprd_7sreset *sprd_7sreset_dev = dev_get_drvdata(dev);
++
++	ret = regmap_read(sprd_7sreset_dev->reg_map,
++			  sprd_7sreset_dev->reg_7s_ctrl, &r_val);
++	if (ret)
++		return ret;
++
++	return !!(r_val & BIT_PBINT_7S_RST_MODE);
++}
++
++static int sprd_7sreset_set_shortmode(struct device *dev, int mode)
++{
++	struct sprd_7sreset *sprd_7sreset_dev = dev_get_drvdata(dev);
++
++	if (mode)
++		return regmap_update_bits(sprd_7sreset_dev->reg_map,
++					  sprd_7sreset_dev->reg_7s_ctrl,
++					  BIT_PBINT_7S_RST_SWMODE,
++					  BIT_PBINT_7S_RST_SWMODE);
++
++	return regmap_update_bits(sprd_7sreset_dev->reg_map,
++				  sprd_7sreset_dev->reg_7s_ctrl,
++				  BIT_PBINT_7S_RST_SWMODE, 0);
++}
++
++static int sprd_7sreset_get_shortmode(struct device *dev)
++{
++	int ret;
++	u32 r_val;
++	struct sprd_7sreset *sprd_7sreset_dev = dev_get_drvdata(dev);
++
++	ret = regmap_read(sprd_7sreset_dev->reg_map,
++			  sprd_7sreset_dev->reg_7s_ctrl, &r_val);
++	if (ret)
++		return ret;
++
++	return !!(r_val & BIT_PBINT_7S_RST_SWMODE);
++}
++
++static int sprd_7sreset_set_threshold(struct device *dev, u32 th)
++{
++	int shft = __ffs(BITS_PBINT_7S_RST_THRESHOLD(~0U));
++	u32 max = BITS_PBINT_7S_RST_THRESHOLD(~0U) >> shft;
++	struct sprd_7sreset *sprd_7sreset_dev = dev_get_drvdata(dev);
++
++	if (th > max)
++		th = max;
++
++	return regmap_update_bits(sprd_7sreset_dev->reg_map,
++				  sprd_7sreset_dev->reg_7s_ctrl,
++				  BITS_PBINT_7S_RST_THRESHOLD(~0U),
++				  BITS_PBINT_7S_RST_THRESHOLD(th));
++}
++
++static int sprd_7sreset_get_threshold(struct device *dev)
++{
++	u32 r_val;
++	int ret, shft = __ffs(BITS_PBINT_7S_RST_THRESHOLD(~0U));
++	struct sprd_7sreset *sprd_7sreset_dev = dev_get_drvdata(dev);
++
++	ret = regmap_read(sprd_7sreset_dev->reg_map,
++			  sprd_7sreset_dev->reg_7s_ctrl, &r_val);
++	if (ret)
++		return ret;
++
++	return ((r_val & BITS_PBINT_7S_RST_THRESHOLD(~0U)) >> shft);
++}
++
++static ssize_t module_disable_store(struct device *dev,
++				  struct device_attribute *attr,
++				  const char *buf, size_t count)
++{
++	int ret, set_value;
++
++	ret = kstrtoint(buf, 10, &set_value);
++	if (ret < 0)
++		return ret;
++
++	ret = sprd_7sreset_disable(dev, set_value);
++	if (ret)
++		return ret;
++
++	return count;
++}
++
++static ssize_t module_disable_show(struct device *dev,
++				 struct device_attribute *attr, char *buf)
++{
++	return scnprintf(buf, PAGE_SIZE, "%d\n", sprd_7sreset_is_disable(dev));
++}
++static DEVICE_ATTR_RW(module_disable);
++
++static ssize_t hard_mode_store(struct device *dev,
++				  struct device_attribute *attr,
++				  const char *buf, size_t count)
++{
++	int ret, set_value;
++
++	ret = kstrtoint(buf, 10, &set_value);
++	if (ret < 0)
++		return ret;
++
++	ret = sprd_7sreset_set_resetmode(dev, set_value);
++	if (ret)
++		return ret;
++
++	return count;
++}
++
++static ssize_t hard_mode_show(struct device *dev,
++				 struct device_attribute *attr, char *buf)
++{
++	return scnprintf(buf, PAGE_SIZE, "%d\n",
++			 sprd_7sreset_get_resetmode(dev));
++}
++static DEVICE_ATTR_RW(hard_mode);
++
++static ssize_t short_mode_store(struct device *dev,
++				  struct device_attribute *attr,
++				  const char *buf, size_t count)
++{
++	int ret, set_value;
++
++	ret = kstrtoint(buf, 10, &set_value);
++	if (ret < 0)
++		return ret;
++
++	ret = sprd_7sreset_set_shortmode(dev, set_value);
++	if (ret)
++		return ret;
++
++	return count;
++}
++
++static ssize_t short_mode_show(struct device *dev,
++				 struct device_attribute *attr, char *buf)
++{
++	return scnprintf(buf, PAGE_SIZE, "%d\n",
++			 sprd_7sreset_get_shortmode(dev));
++}
++static DEVICE_ATTR_RW(short_mode);
++
++static ssize_t keypad_mode_store(struct device *dev,
++				  struct device_attribute *attr,
++				  const char *buf, size_t count)
++{
++	int ret, set_value;
++
++	ret = kstrtoint(buf, 10, &set_value);
++	if (ret < 0)
++		return ret;
++
++	ret = sprd_7sreset_set_keymode(dev, set_value);
++	if (ret)
++		return ret;
++
++	return count;
++}
++
++static ssize_t keypad_mode_show(struct device *dev,
++				 struct device_attribute *attr, char *buf)
++{
++	return scnprintf(buf, PAGE_SIZE, "%d\n", sprd_7sreset_get_keymode(dev));
++}
++static DEVICE_ATTR_RW(keypad_mode);
++
++static ssize_t threshold_time_store(struct device *dev,
++				  struct device_attribute *attr,
++				  const char *buf, size_t count)
++{
++	int ret, set_value;
++
++	ret = kstrtoint(buf, 10, &set_value);
++	if (ret < 0)
++		return ret;
++
++	ret = sprd_7sreset_set_threshold(dev, set_value);
++	if (ret)
++		return ret;
++
++	return count;
++}
++
++static ssize_t threshold_time_show(struct device *dev,
++				 struct device_attribute *attr, char *buf)
++{
++	return scnprintf(buf, PAGE_SIZE, "%d\n",
++			 sprd_7sreset_get_threshold(dev));
++}
++static DEVICE_ATTR_RW(threshold_time);
++
++static struct attribute *sprd7sreset_attrs[] = {
++	&dev_attr_module_disable.attr,
++	&dev_attr_hard_mode.attr,
++	&dev_attr_short_mode.attr,
++	&dev_attr_keypad_mode.attr,
++	&dev_attr_threshold_time.attr,
++	NULL,
++};
++ATTRIBUTE_GROUPS(sprd7sreset);
++
++static int sprd_7sreset_probe(struct platform_device *pdev)
++{
++	int ret;
++	u32 val;
++	struct device *dev = &pdev->dev;
++	struct device_node *np = pdev->dev.of_node;
++	struct sprd_7sreset *sprd_7sreset_dev;
++
++	sprd_7sreset_dev = devm_kzalloc(&pdev->dev, sizeof(*sprd_7sreset_dev),
++					GFP_KERNEL);
++	if (!sprd_7sreset_dev)
++		return -ENOMEM;
++
++	sprd_7sreset_dev->reg_map = dev_get_regmap(dev->parent, NULL);
++	if (!sprd_7sreset_dev->reg_map) {
++		dev_err(&pdev->dev, "NULL regmap for pmic\n");
++		return -EINVAL;
++	}
++
++	sprd_7sreset_dev->dev = dev;
++
++	sprd_7sreset_dev->chip_ver =
++		(unsigned long)of_device_get_match_data(dev);
++
++	ret = of_property_read_u32_index(np, "reg", 0, &val);
++	if (ret)
++		return ret;
++
++	sprd_7sreset_dev->reg_reset_ctrl = val;
++	ret = of_property_read_u32_index(np, "reg", 1, &val);
++	if (ret)
++		return ret;
++
++	sprd_7sreset_dev->reg_7s_ctrl = val;
++
++	ret = sysfs_create_groups(&dev->kobj, sprd7sreset_groups);
++	if (ret) {
++		dev_err(&pdev->dev, "failed to create device attributes.\n");
++		return ret;
++	}
++
++	platform_set_drvdata(pdev, sprd_7sreset_dev);
++
++	return 0;
++}
++
++static int sprd_7sreset_remove(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++
++	sysfs_remove_groups(&dev->kobj, sprd7sreset_groups);
++
++	return 0;
++}
++
++static struct platform_driver sprd_7sreset_drv = {
++	.driver = {
++		   .name = "sc27xx-7sreset",
++		   .of_match_table = sprd_7sreset_of_match,
++	},
++	.probe = sprd_7sreset_probe,
++	.remove = sprd_7sreset_remove
++};
++
++module_platform_driver(sprd_7sreset_drv);
++MODULE_LICENSE("GPL v2");
++MODULE_DESCRIPTION("Unisoc sc27xx 7SReset Driver");
++MODULE_AUTHOR("Erick Chen <erick.chen@unisoc.com>");
 diff --git a/drivers/spi/spi-sprd-adi.c b/drivers/spi/spi-sprd-adi.c
 index 307c079b9..2c9441b0c 100644
 --- a/drivers/spi/spi-sprd-adi.c
@@ -271610,10 +272784,10 @@ index 000000000..3b90ce62d
 +subsys_initcall(trusty_driver_init);
 +module_exit(trusty_driver_exit);
 diff --git a/drivers/usb/musb/Kconfig b/drivers/usb/musb/Kconfig
-index 4d61df6a9..7197f2375 100644
+index 4d61df6a9..6aeea6d06 100644
 --- a/drivers/usb/musb/Kconfig
 +++ b/drivers/usb/musb/Kconfig
-@@ -61,6 +61,18 @@ endchoice
+@@ -61,6 +61,26 @@ endchoice
  
  comment "Platform Glue Layer"
  
@@ -271629,26 +272803,793 @@ index 4d61df6a9..7197f2375 100644
 +	help
 +	  Enable SPRD MUSB DMA support.
 +
++config USB_SPRD_DMA_V3
++	bool 'DMA VERSION V3'
++	depends on USB_SPRD_DMA
++	help
++	  Enable this to support the SPRD USB DMA mode V3 version. Because of
++	  USB DMA hardware upgrading, software needs this option for
++	  compatibility with the old DMA version.
++
  config USB_MUSB_SUNXI
  	tristate "Allwinner (sunxi)"
  	depends on ARCH_SUNXI
 diff --git a/drivers/usb/musb/Makefile b/drivers/usb/musb/Makefile
-index 932247360..f8a13964d 100644
+index 932247360..ce55ac604 100644
 --- a/drivers/usb/musb/Makefile
 +++ b/drivers/usb/musb/Makefile
-@@ -34,5 +34,6 @@ obj-$(CONFIG_USB_MUSB_MEDIATEK)      		+= mediatek.o
+@@ -24,6 +24,7 @@ obj-$(CONFIG_USB_MUSB_DA8XX)			+= da8xx.o
+ obj-$(CONFIG_USB_MUSB_UX500)			+= ux500.o
+ obj-$(CONFIG_USB_MUSB_JZ4740)			+= jz4740.o
+ obj-$(CONFIG_USB_MUSB_SUNXI)			+= sunxi.o
++obj-$(CONFIG_USB_MUSB_SPRD)			+= musb_sprd.o
+ obj-$(CONFIG_USB_MUSB_MEDIATEK)      		+= mediatek.o
+ 
+ # the kconfig must guarantee that only one of the
+@@ -34,5 +35,6 @@ obj-$(CONFIG_USB_MUSB_MEDIATEK)      		+= mediatek.o
  musb_hdrc-$(CONFIG_USB_INVENTRA_DMA)		+= musbhsdma.o
  musb_hdrc-$(CONFIG_USB_TI_CPPI_DMA)		+= cppi_dma.o
  musb_hdrc-$(CONFIG_USB_TUSB_OMAP_DMA)		+= tusb6010_omap.o
 +musb_hdrc-$(CONFIG_USB_SPRD_DMA)		+= sprd_musbhsdma.o
  musb_hdrc-$(CONFIG_USB_UX500_DMA)		+= ux500_dma.o
  musb_hdrc-$(CONFIG_USB_TI_CPPI41_DMA)		+= musb_cppi41.o
+diff --git a/drivers/usb/musb/musb_core.c b/drivers/usb/musb/musb_core.c
+index 0e13621f7..ada1acdcb 100644
+--- a/drivers/usb/musb/musb_core.c
++++ b/drivers/usb/musb/musb_core.c
+@@ -1464,6 +1464,10 @@ static int ep_config_from_table(struct musb *musb)
+ 	if (musb->config->fifo_cfg) {
+ 		cfg = musb->config->fifo_cfg;
+ 		n = musb->config->fifo_cfg_size;
++		if (is_host_active(musb) && musb->ops->host_fifo_cfg) {
++			cfg = musb->ops->host_fifo_cfg;
++			n = musb->ops->host_fifo_cfg_size;
++		}
+ 		goto done;
+ 	}
+ 
+@@ -1539,6 +1543,13 @@ static int ep_config_from_table(struct musb *musb)
+ 	return 0;
+ }
+ 
++void musb_reset_all_fifo_2_default(struct musb *musb)
++{
++	pr_debug("set %s FIFO setting\n",
++		 is_host_active(musb) ? "Host" : "Device");
++	ep_config_from_table(musb);
++}
++EXPORT_SYMBOL_GPL(musb_reset_all_fifo_2_default);
+ 
+ /*
+  * ep_config_from_hw - when MUSB_C_DYNFIFO_DEF is false
+@@ -2328,6 +2339,10 @@ musb_init_controller(struct device *dev, int nIrq, void __iomem *ctrl)
+ 	musb->min_power = plat->min_power;
+ 	musb->ops = plat->platform_ops;
+ 	musb->port_mode = plat->mode;
++#ifdef CONFIG_USB_MUSB_SPRD
++	if (plat->board_data)
++		musb->power_always_on = *((bool *)plat->board_data);
++#endif
+ 
+ 	/*
+ 	 * Initialize the default IO functions. At least omap2430 needs
+@@ -2727,6 +2742,7 @@ static void musb_save_context(struct musb *musb)
+ 		musb->context.index_regs[i].rxhubport =
+ 			musb_read_rxhubport(musb, i);
+ 	}
++	musb->restore_complete = false;
+ }
+ 
+ static void musb_restore_context(struct musb *musb)
+@@ -2736,6 +2752,9 @@ static void musb_restore_context(struct musb *musb)
+ 	void __iomem *epio;
+ 	u8 power;
+ 
++	if (musb->restore_complete)
++		return;
++	musb->restore_complete = true;
+ 	musb_writew(musb_base, MUSB_FRAME, musb->context.frame);
+ 	musb_writeb(musb_base, MUSB_TESTMODE, musb->context.testmode);
+ 	musb_writeb(musb_base, MUSB_ULPI_BUSCONTROL, musb->context.busctl);
+@@ -2817,6 +2836,10 @@ static int musb_suspend(struct device *dev)
+ 	unsigned long	flags;
+ 	int ret;
+ 
++#ifdef CONFIG_USB_MUSB_SPRD
++	if (musb->power_always_on && is_host_active(musb))
++		return 0;
++#endif
+ 	ret = pm_runtime_get_sync(dev);
+ 	if (ret < 0) {
+ 		pm_runtime_put_noidle(dev);
+@@ -2871,6 +2894,10 @@ static int musb_resume(struct device *dev)
+ 	 * be done. As it shouldn't harm other platforms, we do it
+ 	 * unconditionally.
+ 	 */
++#ifdef CONFIG_USB_MUSB_SPRD
++	if (musb->power_always_on && is_host_active(musb))
++		return 0;
++#endif
+ 
+ 	musb_restore_context(musb);
+ 
+diff --git a/drivers/usb/musb/musb_core.h b/drivers/usb/musb/musb_core.h
+index 8c0fec972..f02e3ef48 100644
+--- a/drivers/usb/musb/musb_core.h
++++ b/drivers/usb/musb/musb_core.h
+@@ -137,12 +137,16 @@ struct musb_io;
+  * @recover:	platform-specific babble recovery
+  * @vbus_status: returns vbus status if possible
+  * @set_vbus:	forces vbus status
++ * @adjust_channel_params: pre check for standard dma channel_program func
+  * @pre_root_reset_end: called before the root usb port reset flag gets cleared
+  * @post_root_reset_end: called after the root usb port reset flag gets cleared
+  * @phy_callback: optional callback function for the phy to call
++ * @phy_set_emphasis: enable/disable HS transmit pre-emphasis
++ * @host_fifo_cfg: optional host-mode fifo configuration
+  */
+ struct musb_platform_ops {
+ 
++#define MUSB_DMA_SPRD		BIT(10)
+ #define MUSB_G_NO_SKB_RESERVE	BIT(9)
+ #define MUSB_DA8XX		BIT(8)
+ #define MUSB_PRESERVE_SESSION	BIT(7)
+@@ -154,6 +158,8 @@ struct musb_platform_ops {
+ #define MUSB_IN_TUSB		BIT(1)
+ #define MUSB_INDEXED_EP		BIT(0)
+ 	u32	quirks;
++	const struct musb_fifo_cfg *host_fifo_cfg;
++	unsigned int host_fifo_cfg_size;
+ 
+ 	int	(*init)(struct musb *musb);
+ 	int	(*exit)(struct musb *musb);
+@@ -186,10 +192,14 @@ struct musb_platform_ops {
+ 	int	(*vbus_status)(struct musb *musb);
+ 	void	(*set_vbus)(struct musb *musb, int on);
+ 
++	int	(*adjust_channel_params)(struct dma_channel *channel,
++				u16 packet_sz, u8 *mode,
++				dma_addr_t *dma_addr, u32 *len);
+ 	void	(*pre_root_reset_end)(struct musb *musb);
+ 	void	(*post_root_reset_end)(struct musb *musb);
+ 	int	(*phy_callback)(enum musb_vbus_id_status status);
+ 	void	(*clear_ep_rxintr)(struct musb *musb, int epnum);
++	void	(*phy_set_emphasis)(struct musb *musb, bool enabled);
+ };
+ 
+ /*
+@@ -358,6 +368,8 @@ struct musb {
+ 	bool			session;
+ 	unsigned long		quirk_retries;
+ 	bool			is_host;
++	bool			is_offload;	/* i2s mode for usb audio */
++	bool			offload_used;
+ 
+ 	int			a_wait_bcon;	/* VBUS timeout in msecs */
+ 	unsigned long		idle_timeout;	/* Next timeout in jiffies */
+@@ -415,6 +427,9 @@ struct musb {
+ #ifdef CONFIG_DEBUG_FS
+ 	struct dentry		*debugfs_root;
+ #endif
++	int			shutdowning;
++	bool			power_always_on;
++	bool			restore_complete;
+ };
+ 
+ /* This must be included after struct musb is defined */
+@@ -592,6 +607,14 @@ static inline void musb_platform_clear_ep_rxintr(struct musb *musb, int epnum)
+ 		musb->ops->clear_ep_rxintr(musb, epnum);
+ }
+ 
++static inline void musb_platform_emphasis_set(struct musb *musb, bool enabled)
++{
++	if (musb->ops->phy_set_emphasis)
++		musb->ops->phy_set_emphasis(musb, enabled);
++}
++
++extern void musb_reset_all_fifo_2_default(struct musb *musb);
++
+ static inline void musb_set_state(struct musb *musb,
+ 				  enum usb_otg_state otg_state)
+ {
+diff --git a/drivers/usb/musb/musb_dma.h b/drivers/usb/musb/musb_dma.h
+index 7d67b69df..6e6509e26 100644
+--- a/drivers/usb/musb/musb_dma.h
++++ b/drivers/usb/musb/musb_dma.h
+@@ -49,6 +49,12 @@ struct musb_hw_ep;
+ #define	is_dma_capable()	(1)
+ #endif
+ 
++#ifdef CONFIG_USB_SPRD_DMA
++#define musb_dma_sprd(musb)		(musb->ops->quirks & MUSB_DMA_SPRD)
++#else
++#define musb_dma_sprd(musb)		0
++#endif
++
+ #ifdef CONFIG_USB_UX500_DMA
+ #define musb_dma_ux500(musb)		(musb->ops->quirks & MUSB_DMA_UX500)
+ #else
+diff --git a/drivers/usb/musb/musb_gadget.c b/drivers/usb/musb/musb_gadget.c
+index 421fe1645..22d7c6d2d 100644
+--- a/drivers/usb/musb/musb_gadget.c
++++ b/drivers/usb/musb/musb_gadget.c
+@@ -20,6 +20,9 @@
+ 
+ #include "musb_core.h"
+ #include "musb_trace.h"
++#ifdef CONFIG_USB_SPRD_DMA
++#include "sprd_musbhsdma.h"
++#endif
+ 
+ 
+ /* ----------------------------------------------------------------------- */
+@@ -1170,12 +1173,32 @@ struct free_record {
+  */
+ void musb_ep_restart(struct musb *musb, struct musb_request *req)
+ {
++#ifdef CONFIG_USB_SPRD_DMA
++	struct dma_controller *c = musb->dma_controller;
++	struct musb_ep *musb_ep;
++	struct dma_channel *channel;
++	struct usb_request *request = &req->request;
++
++	dev_dbg(musb->controller, "musb_ep_restart %s len %u on hw_ep%d\n",
++		req->tx ? "TX/IN" : "RX/OUT",
++		req->request.length, req->epnum);
++
++	musb_ep_select(musb->mregs, req->epnum);
++	musb_ep = req->ep;
++	channel = musb_ep->dma;
++	c->channel_program(channel,
++		musb_ep->packet_sz,
++		req->tx,
++		request->dma + request->actual,
++		request->length - request->actual);
++#else
+ 	trace_musb_req_start(req);
+ 	musb_ep_select(musb->mregs, req->epnum);
+ 	if (req->tx)
+ 		txstate(musb, req);
+ 	else
+ 		rxstate(musb, req);
++#endif
+ }
+ 
+ static int musb_ep_restart_resume_work(struct musb *musb, void *data)
+@@ -1608,6 +1631,15 @@ static void musb_pullup(struct musb *musb, int is_on)
+ 	musb_dbg(musb, "gadget D+ pullup %s",
+ 		is_on ? "on" : "off");
+ 	musb_writeb(musb->mregs, MUSB_POWER, power);
++
++#ifdef CONFIG_USB_MUSB_SPRD
++	if (!is_on)
++		musb_set_state(musb, OTG_STATE_UNDEFINED);
++	else {
++		musb_writeb(musb->mregs, MUSB_INTRUSBE, 0xf6);
++		musb->shutdowning = 0;
++	}
++#endif
+ }
+ 
+ #if 0
+@@ -1725,6 +1757,35 @@ init_peripheral_ep(struct musb *musb, struct musb_ep *ep, u8 epnum, int is_in)
+ 		list_add_tail(&ep->end_point.ep_list, &musb->g.ep_list);
+ 	}
+ 
++#ifdef CONFIG_USB_SPRD_DMA
++#ifdef CONFIG_USB_SPRD_LINKFIFO
++	if (epnum) {
++		int i;
++
++		for (i = 0; i < CHN_MAX_QUEUE_SIZE; i++) {
++			ep->dma_linklist[i] = dma_alloc_coherent(musb->controller,
++				sizeof(struct linklist_node_s) * LISTNODE_NUM,
++				&ep->list_dma_addr[i], GFP_KERNEL);
++
++			if (!ep->dma_linklist[i])
++				dev_err(musb->controller,
++					"failed to allocate dma linklist[%d]\n",
++					i);
++		}
++	}
++#else
++	if (epnum) {
++		ep->dma_linklist = dma_alloc_coherent(musb->controller,
++			sizeof(struct linklist_node_s) * LISTNODE_NUM,
++			&ep->list_dma_addr, GFP_KERNEL);
++
++		if (!ep->dma_linklist)
++			dev_err(musb->controller,
++				"failed to allocate dma linklist\n");
++	}
++#endif
++#endif
++
+ 	if (!epnum || hw_ep->is_shared_fifo) {
+ 		ep->end_point.caps.dir_in = true;
+ 		ep->end_point.caps.dir_out = true;
+@@ -1813,6 +1874,62 @@ void musb_gadget_cleanup(struct musb *musb)
+ 	if (musb->port_mode == MUSB_HOST)
+ 		return;
+ 
++#ifdef CONFIG_USB_SPRD_DMA
++	{
++		u8 epnum;
++		struct musb_hw_ep *hw_ep;
++
++		for (epnum = 0, hw_ep = musb->endpoints;
++				epnum < musb->nr_endpoints;
++				epnum++, hw_ep++) {
++			if (!epnum)
++				continue;
++#ifdef CONFIG_USB_SPRD_LINKFIFO
++			{
++				int i;
++
++				for (i = 0; i < CHN_MAX_QUEUE_SIZE; i++) {
++					if (hw_ep->ep_in.dma_linklist[i]) {
++						dma_free_coherent(musb->controller,
++							sizeof(struct linklist_node_s) *
++								LISTNODE_NUM,
++							hw_ep->ep_in.dma_linklist[i],
++							hw_ep->ep_in.list_dma_addr[i]);
++						hw_ep->ep_in.dma_linklist[i] = NULL;
++						hw_ep->ep_in.list_dma_addr[i] = 0;
++					}
++					if (hw_ep->ep_out.dma_linklist[i]) {
++						dma_free_coherent(musb->controller,
++							sizeof(struct linklist_node_s) *
++								LISTNODE_NUM,
++							hw_ep->ep_out.dma_linklist[i],
++							hw_ep->ep_out.list_dma_addr[i]);
++						hw_ep->ep_out.dma_linklist[i] = NULL;
++						hw_ep->ep_out.list_dma_addr[i] = 0;
++					}
++				}
++			}
++#else
++			if (hw_ep->ep_in.dma_linklist) {
++				dma_free_coherent(musb->controller,
++					sizeof(struct linklist_node_s) * LISTNODE_NUM,
++					hw_ep->ep_in.dma_linklist,
++					hw_ep->ep_in.list_dma_addr);
++				hw_ep->ep_in.dma_linklist = NULL;
++				hw_ep->ep_in.list_dma_addr = 0;
++			}
++			if (hw_ep->ep_out.dma_linklist) {
++				dma_free_coherent(musb->controller,
++					sizeof(struct linklist_node_s) * LISTNODE_NUM,
++					hw_ep->ep_out.dma_linklist,
++					hw_ep->ep_out.list_dma_addr);
++				hw_ep->ep_out.dma_linklist = NULL;
++				hw_ep->ep_out.list_dma_addr = 0;
++			}
++#endif
++		}
++	}
++#endif
+ 	cancel_delayed_work_sync(&musb->gadget_work);
+ 	usb_del_gadget_udc(&musb->g);
+ }
+diff --git a/drivers/usb/musb/musb_gadget.h b/drivers/usb/musb/musb_gadget.h
+index f49f25b3b..877195a1d 100644
+--- a/drivers/usb/musb/musb_gadget.h
++++ b/drivers/usb/musb/musb_gadget.h
+@@ -67,6 +67,8 @@ musb_alloc_request(struct usb_ep *ep, gfp_t gfp_flags);
+ extern void musb_free_request(struct usb_ep *ep, struct usb_request *req);
+ 
+ 
++#define CHN_MAX_QUEUE_SIZE 8
++
+ /*
+  * struct musb_ep - peripheral side view of endpoint rx or tx side
+  */
+@@ -94,6 +96,16 @@ struct musb_ep {
+ 	u8				busy;
+ 
+ 	u8				hb_mult;
++#ifdef CONFIG_USB_SPRD_DMA
++#ifdef CONFIG_USB_SPRD_LINKFIFO
++	struct linklist_node_s		*dma_linklist[CHN_MAX_QUEUE_SIZE];
++	dma_addr_t			list_dma_addr[CHN_MAX_QUEUE_SIZE];
++#else
++	struct linklist_node_s		*dma_linklist;
++	dma_addr_t			list_dma_addr;
++#endif
++	bool				linkfifo;
++#endif
+ };
+ 
+ #define to_musb_ep(ep)	container_of((ep), struct musb_ep, end_point)
+diff --git a/drivers/usb/musb/musb_gadget_ep0.c b/drivers/usb/musb/musb_gadget_ep0.c
+index 6d7336727..759ca31df 100644
+--- a/drivers/usb/musb/musb_gadget_ep0.c
++++ b/drivers/usb/musb/musb_gadget_ep0.c
+@@ -315,21 +315,29 @@ __acquires(musb->lock)
+ 						pr_debug("USB_TEST_J\n");
+ 						musb->test_mode_nr =
+ 							MUSB_TEST_J;
++						musb_platform_emphasis_set(
++							musb, false);
+ 						break;
+ 					case USB_TEST_K:
+ 						pr_debug("USB_TEST_K\n");
+ 						musb->test_mode_nr =
+ 							MUSB_TEST_K;
++						musb_platform_emphasis_set(
++							musb, false);
+ 						break;
+ 					case USB_TEST_SE0_NAK:
+ 						pr_debug("USB_TEST_SE0_NAK\n");
+ 						musb->test_mode_nr =
+ 							MUSB_TEST_SE0_NAK;
++						musb_platform_emphasis_set(
++							musb, false);
+ 						break;
+ 					case USB_TEST_PACKET:
+ 						pr_debug("USB_TEST_PACKET\n");
+ 						musb->test_mode_nr =
+ 							MUSB_TEST_PACKET;
++						musb_platform_emphasis_set(
++							musb, true);
+ 						break;
+ 
+ 					case 0xc0:
+@@ -337,24 +345,32 @@ __acquires(musb->lock)
+ 						pr_debug("TEST_FORCE_HS\n");
+ 						musb->test_mode_nr =
+ 							MUSB_TEST_FORCE_HS;
++						musb_platform_emphasis_set(
++							musb, true);
+ 						break;
+ 					case 0xc1:
+ 						/* TEST_FORCE_FS */
+ 						pr_debug("TEST_FORCE_FS\n");
+ 						musb->test_mode_nr =
+ 							MUSB_TEST_FORCE_FS;
++						musb_platform_emphasis_set(
++							musb, true);
+ 						break;
+ 					case 0xc2:
+ 						/* TEST_FIFO_ACCESS */
+ 						pr_debug("TEST_FIFO_ACCESS\n");
+ 						musb->test_mode_nr =
+ 							MUSB_TEST_FIFO_ACCESS;
++						musb_platform_emphasis_set(
++							musb, true);
+ 						break;
+ 					case 0xc3:
+ 						/* TEST_FORCE_HOST */
+ 						pr_debug("TEST_FORCE_HOST\n");
+ 						musb->test_mode_nr =
+ 							MUSB_TEST_FORCE_HOST;
++						musb_platform_emphasis_set(
++							musb, true);
+ 						break;
+ 					default:
+ 						goto stall;
+diff --git a/drivers/usb/musb/musb_host.c b/drivers/usb/musb/musb_host.c
+index a89011c94..483dfa01c 100644
+--- a/drivers/usb/musb/musb_host.c
++++ b/drivers/usb/musb/musb_host.c
+@@ -293,8 +293,8 @@ __acquires(musb->lock)
+  *
+  * Context: caller owns controller lock, IRQs are blocked
+  */
+-static void musb_advance_schedule(struct musb *musb, struct urb *urb,
+-				  struct musb_hw_ep *hw_ep, int is_in)
++void musb_advance_schedule(struct musb *musb, struct urb *urb,
++			   struct musb_hw_ep *hw_ep, int is_in)
+ {
+ 	struct musb_qh		*qh = musb_ep_get_qh(hw_ep, is_in);
+ 	struct musb_hw_ep	*ep = qh->hw_ep;
+@@ -307,6 +307,9 @@ static void musb_advance_schedule(struct musb *musb, struct urb *urb,
+ 	/* save toggle eagerly, for paranoia */
+ 	switch (qh->type) {
+ 	case USB_ENDPOINT_XFER_BULK:
++		if (musb_dma_sprd(musb))
++			break;
++		fallthrough;
+ 	case USB_ENDPOINT_XFER_INT:
+ 		toggle = musb->io.get_toggle(qh, !is_in);
+ 		usb_settoggle(urb->dev, qh->epnum, !is_in, toggle ? 1 : 0);
+@@ -627,17 +630,129 @@ static void musb_tx_dma_set_mode_cppi_tusb(struct dma_controller *dma,
+ 	*mode = (urb->transfer_flags & URB_ZERO_PACKET) ? 1 : 0;
+ }
+ 
+-static bool musb_tx_dma_program(struct dma_controller *dma,
++#ifdef CONFIG_USB_SPRD_DMA
++static int musb_tx_dma_set_mode_musb_tusb(struct dma_controller *dma,
++					  struct musb_hw_ep *hw_ep,
++					  struct musb_qh *qh,
++					  struct urb *urb,
++					  u32 offset,
++					  u32 *length,
++					  u8 *mode)
++{
++	struct dma_channel *channel = hw_ep->tx_channel;
++
++	if (!musb_dma_sprd(hw_ep->musb))
++		return -ENODEV;
++
++	channel->actual_len = 0;
++
++	/*
++	 * TX uses "RNDIS" mode automatically but needs help
++	 * to identify the zero-length-final-packet case.
++	 */
++	*mode = (urb->transfer_flags & URB_ZERO_PACKET) ? 1 : 0;
++
++	return 0;
++}
++
++void musb_rx_dma_sprd(struct dma_channel *dma_channel,
++		      struct musb *musb, u8 epnum,
++		      struct musb_qh *qh,
++		      struct urb *urb,
++		      u32 offset, size_t len)
++{
++	struct dma_controller	*dma_controller;
++	u8	dma_ok;
++	u16	csr;
++	u16	packet_sz = qh->maxpacket;
++	struct musb_hw_ep	*hw_ep = musb->endpoints + epnum;
++
++	dma_channel->actual_len = 0L;
++	qh->segsize = len;
++	dma_controller = musb->dma_controller;
++
++	/* target addr and (for multipoint) hub addr/port */
++	if (musb->is_multipoint) {
++		musb_write_rxfunaddr(musb, epnum, qh->addr_reg);
++		musb_write_rxhubaddr(musb, epnum, qh->h_addr_reg);
++		musb_write_rxhubport(musb, epnum, qh->h_port_reg);
++	} else
++		musb_writeb(musb->mregs, MUSB_FADDR, qh->addr_reg);
++
++	/* protocol/endpoint, interval/NAKlimit, i/o size */
++	musb_writeb(hw_ep->regs, MUSB_RXTYPE, qh->type_reg);
++	musb_writeb(hw_ep->regs, MUSB_RXINTERVAL, qh->intv_reg);
++
++	/* NOTE: bulk combining rewrites high bits of maxpacket */
++	musb_writew(hw_ep->regs, MUSB_RXMAXP,
++		qh->maxpacket | ((qh->hb_mult - 1) << 11));
++
++	if (qh->type == USB_ENDPOINT_XFER_INT) {
++		csr = musb_readw(hw_ep->regs, MUSB_RXCSR);
++		csr |= MUSB_RXCSR_DISNYET;
++		musb_writew(hw_ep->regs, MUSB_RXCSR, csr);
++	}
++
++	csr = musb_readw(hw_ep->regs, MUSB_RXCSR);
++
++	/*start dma*/
++	dma_ok = dma_controller->channel_program(dma_channel,
++				packet_sz, !(urb->transfer_flags &
++						 URB_SHORT_NOT_OK),
++				urb->transfer_dma + offset,
++				qh->segsize);
++	if (!dma_ok) {
++		dma_controller->channel_release(dma_channel);
++		hw_ep->rx_channel = dma_channel = NULL;
++	} else {
++		if ((!(csr & MUSB_RXCSR_RXPKTRDY)) &&
++			(!(csr & MUSB_RXCSR_H_AUTOREQ))) {
++			csr |= MUSB_RXCSR_DMAMODE | MUSB_RXCSR_DMAENAB |
++				MUSB_RXCSR_AUTOCLEAR | MUSB_RXCSR_H_AUTOREQ |
++				MUSB_RXCSR_H_REQPKT;
++			musb_writew(hw_ep->regs, MUSB_RXCSR, csr);
++			dev_dbg(musb->controller, "RXCSR%d := %04x\n",
++				epnum, csr);
++		}
++	}
++}
++#else
++static int musb_tx_dma_set_mode_musb_tusb(struct dma_controller *dma,
++					  struct musb_hw_ep *hw_ep,
++					  struct musb_qh *qh,
++					  struct urb *urb,
++					  u32 offset,
++					  u32 *length,
++					  u8 *mode)
++{
++	return 0;
++}
++
++void musb_rx_dma_sprd(struct dma_channel *dma_channel,
++		      struct musb *musb, u8 epnum,
++		      struct musb_qh *qh,
++		      struct urb *urb,
++		      u32 offset, size_t len)
++{
++}
++#endif
++
++bool musb_tx_dma_program(struct dma_controller *dma,
+ 		struct musb_hw_ep *hw_ep, struct musb_qh *qh,
+ 		struct urb *urb, u32 offset, u32 length)
+ {
+ 	struct dma_channel	*channel = hw_ep->tx_channel;
+ 	u16			pkt_size = qh->maxpacket;
+ 	u8			mode;
++	void __iomem		*epio = hw_ep->regs;
++	u16			csr;
+ 
+ 	if (musb_dma_inventra(hw_ep->musb) || musb_dma_ux500(hw_ep->musb))
+ 		musb_tx_dma_set_mode_mentor(dma, hw_ep, qh, urb, offset,
+ 					    &length, &mode);
++	else if (musb_dma_sprd(hw_ep->musb))
++		musb_tx_dma_set_mode_musb_tusb(dma, hw_ep, qh, urb,
++						offset, &length, &mode);
+ 	else if (is_cppi_enabled(hw_ep->musb) || tusb_dma_omap(hw_ep->musb))
+ 		musb_tx_dma_set_mode_cppi_tusb(dma, hw_ep, qh, urb, offset,
+ 					       &length, &mode);
+@@ -651,12 +766,9 @@ static bool musb_tx_dma_program(struct dma_controller *dma,
+ 	 * DMA transfer
+ 	 */
+ 	wmb();
+-
++	csr = musb_readw(epio, MUSB_TXCSR);
+ 	if (!dma->channel_program(channel, pkt_size, mode,
+ 			urb->transfer_dma + offset, length)) {
+-		void __iomem *epio = hw_ep->regs;
+-		u16 csr;
+-
+ 		dma->channel_release(channel);
+ 		hw_ep->tx_channel = NULL;
+ 
+@@ -665,6 +777,18 @@ static bool musb_tx_dma_program(struct dma_controller *dma,
+ 		musb_writew(epio, MUSB_TXCSR, csr | MUSB_TXCSR_H_WZC_BITS);
+ 		return false;
+ 	}
++	if ((musb_dma_sprd(hw_ep->musb)) && channel) {
++		if ((csr & MUSB_TXCSR_TXPKTRDY) == 0 &&
++			((csr & MUSB_TXCSR_AUTOSET) == 0)) {
++			csr |= MUSB_TXCSR_MODE | MUSB_TXCSR_AUTOSET |
++				MUSB_TXCSR_DMAENAB | MUSB_TXCSR_DMAMODE;
++			musb_writew(epio, MUSB_TXCSR, csr);
++		} else if ((csr & MUSB_TXCSR_DMAENAB) == 0) {
++			csr |= MUSB_TXCSR_MODE | MUSB_TXCSR_AUTOSET |
++				MUSB_TXCSR_DMAENAB | MUSB_TXCSR_DMAMODE;
++			musb_writew(epio, MUSB_TXCSR, csr);
++		}
++	}
+ 	return true;
+ }
+ 
+@@ -742,32 +866,35 @@ static void musb_ep_program(struct musb *musb, u8 epnum,
+ 			 * packets in double buffering
+ 			 * case
+ 			 */
+-			if (!hw_ep->tx_double_buffered)
+-				musb_h_tx_flush_fifo(hw_ep);
+-
+-			/*
+-			 * We must not clear the DMAMODE bit before or in
+-			 * the same cycle with the DMAENAB bit, so we clear
+-			 * the latter first...
+-			 */
+-			csr &= ~(MUSB_TXCSR_H_NAKTIMEOUT
+-					| MUSB_TXCSR_AUTOSET
+-					| MUSB_TXCSR_DMAENAB
+-					| MUSB_TXCSR_FRCDATATOG
+-					| MUSB_TXCSR_H_RXSTALL
+-					| MUSB_TXCSR_H_ERROR
+-					| MUSB_TXCSR_TXPKTRDY
+-					);
+-			csr |= MUSB_TXCSR_MODE;
+-
+-			if (!hw_ep->tx_double_buffered)
+-				csr |= musb->io.set_toggle(qh, is_out, urb);
+-
+-			musb_writew(epio, MUSB_TXCSR, csr);
+-			/* REVISIT may need to clear FLUSHFIFO ... */
+-			csr &= ~MUSB_TXCSR_DMAMODE;
+-			musb_writew(epio, MUSB_TXCSR, csr);
+-			csr = musb_readw(epio, MUSB_TXCSR);
++			if (!musb_dma_sprd(musb)) {
++				if (!hw_ep->tx_double_buffered)
++					musb_h_tx_flush_fifo(hw_ep);
++
++				/*
++				 * We must not clear the DMAMODE bit before or in
++				 * the same cycle with the DMAENAB bit, so we clear
++				 * the latter first...
++				 */
++				csr &= ~(MUSB_TXCSR_H_NAKTIMEOUT
++						| MUSB_TXCSR_AUTOSET
++						| MUSB_TXCSR_DMAENAB
++						| MUSB_TXCSR_FRCDATATOG
++						| MUSB_TXCSR_H_RXSTALL
++						| MUSB_TXCSR_H_ERROR
++						| MUSB_TXCSR_TXPKTRDY
++						);
++				csr |= MUSB_TXCSR_MODE;
++
++				if (!hw_ep->tx_double_buffered)
++					csr |= musb->io.set_toggle(qh,
++								   is_out, urb);
++
++				musb_writew(epio, MUSB_TXCSR, csr);
++				/* REVISIT may need to clear FLUSHFIFO ... */
++				csr &= ~MUSB_TXCSR_DMAMODE;
++				musb_writew(epio, MUSB_TXCSR, csr);
++				csr = musb_readw(epio, MUSB_TXCSR);
++			}
+ 		} else {
+ 			/* endpoint 0: just flush */
+ 			musb_h_ep0_flush_fifo(hw_ep);
+@@ -845,6 +972,12 @@ static void musb_ep_program(struct musb *musb, u8 epnum,
+ 	} else {
+ 		u16 csr = 0;
+ 
++		if ((musb_dma_sprd(musb)) && dma_channel) {
++			musb_rx_dma_sprd(dma_channel, musb, epnum, qh,
++					 urb, offset, len);
++			return;
++		}
++
+ 		if (hw_ep->rx_reinit) {
+ 			musb_rx_reinit(musb, qh, epnum);
+ 			csr |= musb->io.set_toggle(qh, is_out, urb);
+diff --git a/drivers/usb/musb/musb_host.h b/drivers/usb/musb/musb_host.h
+index 4804d4d85..bbcc6e12b 100644
+--- a/drivers/usb/musb/musb_host.h
++++ b/drivers/usb/musb/musb_host.h
+@@ -70,6 +70,14 @@ extern void musb_host_poke_root_hub(struct musb *musb);
+ extern int musb_port_suspend(struct musb *musb, bool do_suspend);
+ extern void musb_port_reset(struct musb *musb, bool do_reset);
+ extern void musb_host_finish_resume(struct work_struct *work);
++extern bool musb_tx_dma_program(struct dma_controller *dma,
++		struct musb_hw_ep *hw_ep, struct musb_qh *qh,
++		struct urb *urb, u32 offset, u32 length);
++extern void musb_rx_dma_sprd(struct dma_channel *dma_channel,
++		struct musb *musb, u8 epnum,
++		struct musb_qh *qh,
++		struct urb *urb,
++		u32 offset, size_t len);
+ #else
+ static inline struct musb *hcd_to_musb(struct usb_hcd *hcd)
+ {
+@@ -112,6 +120,8 @@ extern int musb_hub_status_data(struct usb_hcd *hcd, char *buf);
+ extern int musb_hub_control(struct usb_hcd *hcd,
+ 			u16 typeReq, u16 wValue, u16 wIndex,
+ 			char *buf, u16 wLength);
++extern void musb_advance_schedule(struct musb *musb, struct urb *urb,
++				  struct musb_hw_ep *hw_ep, int is_in);
+ 
+ static inline struct urb *next_urb(struct musb_qh *qh)
+ {
+diff --git a/drivers/usb/musb/musb_regs.h b/drivers/usb/musb/musb_regs.h
+index 5fa110978..ec583ce4e 100644
+--- a/drivers/usb/musb/musb_regs.h
++++ b/drivers/usb/musb/musb_regs.h
+@@ -259,6 +259,9 @@
+ #define MUSB_RXINTERVAL		0x0D
+ #define MUSB_FIFOSIZE		0x0F
+ #define MUSB_CONFIGDATA		MUSB_FIFOSIZE	/* Re-used for EP0 */
++#define MUSB_OTG_EXT_CSR	0x34b
++#define MUSB_OTG_FIFO_CHECK	0x349
++#define MUSB_OTG_RXPKTCNT(n)	(0x300 + 0x4 * n)
+ 
+ #include "tusb6010.h"		/* Needed "only" for TUSB_EP0_CONF */
+ 
+@@ -272,6 +275,9 @@
+ #define MUSB_RXFUNCADDR		0x04
+ #define MUSB_RXHUBADDR		0x06
+ #define MUSB_RXHUBPORT		0x07
++#define MUSB_HOST_FORCE_EN	0x01
++#define MUSB_CLEAR_TXBUFF	0x10
++#define MUSB_CLEAR_RXBUFF	0x20
+ 
+ static inline u8 musb_read_configdata(void __iomem *mbase)
+ {
 diff --git a/drivers/usb/musb/musb_sprd.c b/drivers/usb/musb/musb_sprd.c
 new file mode 100644
-index 000000000..a27a42fbe
+index 000000000..d857c15f6
 --- /dev/null
 +++ b/drivers/usb/musb/musb_sprd.c
-@@ -0,0 +1,1313 @@
+@@ -0,0 +1,1334 @@
 + /**
 +  * musb-sprd.c - Spreadtrum MUSB Specific Glue layer
 +  *
@@ -271704,7 +273645,7 @@ index 000000000..a27a42fbe
 +	struct phy		*phy;
 +	struct usb_phy		*xceiv;
 +	struct regulator	*vbus;
-+	struct wakeup_source	pd_wake_lock;
++	struct wakeup_source	*pd_wake_lock;
 +	struct regmap		*pmu;
 +
 +	enum usb_dr_mode		dr_mode;
@@ -271712,7 +273653,7 @@ index 000000000..a27a42fbe
 +	int		vbus_irq;
 +	int		usbid_irq;
 +	spinlock_t		lock;
-+	struct wakeup_source		wake_lock;
++	struct wakeup_source		*wake_lock;
 +	struct work_struct		work;
 +	struct delayed_work		recover_work;
 +	struct extcon_dev		*edev;
@@ -271823,8 +273764,10 @@ index 000000000..a27a42fbe
 +	if (musb->int_usb || musb->int_tx || musb->int_rx)
 +		retval = musb_interrupt(musb);
 +
++#ifdef CONFIG_USB_SPRD_DMA
 +	if (reg_dma)
 +		retval = sprd_dma_interrupt(musb, reg_dma);
++#endif
 +
 +	spin_unlock(&musb->lock);
 +	spin_unlock(&glue->lock);
@@ -271849,7 +273792,8 @@ index 000000000..a27a42fbe
 +{
 +	struct sprd_glue *glue = dev_get_drvdata(musb->controller->parent);
 +
-+	usb_phy_emphasis_set(glue->xceiv, enabled);
++	if (glue->xceiv && glue->xceiv->set_emphasis)
++		glue->xceiv->set_emphasis(glue->xceiv, enabled);
 +}
 +
 +static int sprd_musb_exit(struct musb *musb)
@@ -271972,19 +273916,22 @@ index 000000000..a27a42fbe
 +	return 0;
 +}
 +
-+static const struct musb_platform_ops sprd_musb_ops = {
-+	.quirks = MUSB_DMA_SPRD,
-+	.init = sprd_musb_init,
-+	.exit = sprd_musb_exit,
-+	.enable = sprd_musb_enable,
-+	.disable = sprd_musb_disable,
-+	.dma_init = sprd_musb_dma_controller_create,
-+	.dma_exit = sprd_musb_dma_controller_destroy,
-+	.set_vbus = sprd_musb_set_vbus,
-+	.try_idle = sprd_musb_try_idle,
-+	.recover = sprd_musb_recover,
-+	.phy_set_emphasis = sprd_musb_set_emphasis,
-+};
++#ifndef CONFIG_USB_SPRD_DMA
++struct dma_controller *
++sprd_musb_dma_controller_create(struct musb *musb, void __iomem *base)
++{
++	return NULL;
++}
++
++void sprd_musb_dma_controller_destroy(struct dma_controller *c)
++{
++}
++
++irqreturn_t sprd_dma_interrupt(struct musb *musb, u32 int_hsdma)
++{
++	return IRQ_NONE;
++}
++#endif
 +
 +#define SPRD_MUSB_MAX_EP_NUM	16
 +#define SPRD_MUSB_RAM_BITS	13
@@ -272055,14 +274002,27 @@ index 000000000..a27a42fbe
 +
 +static struct musb_hdrc_config sprd_musb_hdrc_config = {
 +	.fifo_cfg = sprd_musb_device_mode_cfg,
-+	.host_fifo_cfg = sprd_musb_host_mode_cfg,
 +	.fifo_cfg_size = ARRAY_SIZE(sprd_musb_device_mode_cfg),
 +	.multipoint = false,
 +	.dyn_fifo = true,
-+	.soft_con = true,
 +	.num_eps = SPRD_MUSB_MAX_EP_NUM,
 +	.ram_bits = SPRD_MUSB_RAM_BITS,
-+	.dma = 0,
++};
++
++static const struct musb_platform_ops sprd_musb_ops = {
++	.quirks = MUSB_DMA_SPRD,
++	.host_fifo_cfg = sprd_musb_host_mode_cfg,
++	.host_fifo_cfg_size = ARRAY_SIZE(sprd_musb_host_mode_cfg),
++	.init = sprd_musb_init,
++	.exit = sprd_musb_exit,
++	.enable = sprd_musb_enable,
++	.disable = sprd_musb_disable,
++	.dma_init = sprd_musb_dma_controller_create,
++	.dma_exit = sprd_musb_dma_controller_destroy,
++	.set_vbus = sprd_musb_set_vbus,
++	.try_idle = sprd_musb_try_idle,
++	.recover = sprd_musb_recover,
++	.phy_set_emphasis = sprd_musb_set_emphasis,
 +};
 +
 +static int musb_sprd_vbus_notifier(struct notifier_block *nb,
@@ -272266,7 +274226,7 @@ index 000000000..a27a42fbe
 +	 * processing, this work is waiting to schedule. At the same time,
 +	 * system is in deep sleep. this event don't handle until resumed.
 +	 */
-+	__pm_stay_awake(&glue->pd_wake_lock);
++	__pm_stay_awake(glue->pd_wake_lock);
 +	/*
 +	 * we need to wait system resumed, otherwise, the regulator interface
 +	 * failed, it use i2c, i2c is disabled in deep sleep.
@@ -272373,7 +274333,7 @@ index 000000000..a27a42fbe
 +
 +		if (!charging_only && !(glue->power_always_on
 +			&& glue->dr_mode == USB_DR_MODE_HOST))
-+			__pm_stay_awake(&glue->wake_lock);
++			__pm_stay_awake(glue->wake_lock);
 +
 +		dev_info(glue->dev, "is running as %s\n",
 +			glue->dr_mode == USB_DR_MODE_HOST ? "HOST" : "DEVICE");
@@ -272427,7 +274387,7 @@ index 000000000..a27a42fbe
 +		}
 +		if (!charging_only && !(glue->power_always_on
 +			&& glue->dr_mode == USB_DR_MODE_HOST))
-+			__pm_relax(&glue->wake_lock);
++			__pm_relax(glue->wake_lock);
 +		spin_lock_irqsave(&glue->lock, flags);
 +		glue->charging_mode = false;
 +		musb->xceiv->otg->default_a = 0;
@@ -272439,7 +274399,7 @@ index 000000000..a27a42fbe
 +		goto end;
 +	}
 +end:
-+	__pm_relax(&glue->pd_wake_lock);
++	__pm_relax(glue->pd_wake_lock);
 +	enable_irq(glue->vbus_irq);
 +}
 +
@@ -272513,7 +274473,7 @@ index 000000000..a27a42fbe
 +	if (!musb)
 +		return -EINVAL;
 +
-+	musb->config->maximum_speed = max_speed;
++	sprd_musb_hdrc_config.maximum_speed = max_speed;
 +	return size;
 +}
 +static DEVICE_ATTR_RW(maximum_speed);
@@ -272559,11 +274519,11 @@ index 000000000..a27a42fbe
 +
 +	memset(&pdata, 0, sizeof(pdata));
 +	if (IS_ENABLED(CONFIG_USB_MUSB_GADGET))
-+		pdata.mode = MUSB_PORT_MODE_GADGET;
++		pdata.mode = MUSB_PERIPHERAL;
 +	else if (IS_ENABLED(CONFIG_USB_MUSB_HOST))
-+		pdata.mode = MUSB_PORT_MODE_HOST;
++		pdata.mode = MUSB_HOST;
 +	else if (IS_ENABLED(CONFIG_USB_MUSB_DUAL_ROLE))
-+		pdata.mode = MUSB_PORT_MODE_DUAL_ROLE;
++		pdata.mode = MUSB_OTG;
 +	else
 +		dev_err(&pdev->dev, "Invalid or missing 'dr_mode' property\n");
 +
@@ -272585,8 +274545,8 @@ index 000000000..a27a42fbe
 +		goto err_core_clk;
 +	}
 +
-+	if (pdata.mode == MUSB_PORT_MODE_HOST ||
-+		pdata.mode == MUSB_PORT_MODE_DUAL_ROLE) {
++	if (pdata.mode == MUSB_HOST ||
++		pdata.mode == MUSB_OTG) {
 +		glue->vbus = devm_regulator_get(dev, "vbus");
 +		if (IS_ERR(glue->vbus)) {
 +			ret = PTR_ERR(glue->vbus);
@@ -272612,8 +274572,8 @@ index 000000000..a27a42fbe
 +		}
 +	}
 +
-+	wakeup_source_init(&glue->wake_lock, "musb-sprd");
-+	wakeup_source_init(&glue->pd_wake_lock, "musb-sprd-pd");
++	glue->wake_lock = wakeup_source_register(dev, "musb-sprd");
++	glue->pd_wake_lock = wakeup_source_register(dev, "musb-sprd-pd");
 +	spin_lock_init(&glue->lock);
 +	INIT_WORK(&glue->work, sprd_musb_work);
 +	INIT_DELAYED_WORK(&glue->recover_work, sprd_musb_recover_work);
@@ -272711,9 +274671,8 @@ index 000000000..a27a42fbe
 +
 +static int musb_sprd_remove(struct platform_device *pdev)
 +{
-+	struct device *dev = &pdev->dev;
-+	struct musb *musb = dev_to_musb_sprd(dev);
 +	struct sprd_glue *glue = platform_get_drvdata(pdev);
++	struct musb *musb = platform_get_drvdata(glue->musb);
 +
 +	/* this gets called on rmmod.
 +	 *  - Host mode: host may still be active
@@ -272728,6 +274687,8 @@ index 000000000..a27a42fbe
 +	cancel_delayed_work_sync(&musb->finish_resume_work);
 +	cancel_delayed_work_sync(&musb->deassert_reset_work);
 +	platform_device_unregister(glue->musb);
++	wakeup_source_unregister(glue->wake_lock);
++	wakeup_source_unregister(glue->pd_wake_lock);
 +
 +	return 0;
 +}
@@ -272867,8 +274828,6 @@ index 000000000..a27a42fbe
 +	struct sprd_glue *glue = dev_get_drvdata(dev);
 +	struct musb *musb = platform_get_drvdata(glue->musb);
 +	struct dma_controller *c = musb->dma_controller;
-+	struct sprd_musb_dma_controller *controller = container_of(c,
-+			struct sprd_musb_dma_controller, controller);
 +	unsigned long flags;
 +	int ret;
 +
@@ -272877,7 +274836,10 @@ index 000000000..a27a42fbe
 +	else
 +		musb_sprd_release_all_request(musb);
 +
-+	if (glue->dr_mode == USB_DR_MODE_HOST) {
++	if (glue->dr_mode == USB_DR_MODE_HOST && c) {
++		struct sprd_musb_dma_controller *controller = container_of(c,
++				struct sprd_musb_dma_controller, controller);
++
 +		ret = wait_event_timeout(controller->wait,
 +			(controller->used_channels == 0),
 +			msecs_to_jiffies(2000));
@@ -272964,7 +274926,7 @@ index 000000000..a27a42fbe
 +module_exit(musb_sprd_driver_exit);
 diff --git a/drivers/usb/musb/sprd_musbhsdma.c b/drivers/usb/musb/sprd_musbhsdma.c
 new file mode 100644
-index 000000000..a361e2aea
+index 000000000..3ef3b8c96
 --- /dev/null
 +++ b/drivers/usb/musb/sprd_musbhsdma.c
 @@ -0,0 +1,1455 @@
@@ -273136,7 +275098,7 @@ index 000000000..a361e2aea
 +	else
 +		musb_ep = &hw_ep->ep_out;
 +
-+	if (musb_ep->end_point.linkfifo) {
++	if (musb_ep->linkfifo) {
 +		if (transmit) {
 +			/* enable linklist end interrupt */
 +			csr = musb_readl(mbase, MUSB_DMA_CHN_INTR(bchannel));
@@ -273987,7 +275949,7 @@ index 000000000..a361e2aea
 +	if ((musb->hwvers >= MUSB_HWVERS_1800) && (dma_addr % 4))
 +		return -EINVAL;
 +
-+	if (musb_ep->end_point.linkfifo) {
++	if (musb_ep->linkfifo) {
 +		if (!musb_linknode_full(musb, musb_channel->transmit)) {
 +			musb_channel->used_queue++;
 +			musb_channel->used_queue %= CHN_MAX_QUEUE_SIZE;
@@ -274187,7 +276149,7 @@ index 000000000..a361e2aea
 +		return;
 +
 +	musb_channel = channel->private_data;
-+	if (musb_ep->end_point.linkfifo)
++	if (musb_ep->linkfifo)
 +		musb_linknode_poplist(musb, transmit, epnum);
 +
 +	do {
@@ -274346,7 +276308,7 @@ index 000000000..a361e2aea
 +				epnum = bchannel;
 +				musb_ep = &musb->endpoints[epnum].ep_in;
 +			}
-+			if (musb_ep->end_point.linkfifo)
++			if (musb_ep->linkfifo)
 +				musb_linknode_clear(musb, is_tx, epnum);
 +
 +			dev_info(musb->controller, "dma interrupt clear channel\n");
@@ -275740,6 +277702,18 @@ index 000000000..9c39d4752
 +
 +MODULE_LICENSE("GPL v2");
 +
+diff --git a/drivers/watchdog/sprd_wdt.c b/drivers/watchdog/sprd_wdt.c
+index b9b1daa9e..87dc80606 100644
+--- a/drivers/watchdog/sprd_wdt.c
++++ b/drivers/watchdog/sprd_wdt.c
+@@ -359,6 +359,7 @@ static const struct dev_pm_ops sprd_wdt_pm_ops = {
+ 
+ static const struct of_device_id sprd_wdt_match_table[] = {
+ 	{ .compatible = "sprd,sp9860-wdt", },
++	{ .compatible = "sprd,sharkl5-wdt", },
+ 	{},
+ };
+ MODULE_DEVICE_TABLE(of, sprd_wdt_match_table);
 diff --git a/drivers/wcn/Kconfig b/drivers/wcn/Kconfig
 new file mode 100644
 index 000000000..a2f41831a
