@@ -1,5 +1,8 @@
 # W527 自定义表盘（暗夜 99001）
 
+> 状态（2026-12-17）：表盘方案仅在 4.14 / Android 9 日常系统验证；5.10 + Android 12 GSI
+> full28 尚未刷真机，表盘/launcher 适配待真机启动后验证。
+
 手表：BiDeZhi CD_Watch_A / UWS6152 / Android 9 / 410x502 圆屏。
 表盘框架：`com.dw.launcher`（DwLauncher3）。
 
@@ -7,7 +10,7 @@
 
 ### 目录结构
 
-```
+```text
 /system/dw_config/dial/<id>/
 ├── DialConf.xml      表盘配置（反射解析：标签名 = ClockConfig 字段名）
 ├── thumb.png         预览图 410x502

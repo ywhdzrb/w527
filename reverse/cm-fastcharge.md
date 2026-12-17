@@ -1,5 +1,11 @@
 # W527 原厂快充补丁逆向报告（cm_* 扩展）
 
+> **状态说明（2026-12-17）**：本文是原厂 4.14 镜像中 charger-manager 二进制扩展的逆向报告；
+> 5.10 已换用 4.14 源码版完整 charger-manager（含 JEITA/电流监控/watchdog/电压限制等），
+> 原厂镜像里额外的 `cm_*` 二进制补丁函数未在源码树中、未迁入 5.10；如需原厂快充行为以后
+> 再按本文补齐。
+
+
 对象：`vmlinux_prod.elf` 中 charger-manager 的厂商扩展函数（标准 charger-manager.c 里没有，
 原厂源码树 `drivers/power/supply/charger-manager.c` 3209 行也无这些函数，属于镜像构建时的补丁版）。
 

@@ -134,3 +134,4 @@ aarch64-linux-gnu-objdump -D -b binary -m aarch64 uboot_raw.bin > uboot.asm
 | fastboot boot 不可用 | 纯内核也 Protocol error | 只能刷写 |
 
 结论：**在当前无串口、无完整内核源码的条件下，boot 级 Magisk 不可达**。
+（2026-12 更新：已用内核级 ReSukiSU/KernelSU 实现 root，无需 boot 级 Magisk。）

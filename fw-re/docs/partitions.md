@@ -52,6 +52,18 @@
 块设备映射：p1–p7 是 179:0–6，p8 之后是动态主设备号（p33 = 259:25）。
 `/dev/block/by-name/<名字>` 是 udev 风格的符号链接。
 
+## 5.10 镜像对应分区（full28）
+
+- p30 boot：`fw-re/tools/make_boot.sh` 生成（原厂 boot 头 + 5.10 Image + boot key AVB hash footer）。
+- p31 dtb：**必须**用 `fw-re/tools/make_dtb_p31.sh` 生成 SPRD dt_table 容器
+  （FDT@0x800、0x20000 区）+ AVB hash footer（`partition_name=dtb`、8MiB、boot key），
+  裸 FDT 不会被 U-Boot `load_fixup_dt_img()` 接受。
+- p37 vendor：`fw-re/tools/make_vendor_510.sh` 生成（替换 5.10 pvrsrvkm.ko、部署
+  `/firmware/rgx.fw/rgx.sh`、保留 SELinux xattr、vendor key 重签 hashtree+FEC roots=2）。
+- p33 system：Android 12 GSI（重签 system key），由 U-Boot 改写 bootargs `root=`
+  指向实际 system 分区；p39 顶层 vbmeta 链公钥不变时无需重签。
+- 详细签名见 `signing.md` 第 6 节，产物哈希见 `qemu/README.md` 第 24/25 轮。
+
 ## 备份
 
 `/mnt/usb/data/W527-root/partitions/` 下有全部 41 个分区的 dd 镜像

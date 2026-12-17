@@ -127,8 +127,8 @@ on post-fs-data
 `magisk_late.sh` 在 `sys.boot_completed=1` 跑 `--service`/`--boot-complete`。
 
 限制：不是真正的 boot 级（magiskinit 没接管 init），Zygisk bridge 不完整，
-LSPosed 只能用 Riru 1.9.2（API 100）。要 API 102 需要自定义 boot（ramdisk 或
-内置 initramfs），让 magiskinit 在第一阶段接管。
+当时 LSPosed 只能用 Riru 1.9.2（API 100）；2026-12 已改用 Vector 2.2 +
+Zygisk Next 1.5.3 解决模块注入，不再需要 Magisk。
 
 ## 7. 换 system 的两种启动方式
 
@@ -208,8 +208,9 @@ argv[0] 可能是 "init"），或者 magiskinit 破坏了 USB gadget。
 
 结论：**无 ramdisk 的 legacy SAR 上，magiskinit 无法给出可用的 boot 级
 环境**；U-Boot 的 ramdisk 交接不可靠、内核 initramfs 的 pivot_root 又被
-parentless rootfs 限制堵死。LSPosed v2（API 102）需要的 boot 级 Zygisk
-在这条引导链上无法建立，**API 100（Riru LSPosed 1.9.2）是天花板**。
+parentless rootfs 限制堵死。当时（2026-11）认为 LSPosed v2（API 102）需要的
+boot 级 Zygisk 在这条引导链上无法建立；2026-12 已用 Vector 2.2（LSPosed fork）+
+Zygisk Next 1.5.3 在内核级 ReSukiSU 上跑通模块。
 
 要继续接近 API 102（2026-11 时点的结论），只剩两条重路线：
 
