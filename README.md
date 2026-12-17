@@ -21,7 +21,7 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 进行中（未完工）：
 
 - Linux 5.10 + Android 12 GSI 移植：5.10 内核已集成展讯 BSP 驱动并通过 QEMU virt 启动到 `sys.boot_completed=1`，兼容性审计真实缺失为 0，但**真机尚未刷入验证**。
-- 真机待办：刷入 full27 的 boot、p31 dtb 容器（`root/images/5.10-dtb-p31-full27.img`）与改好的 vendor 镜像（`root/images/vendor-5.10-full27.img`）、重签 GSI，验证启动、相机/CPP/FD/flash、GPU、VSP/JPG、USB、显示/触摸/传感器、音频、cpufreq/hotplug/cooling、充电与电量计。
+- 真机待办：刷入 full28 的 boot、p31 dtb 容器（`root/images/5.10-dtb-p31-full28.img`）与改好的 vendor 镜像（`root/images/vendor-5.10-full28.img`）、重签 GSI，验证启动、相机/CPP/FD/flash、GPU、VSP/JPG、USB、显示/触摸/传感器、音频、cpufreq/hotplug/cooling、充电与电量计。
 - 详细进展、已适配项与已知问题见 [qemu/README.md](qemu/README.md)（最新一节为第二十三轮）、[PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md) 与 [drivers-inventory.md](drivers-inventory.md)。
 
 ## 从哪开始读

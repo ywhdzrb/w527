@@ -1091,16 +1091,70 @@ u0_a90 799 com.android.systemui
   `BOOT_COUNT=1 UPTIME=101.55`（logs/boot-full27.out；surfaceflinger/
   system_server/com.android.systemui 存活，日志无 Call trace/BUG/panic）。
 
+## 第二十五轮：补齐剩余驱动/配置缺口（SETH/SIPX、cproc、timer、4.14 charger-manager、thermal thm_enable、CPU_DMA 桥接、MODVERSIONS、vendor FEC），full28
+
+- `SPRD_SIPC_SETH`/`ZERO_COPY_SIPX`：按 5.10 API 修 seth.c/sipx.h/swcn_blk.h
+  （`dcache_inval_poc` 替换 `__inval_dcache_area`、`timer_setup` + `from_timer`
+  回调、`ndo_tx_timeout` 加 txqueue、`eth_random_addr`、`init_timer`→
+  `timer_setup`），`SETH`/`ZERO_COPY_SIPX`/`MEM_CACHE_EN`/`SETH_RAWIP` 全部启用并
+  编译通过。
+- `SPRD_CPROC`：从 4.14 移植 `drivers/soc/sprd/modem/cproc/sprd_cproc.c` 与
+  `sprd_cproc.h`/`include/linux/sprd_cp.h`，适配 5.10（`proc_ops`、
+  `access_ok(addr,size)`），接入 `drivers/soc/sprd/Kconfig/Makefile` 并启用；
+  DTS 补 `scproc-pubcp`（`scproc@800000` pm_sys/cali_lib 与 `scproc@4400` cptl，
+  syscons 用 `s5_aon_apb_regs`/`s5_pmu_apb_regs`）。
+- SPRD timer：5.10 `timer-sprd.c` 补 `sprd,sharkl5-timer`/`sharkl5-suspend-timer`/
+  `roc1-*`/`orca-*` 声明；aon 下补 `timer@32050000`/`timer@32050020` 节点
+  （`ext_32k`）。sysfrt/syst 两节点无 5.10 驱动未补。
+- charger-manager：整体换回 4.14 完整版并适配 5.10（properties 指针 const 读写、
+  psy 缺失返回 `-EPROBE_DEFER`），恢复 JEITA 温度/电流监控、充电电流调节、
+  watchdog feed、`cm-shutdown-voltage`/`cm-tickle-time-out`/`cm-one-cap-time`/
+  `cm-charge-voltage-max/drop`/`cm-fullbatt-vchkdrop-ms` 充满电压复检等；
+  DTS 补 `cm-fullbatt-vchkdrop-ms/cm-wdt-interval/cm-shutdown-voltage/
+  cm-tickle-time-out/cm-one-cap-time/cm-charge-voltage-max/cm-charge-voltage-drop`。
+- thermal：`struct thermal_zone_params` 用 KABI reserve 槽并放 `thm_enable`/
+  `reset_done`（结构大小不变），`thermal_sysfs.c` 增加 `/sys/class/thermal/
+  thermal_zoneX/thm_enable` 属性；`gov_power_allocator.c` bind 初始化
+  `thm_enable=1,reset_done=0`，throttle 移植 4.14 的禁限频/单次放行逻辑。
+- legacy PM QoS `PM_QOS_CPU_DMA_LATENCY` 与 5.10 `cpu_latency` 桥接：
+  `pm_qos_add/update/remove/request/update_request_timeout` 对该 class 转发到
+  `cpu_latency_qos_*`，并触发 legacy class notifier；`/dev/cpu_dma_latency`
+  仍为 5.10 原生节点。
+- `CONFIG_MODVERSIONS=y`：重编内核并重新构建 `pvrsrvkm.ko`（vermagic 含
+  `modversions`，1856344B，sha256 `a76ca405…`），同步更新 QEMU vendor-root 与
+  full28 vendor 镜像；QEMU 实测 pvrsrvkm 正常 insmod（probe 因无 DT 节点返回
+  INVALID_DEVICE，符合预期）。
+- vendor FEC：新增 `fw-re/tools/fec_tool.c`（基于 AOSP external/fec 的
+  libfec_rs 实现 avbtool 所需的 `--print-fec-size`/`--encode`，实测对原厂
+  data+hashtree 编码输出与原厂 FEC 数据逐字节一致）；用其重新生成
+  `vendor-5.10-full28.img`，AVB hashtree 描述符 FEC num roots=2、FEC offset
+  415989760 与 stock 一致，vendor key 校验通过。
+- 产物（full28）：
+  - `root/images/boot-5.10-full28.img` 36700160B，sha256 `1bb0ea33…`
+    （内 Image 31913992B，sha256 `be2a780c…`）
+  - `root/images/5.10-sp9863a-1h10-full28.dtb` 100072B，sha256 `606e9266…`
+  - `root/images/5.10-dtb-p31-full28.img` 8388608B，sha256 `0d32efb5…`
+  - `root/images/vendor-5.10-full28.img` 419430400B，sha256 `f841a9b8…`
+    （FEC roots=2）
+  - `qemu/config-5.10-w527-full28` = `qemu/config-5.10-qemu` = `.config`
+    （sha256 `d1413c43…`）
+- QEMU 回归：`Image-5.10-qemu` 更新为 `be2a780c…`，`./boot-auto.sh` 得
+  `BOOT_COUNT=1 UPTIME=101.62`（logs/boot-full28.out）；日志显示
+  `pvrsrvkm: loading out-of-tree module taints kernel`，无版本不匹配/未知符号，
+  无 Call trace/BUG/panic；SwiftShader 在 82s 再次 SIGABRT 重启 zygote，快照时
+  只有 surfaceflinger/system_server（boot_completed 已在 77s 置 1）。
+- 剩余：SPRD sysfrt/syst timer 无驱动节点；vendor init 仍尝试 insmod 原厂 4.14
+  模块（除已替换的 pvrsrvkm 外都会因 vermagic 失败，但 5.10 已有内建替代）；
+  所有真机路径仍未验证（设备离线）。
+
 ## 已知问题与下一步
 
 - bootanimation 切 GLES 引擎后启动约 2s 即 signal 11（同一 SwiftShader 4.1 JIT
   崩溃），oneshot 服务崩了不影响 `sys.boot_completed=1`。
-- 真机镜像：`boot-5.10-full27.img` + `5.10-dtb-p31-full27.img` +
-  `vendor-5.10-full27.img`（以及重签 GSI）已就绪，设备一直离线，尚未刷机验证；
-  full26/full25/full24/full23/full22/full21/full20/full19/full18/full17/full16 保留作前几版。
-- 主机侧已知缺口见第二十三/二十四轮：charger-manager 高级充电管理、thermal
-  thm_enable、legacy CPU_DMA 桥接、SETH/SIPX 编译适配与 SPRD_CPROC 未移植、
-  SPRD timer 节点未补、MODVERSIONS 关闭、vendor 镜像 FEC roots=0（宿主无 fec
-  工具）；剩余为真机刷机与运行时验证（5.10 启动到 Android 12 GSI、
-  显示/触摸/传感器、USB ADB、相机/CPP/FD/flash、GPU、VSP/JPG、headset、
-  cpufreq/hotplug/cooling、充电/电量计）。
+- 真机镜像：`boot-5.10-full28.img` + `5.10-dtb-p31-full28.img` +
+  `vendor-5.10-full28.img`（以及重签 GSI）已就绪，设备一直离线，尚未刷机验证；
+  full27/full26/full25/full24/full23/full22/full21/full20/full19/full18/full17/full16 保留作前几版。
+- 主机侧剩余小缺口：SPRD sysfrt/syst timer 无驱动、vendor init 仍尝试加载原厂
+  4.14 模块（会失败但不影响内建驱动）；其余为真机刷机与运行时验证（5.10 启动
+  到 Android 12 GSI、显示/触摸/传感器、USB ADB、相机/CPP/FD/flash、GPU 固件、
+  VSP/JPG、headset、cpufreq/hotplug/cooling、充电/电量计）。
