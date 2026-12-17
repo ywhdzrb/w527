@@ -1,5 +1,10 @@
 # W527 改造全程记录
 
+> **状态说明（2026-12-17）**：本文时间线截至 2026-12 上旬（Magisk + LSPosed 阶段）。
+> 2026-12-12 起日常 root/模块框架已切换为 **ReSukiSU（KernelSU）+ Vector 2.2**，
+> 12-13～12-17 完成驱动补齐与 **Linux 5.10 + Android 12 GSI** 移植（full28 QEMU 启动，
+> 真机未刷）。后续阶段见文末第 12 节、`../qemu/README.md` 第 24/25 轮与 `../boot-5.10-audit.md`。
+
 从固件逆向到日常可用，按时间顺序记录做了什么、为什么这么做、哪里走错了。
 固件层面的结论细节见 [README](../README.md) 与同目录其他文档，本文侧重**过程与教训**。
 
@@ -63,7 +68,7 @@
 
 > 教训：动 boot/内核前先备份 userdata，至少导出 `/data/app` 列表和关键数据。
 
-## 3. 阶段三：vendor-init Magisk（当前方案）
+## 3. 阶段三：vendor-init Magisk（历史方案，2026-12 起被 KSU 取代）
 
 boot 级走不通，改用 **vendor 分区里的 init 服务**在开机后拉起 Magisk。
 
@@ -409,3 +414,22 @@ python3 ~/ldwj/w527/root/tools/spd_linux_long.py --wait 3600 \
 2. **LSPosed API 102**：需要 boot 级 Magisk 或逆 vendor zygote，成本高。
 3. **boot 级 Magisk**：内核打开 `CONFIG_DEVTMPFS` 后重试最小 ramdisk，
    配合 AVB 重签（签名已验证可用）。这是唯一没彻底堵死的路。
+
+## 12. 阶段十二：KSU + Vector 与 5.10 移植（2026-12-12 起，补充）
+
+- **ReSukiSU（KernelSU）取代 Magisk**：`~/ldwj/zdc-kernel`（4.14.98）编入
+  ReSukiSU v4.2.0-rc3（`CONFIG_KSU=y`，内核名 `4.14.98-ywhdzrb`），boot 用
+  `make_boot.sh` 重签刷入 `mmcblk0p30`；删除 vendor 的 magisk_boot/magisk_late 服务。
+- **Vector 2.2 + Zygisk Next 1.5.3 取代 LSPosed Riru**：旧 LSPosed 1.9.2 移到
+  `modules-disabled`；Vector 需删 32 位 zygisk 库只留 arm64-v8a；IMEFix/F9 熄屏/
+  NoSwipe/WebPFix 等模块在 Vector 中运行。
+- **系统/驱动补齐**：GMS/Play Store 修复（MindTheGapps 9 + GMS .so 解压）、CMFA 代理、
+  暗色模式模块、输入法 Extract 模式全屏编辑、F9 短按熄屏、触摸/传感器/指纹/亮度驱动、
+  自定义表盘与 WatchRemote 远程控制。
+- **Linux 5.10 + Android 12 GSI 移植**：从 full1 到 full28，完成 4.14 展讯驱动移植
+  （相机/GPU rogue/cpufreq/thermal/充电等）、MUSB/SETH/SIPX/CPROC 等；按
+  `boot-5.10-audit.md` 修复 bootargs、p31 dtb 容器+AVB、firmware/android fstab、
+  f2fs/fscrypt 配置、4 核 CPU 拓扑、reserved-memory、显示/传感器/PMIC 节点、MODVERSIONS、
+  vendor 镜像（pvrsrvkm+rgx 固件+FEC）等。full28 已在 QEMU virt 启动到
+  `sys.boot_completed=1`，**真机尚未刷入**（设备离线）。详见 `../qemu/README.md`
+  第 24/25 轮。

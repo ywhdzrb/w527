@@ -1,5 +1,11 @@
 # W527 从新机到永久 root 的原理
 
+> **状态说明（2026-12-17）**：本文记录的 `/mboot/selinux` 与 vendor-init Magisk 路线是
+> 2026-11 原厂 Android 9 上实现永久 root 的历史原理；从 2026-12-12 起日常系统改为
+> 内核级 **ReSukiSU（KernelSU）+ Vector 2.2**（Magisk 路线停用，作为原理/应急参考保留）。
+> 当前方案见文末第 11 节与 `README.md`；5.10 + Android 12 GSI 移植 full28 仍未刷真机、
+> 未集成 KSU（见 `../qemu/README.md` 第 24/25 轮）。
+
 本文记录 BiDeZhi W527（展讯 UWS6152，Android 9）从原厂新机到永久 root 的完整原理。
 不是操作流水账，重点解释每一步“为什么能成立”，以及哪些路走不通、为什么走不通。
 
@@ -8,7 +14,7 @@
 ### 1.1 硬件与固件
 
 - 机型：BiDeZhi `CD_Watch_A`，华强北 W527 系列
-- SoC：展讯 UWS6152（ARM64，Mali GPU）
+- SoC：展讯 UWS6152（ARM64，PowerVR Rogue GE8322 GPU）
 - 系统：Android 9，内核 4.14.98
 - 固件：`DW_W527_FW15_V30_BDZ_S55D_J0_GB_CN_ZX_W4.0T_4.4V_256X32B_CN_410X502_V01_20260923_1810`
 - 分区布局（关键）：
@@ -29,7 +35,7 @@
   → FDL1（下载模式第一阶段）
   → FDL2（下载模式第二阶段，可读写分区）
   → U-Boot 2015.07
-  → Linux 4.14.98
+  → Linux 4.14.98（当前为带 ReSukiSU 的 4.14.98-ywhdzrb 自定义内核）
   → /init（在 system 分区根目录）
   → Android
 ```
@@ -369,7 +375,7 @@ echo <pid> > /acct/cgroup.procs
 这台设备的 magiskd 由 init 服务启动，本来就在 init 的根 cgroup；脚本里仍然显式迁移一次，
 是为了覆盖 fallback/异常路径，保证行为一致。
 
-## 7. 最终启动链
+## 7. 历史方案最终启动链（Magisk 26.4）
 
 ```text
 上电
@@ -495,8 +501,31 @@ ps -A | grep magiskd
 7. **recovery 没有 ADB**：`adb reboot recovery` 后设备不枚举，只能长按电源退出；
    BROM 才是可靠的救砖入口。
 
-## 10. 一句话总结
+## 10. 历史方案一句话总结
 
 用展讯 init 的 `/mboot/selinux` 私有钩子把 SELinux 永久设为 permissive；用 vendor init
 服务在 `sys.boot_completed` 时以 root 启动 `/debug_ramdisk` 下的 Magisk 26.4 daemon；
 再把 daemon 移到根 cgroup 逃过清理键的 force-stop；所有分区修改都有 FDL2 备份可回滚。
+
+## 11. 当前方案（2026-12 起）：KernelSU（ReSukiSU）+ Vector 2.2
+
+2026-12-12 起不再使用 Magisk vendor 服务，改为内核级 **ReSukiSU v4.2.0-rc3**
+（ZeroDreamCat UWS6152 4.14.98 树 `~/ldwj/zdc-kernel`，`CONFIG_KSU=y`）：
+
+- 原理：KSU 直接编进内核（`su` 域 `u:r:ksu:s0`），通过内核侧系统调用表/manual hook
+  处理 root 授权与 `su`，不依赖 boot ramdisk，因此绕过了本文第 2 节里“无 ramdisk 导致
+  Magisk 无法接管”的障碍；boot 只负责加载带 KSU 的 `Image`（`uname -r` 为
+  `4.14.98-ywhdzrb`），用 `fw-re/tools/make_boot.sh` 重签后刷 `mmcblk0p30`。
+- 本地镜像：`root/images/boot-ywhdzrb.img` 与后续补齐驱动的 `boot-drv*.img`
+  （最新 `boot-drv15.img`，2026-12-14）；Magisk vendor 服务与 `/sbin` 软链已删除，
+  仅保留 `/system/bin/su` 兼容。
+- SELinux：`/system` 中的 `/mboot/selinux=0` 仍保留（原厂 Android 9 的 init 私有
+  permissive 入口）；5.10 GSI 调试阶段改用 bootargs `androidboot.selinux=permissive`。
+- Xposed：Vector 2.2（JingMatrix LSPosed fork，`org.matrix.vector.manager`）+
+  Zygisk Next 1.5.3；旧 LSPosed 1.9.2 移到 `modules-disabled`。Vector 在 Android 9
+  需要删掉 `zygisk/armeabi-v7a.so` 只留 arm64 库；模块 scope 修改走 `/data/adb/lspd/cli`
+  并重启。
+- KSU 模块：`/data/adb/modules/`（如 `w527-dark-mode`、`w527-tuning`），管理器
+  `com.resukisu.resukisu`；禁用模块用模块内 `disable` 文件而不是 `.disabled` 后缀。
+- 5.10 + Android 12 GSI：`kernel-5.10` 目前未集成 KSU；full28 的 boot/p31 dtb/vendor
+  镜像与 QEMU 回归结果见 `../qemu/README.md` 第 24/25 轮。

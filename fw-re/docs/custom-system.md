@@ -1,6 +1,46 @@
 # 自建系统路线与操作步骤
 
-## 方案 A：自定义 boot + 标准 Android ramdisk/initramfs + GSI（推荐）
+> **状态说明（2026-12-17）**：本文以下 2026-11 的方案 A/B/C 是 4.14 时代的探索记录
+> （当时 U-Boot ramdisk/内核 initramfs/pivot_root 均被验证走不通）。当前实际路线已经
+> 改为 **AOSP common 5.10 + Android 12 GSI（system-as-root，无 ramdisk）**，见下一节；
+> 原内容保留为历史背景。
+
+## 当前路线（full28，2026-12-17）：5.10 + Android 12 GSI
+
+- 内核：`~/ldwj/w527/kernel-5.10`（AOSP common android13-5.10 + 展讯驱动移植 +
+  启动链修复，补丁 `patches/kernel-5.10.patch`，配置 `qemu/config-5.10-w527-full28`）。
+  关键配置：`CONFIG_MODVERSIONS=y`、`F2FS_FS`/`FS_ENCRYPTION`+`INLINE_CRYPT`、
+  `BLK_INLINE_ENCRYPTION`、`CRYPTO_XTS`、`NR_CPUS=4`、展讯 MUSB/SETH/SIPX/CPROC、
+  sprd_hotplug/cooling/charger-manager 等。
+- 启动链：U-Boot → boot 分区镜像（无 ramdisk，cmdline 由 `/chosen/bootargs` 原厂串
+  提供，U-Boot 改写 `root=` 为 system 分区）→ 5.10 内核 → system-as-root 的 Android 12
+  GSI `/init`。首阶段挂载依赖 DTB 里的 `/firmware/android/{vbmeta,fstab}`：
+  system/vendor/product `wait,first_stage_mount`，data f2fs + data_ext4 回退，块设备路径为
+  `/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/...`。
+- p31 DTB：`fw-re/tools/make_dtb_p31.sh` 生成 SPRD dt_table 容器（FDT@0x800、0x20000 区）
+  并做 AVB hash footer（`partition_name=dtb`、8MiB、boot key）；DTBO 的 gpio-keys/背光/
+  flash-lcd/pinmux/wb-memory/sml/tos 已并入 base DTS，不再依赖 overlay 成功。
+- vendor：`fw-re/tools/make_vendor_510.sh` 生成 5.10 可用 vendor 镜像：替换
+  `/lib/modules/pvrsrvkm.ko`（MODVERSIONS 重编）、部署
+  `/firmware/rgx.{fw,sh}.22.102.54.38`，保留 `u:object_r:vendor_file:s0`，vendor key
+  重签 hashtree+FEC（roots=2）。
+- 构建/打包命令：
+
+```bash
+cd ~/ldwj/w527/kernel-5.10
+make ARCH=arm64 LLVM=1 -j16 Image
+make ARCH=arm64 LLVM=1 -j16 sprd/sp9863a-1h10.dtb
+cd ..
+bash fw-re/tools/make_boot.sh kernel-5.10/arch/arm64/boot/Image root/images/boot-5.10-full28.img
+bash fw-re/tools/make_dtb_p31.sh kernel-5.10/arch/arm64/boot/dts/sprd/sp9863a-1h10.dtb root/images/5.10-dtb-p31-full28.img
+PATH=/path/to/fec:$PATH bash fw-re/tools/make_vendor_510.sh
+```
+
+- 当前 full28 已在 QEMU virt 启动到 `sys.boot_completed=1`（`BOOT_COUNT=1 UPTIME=101.62`），
+  **真机尚未刷入验证**，设备离线；Root/KSU 暂未集成到 5.10 内核。变更细节与产物哈希见
+  `qemu/README.md` 第 24/25 轮及 `boot-5.10-audit.md` 顶部修复状态。
+
+## 历史方案 A（2026-11，4.14 阶段）：自定义 boot + 标准 Android ramdisk/initramfs + GSI
 
 ### A1. 构建内核
 
@@ -108,7 +148,7 @@ adb shell uname -a          # 看构建时间/版本
 - init 脚本：挂载 proc/sys/dev、`mount /dev/mmcblk0p33 /system`、
   `switch_root` 或 `exec /system/bin/init`。
 
-## 方案 B：保留 stock init，只换 /system
+## 历史方案 B（2026-11）：保留 stock init，只换 /system
 
 - 保留根分区的 `init`、`init.rc`、`sbin` 等，替换 `/system` 树；
 - 必须修 SELinux 标签（`restorecon -R /system`，用原厂策略）；
@@ -117,7 +157,7 @@ adb shell uname -a          # 看构建时间/版本
 
 适合小改（只换 framework/app），不适合完整 GSI。
 
-## 方案 C：完全自写系统（Linux/Alpine 等）
+## 历史方案 C：完全自写系统（Linux/Alpine 等）
 
 - 内核源码在手，面板/触摸/充电驱动开源；
 - 自己写 init + 帧缓冲 UI（或 DRM/KMS），触摸走 evdev；

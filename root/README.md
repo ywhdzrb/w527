@@ -1,5 +1,53 @@
 # W527 华强北手表 root 记录
 
+> **文档状态（2026-12-17 更新）**
+
+- **当前日常方案（2026-12-12 起）**：4.14 自定义内核 + **ReSukiSU（KernelSU）**，
+  Xposed 模块由 **Vector 2.2**（JingMatrix 的 LSPosed fork）+ **Zygisk Next 1.5.3** 加载。
+  旧的 Magisk 26.4 + Riru/LSPosed 路线已停用，下文 2026-11 的 Magisk 章节保留为历史记录与
+  应急参考；当前方案见下一节。
+- **5.10 + Android 12 GSI 移植（未完工）**：full28 已完成主机侧启动链/驱动/配置，
+  QEMU 通过，**真机尚未刷入，也未集成 KSU**；见 `../qemu/README.md` 第 24/25 轮与
+  `../boot-5.10-audit.md` 顶部修复状态。
+- 本仓库不包含签名私钥（`tools/keys/`）、分区备份镜像与 APK；文中 `/mnt/usb/...` 与
+  `root/images/boot-5.10-*` 均为本地路径/产物。
+
+## 当前方案（2026-12）：ReSukiSU（KernelSU）+ Vector 2.2
+
+2026-12-12 起日常系统 root 改为**内核级 KernelSU**，不再依赖 vendor init 的 Magisk 服务；
+同时用 Vector 2.2 取代旧 LSPosed Riru 方案：
+
+- **内核**：`~/ldwj/zdc-kernel`（ZeroDreamCat UWS6152 4.14.98）+ **ReSukiSU v4.2.0-rc3**
+  （`CONFIG_KSU=y`，`su` 域 `u:r:ksu:s0`），GCC 4.9 工具链；内核名改为
+  `4.14.98-ywhdzrb`（`EXTRAVERSION` 清空 + `CONFIG_LOCALVERSION="-ywhdzrb"`）。
+  boot 用 `fw-re/tools/make_boot.sh` 重签（公钥仍 `rsa4096_boot.pem`）后刷入 `mmcblk0p30`；
+  本地镜像 `root/images/boot-ywhdzrb.img`，后续补齐触摸/传感器/指纹/亮度等驱动的
+  `boot-drv*.img`（最新 `boot-drv15.img`）。
+- **Magisk 停用**：从 vendor init 删除 `magisk_boot`/`magisk_late` 服务并删掉 `/sbin` 下
+  magisk 软链；`/system/bin/su` 保留。下文 Magisk 26.4 路线不再使用。
+- **Xposed/模块框架**：**Vector 2.2**（包名 `org.matrix.vector.manager`，配置文件仍用
+  `/data/adb/lspd/config/modules_config.db`）+ **Zygisk Next 1.5.3**。旧 LSPosed 1.9.2 移到
+  `/data/adb/modules-disabled/zygisk_lsposed`（其 daemon 在 Android 9 报
+  `ClassNotFoundException: android.os.IServiceCallback$Stub`）。IMEFix/F9 熄屏/NoSwipe/
+  WebPFix 等模块在 Vector 中启用。要点：
+  - Vector 的 `zygisk/armeabi-v7a.so` 会导致 Android 9 注入失败，删掉只留
+    `arm64-v8a.so`；Zygisk Next 注入失败会生成 `/data/adb/modules/zygisksu/disable`
+    与 `/data/adb/zygisksu/.abort_msg`，排查时先删再重启。
+  - 改模块 scope/状态用 `/data/adb/lspd/cli` 后重启，不要手动拷 DB（会丢 WAL）；
+  - system_server hook 的 scope 必须包含 `system` 与 `system_server`（只写 `android`
+    不触发）。
+- **KSU 模块**：`/data/adb/modules/`，如 `w527-dark-mode`（action.sh 切换 `cmd uimode night`，
+  开机恢复）、`w527-tuning`（`ksu-tuning/`）等；管理器是 ReSukiSU
+  （`com.resukisu.resukisu`）。禁用模块不能用目录 `.disabled` 后缀，要在模块内建 `disable`
+  文件或移出 `modules/`。
+- **其他当前状态**：GMS/Play Store 已修（MindTheGapps 9 + 解压 GMS 原生 .so）、CMFA 代理、
+  App 数据恢复、输入法 Extract 模式全屏编辑、F9 短按熄屏（IMEFix hook）、自定义表盘与
+  远程控制正常；详见 `CUSTOMIZATION.md`、`watchface/README.md`、`remote-control/README.md`。
+- **验证**：`su -c id` 返回 `uid=0(root)`；ReSukiSU 管理器可见授权与模块；
+  `getprop init.svc.*` 不再依赖 `magisk_boot`。
+- **5.10 移植**：`kernel-5.10` 当前未集成 KSU，full28 仅 QEMU 启动验证；真机未刷，
+  SELinux 暂时用 bootargs `androidboot.selinux=permissive` 调试。
+
 ## 设备信息
 
 | 项目 | 值 |
@@ -14,9 +62,11 @@
 启动方式：U-Boot 会动态改写 dtb 的 `root=`，实际 cmdline 为
 `root=/dev/mmcblk0p33 rootfstype=ext4`，即 **system 分区直接作为根**，`init=/init`。
 
-## 结论
+## 历史方案结论（2026-11-01，Magisk 26.4）
 
-**永久 root 已实现（2026-11-01），当前 Magisk 26.4**，不再依赖 POC：
+> 以下为 2026-11 的 Magisk 路线记录，2026-12 起已被上一节的 ReSukiSU + Vector 方案取代。
+
+**当时永久 root 已实现（2026-11-01），采用 Magisk 26.4**，不再依赖 POC：
 
 - SELinux 永久 permissive：system 根目录的 `/mboot/selinux` 首字节为 `0`，
   展讯 init 启动时直接 `security_setenforce(0)`，与 boot/dtb 无关。
@@ -30,8 +80,9 @@
   `am kill-all` 后 `su -c id` 仍返回 `uid=0(root)`，`magisk -v` 为
   `26.4:MAGISK:R`，`magiskd` 的 PPID=1、cgroup 为根 cgroup。
 
-当前 vendor 完整镜像：`/mnt/usb/data/W527-root/work/vendor_boot/vendor_264.img`
-（sha256 `9f6d2cb5206d0ae362a90675a1aa20c5b6929bf664c3c77be5b53ed43efb1b66`）。
+历史（Magisk 阶段）vendor 完整镜像：`/mnt/usb/data/W527-root/work/vendor_boot/vendor_264.img`
+（sha256 `9f6d2cb5206d0ae362a90675a1aa20c5b6929bf664c3c77be5b53ed43efb1b66`）；
+KSU 阶段已删掉其中的 magisk 服务，原版 vendor 在 `partitions/vendor.bin`。
 21.4 版本的 vendor 镜像是 `vendor_fix2.bin`；原版在 `partitions/vendor.bin`。
 
 **LSPosed 已适配（Riru 路线）**：Riru core 26.1.7 + LSPosed Riru 1.9.2，
@@ -48,7 +99,7 @@ POC 临时 root 仍保留作应急（清后台不掉，重启失效），但不�
 | 位置 | 内容 |
 | --- | --- |
 | `/mnt/usb/data/W527-root/partitions/` | 41 个分区备份，约 5.9GB，含 boot、recovery、system、vendor、product、cache、校准与基带 |
-| `images/` | 原版 boot.img、Magisk 29 签名镜像、Magisk 21.4 签名镜像 |
+| `images/` | 原版 boot.img、4.14 boot（boot-ywhdzrb / boot-drv*）、Magisk 历史镜像、5.10 full* boot/DTB/vendor 产物（本地，不入库） |
 | `tools/` | 改好的 spd_dump、fdl1/fdl2、splloader.img、SPRD 签名工具与私钥、Magisk APK、POC APK |
 | `logs/` | FDL2 分区表 XML、内核配置、完整操作日志 |
 | `notes/` | 解包出来的 dtb 与 kernel |
@@ -137,7 +188,7 @@ chmod 644 /mboot/selinux
 重启后 `getenforce` 即为 `Permissive`，与 boot/dtb 无关。`/mboot` 在 system 根分区，
 只要不恢复原版 system 就一直有效。
 
-## 永久 root 实现（2026-11-01）
+## 历史：Magisk 永久 root 实现（2026-11-01）
 
 ### vendor 开机服务
 
@@ -197,7 +248,7 @@ on property:sys.boot_completed=1
   26.4 daemon 退出一次；查看/修改超级用户策略用 Manager 的“超级用户”界面。
   `magisk --sqlite "select * from policies"` 可以正常返回，但没必要。
 
-### LSPosed / Riru 适配（2026-11-01）
+### 历史：LSPosed / Riru 适配（2026-11-01，已被 Vector 2.2 取代）
 
 官方 LSPosed Zygisk 包（v1.9.2 和 v1.8.6 都试过）在这台机器上会让 **zygote 重启循环**：
 zygote 起不来、system_server 不出现，只有 surfaceflinger 和 daemon。隔离测试确认：
@@ -326,7 +377,7 @@ U-Boot bootargs 补丁    ✗ DHTB 签名校验拒绝，设备不启动
 fastboot flash system   ✗ Flashing Lock Flag is locked
 ```
 
-当前稳定状态：vendor-init Magisk 26.4 + Riru LSPosed 1.9.2（API 100），
+2026-11 当时稳定状态：vendor-init Magisk 26.4 + Riru LSPosed 1.9.2（API 100），
 root 与 LSPosed 都随开机自动恢复。
 
 ### init 的 SELinux 域检查
@@ -399,7 +450,7 @@ for p in $(pidof magiskd); do echo "$p" > /acct/cgroup.procs; done
 - BROM 的 udev 权限：`SUBSYSTEM=="usb", ATTR{idVendor}=="1782", MODE="0666"`。
 - 写入/读取前务必确认四点线接触，掉线会中断并让设备停在异常 USB 状态，需要重新断电。
 
-### GSI 尝试（2026-11-01，能到 adbd，框架未起）
+### 历史：GSI 尝试（2026-11-01，能到 adbd，框架未起；5.10 GSI 移植见 qemu/README.md）
 
 镜像：AOSP 9.0 v102 arm64-aonly（phhusson，`system-arm64-aonly-vanilla-nosu.img.xz`，
 419MB，解压后 sparse 1.4G / raw 2.0G），存在 `/mnt/usb/data/W527-root/gsi/`。

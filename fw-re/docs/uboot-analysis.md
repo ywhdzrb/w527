@@ -1,5 +1,10 @@
 # W527 U-Boot 逆向分析（2026-11-06）
 
+> **状态说明（2026-12-17）**：本文是 2026-11 的 U-Boot/boot 级 Magisk 逆向记录；
+> 当前日常 root 已改为内核级 ReSukiSU（KernelSU），5.10 移植 full28 的 boot 链为
+> U-Boot 读取 p31 SPRD dt_table+AVB、dtb bootargs、无 ramdisk 的 boot Image；详见
+> `qemu/README.md` 第 24/25 轮与 `root/README.md`。
+
 目标：确认 U-Boot 是否具备加载 ramdisk 的能力，以及为什么实际没有加载。
 
 ## 1. 镜像结构

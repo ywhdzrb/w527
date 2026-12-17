@@ -200,15 +200,19 @@ hash/hashtree 内容与运行无关（当前没有 dm-verity）。
   system 不在 fstab 里（内核直接 root）。
 - 属性：`/system/build.prop`、`/vendor/build.prop`、`/product/build.prop`。
 
-### 4.3 Magisk 的现状（vendor-init 方案）
+### 4.3 Root 与模块框架现状（2026-12 更新）
 
-- vendor rc 增加 `magisk_boot`（`seclabel u:r:shell:s0`），post-fs-data 启动
-  `magisk_boot.sh`：remount /、把 26.4 放到 `/debug_ramdisk`、建 `/sbin` 链接、
-  跑 `magisk --post-fs-data`，`boot_completed` 后跑 `magisk_late`。
-- 局限：Zygisk 桥接不完整，LSPosed 只能用 Riru 1.9.2（API 100）；
-  LSPosed v2（API 102）的 bridge 握手不成功。
-- 如果走自定义 boot（ramdisk 或内置 initramfs），可以把 Magisk 做成真正的
-  boot 级（magiskinit 作为 init 的第一阶段），API 102 才有机会。
+- **历史（2026-11）**：vendor rc 增加 `magisk_boot`（`seclabel u:r:shell:s0`）+
+  `magisk_late`，post-fs-data 启动 `magisk_boot.sh` 拉起 Magisk 26.4；Zygisk 桥接受限，
+  LSPosed 只能用 Riru 1.9.2（API 100）。细节见 `../root/README.md` 历史章节。
+- **当前（2026-12-12 起）**：改为内核级 **ReSukiSU（KernelSU）v4.2.0-rc3**
+  （4.14.98-ywhdzrb 内核，`CONFIG_KSU=y`），vendor 的 magisk_boot/magisk_late 已删除；
+  Xposed 模块用 **Vector 2.2**（JingMatrix LSPosed fork）+ Zygisk Next 1.5.3，
+  IMEFix/F9/NoSwipe/WebPFix 等模块均已迁移。详见 `../root/README.md` 与
+  `../root/PRINCIPLE.md` 第 11 节。
+- **5.10 + Android 12 GSI**：full28 已通过 QEMU 启动验证（主机侧完整，真机未刷、
+  未集成 KSU）；启动镜像/打包/镜像哈希见 `../qemu/README.md` 第 24/25 轮与
+  `../boot-5.10-audit.md` 顶部修复状态。
 
 ## 5. 驱动与 HAL
 

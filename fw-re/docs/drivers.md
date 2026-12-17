@@ -2,14 +2,19 @@
 
 ## 1. 设备树（dtb/dtbo）
 
-- `dtb` 分区（p31，8MiB）：SPRD 容器，头 0x800 后是标准 FDT；
-  解压命令：`dd if=dtb.bin of=main.dtb bs=1 skip=2048 count=130596`，
-  `dtc -I dtb -O dts main.dtb -o main.dts`（只读，不要回写）。
+- `dtb` 分区（p31，8MiB）：原厂是 SPRD 容器，头 0x800 后是标准 FDT；
+  解压参考：`dd if=dtb.bin of=main.dtb bs=1 skip=2048 count=130596`，
+  `dtc -I dtb -O dts main.dtb -o main.dts`。原厂镜像只读参考；5.10 自定义 DTB 必须用
+  `fw-re/tools/make_dtb_p31.sh` 打包成 SPRD dt_table + AVB 后才能写 p31（裸 FDT 不行）。
 - `dtbo`（p32）：FDT@0x40，`dtc` 可解；包含 `flash-lcd`、`gpio-keys`、
   `pwm-backlight`、`adaptive-touchscreen@38`（disabled）、`cyttsp5@24`（disabled）、
-  panel target、scene-info 等 overlay 片段。U-Boot 启动时会把 dtbo merge 进去
-  （日志：`merge_dtbo: offset = 0x20 size=0x1899`）。
-- 主 dts：`model = "Unisoc UWS6152 1H10 board"`，`compatible = "sprd,uws6152"`。
+  panel target、scene-info 等 overlay 片段。原厂 U-Boot 启动时会把 dtbo merge 进去
+  （日志：`merge_dtbo: offset = 0x20 size=0x1899`）。5.10 full28 已把这些节点并入 base DTS；
+  U-Boot overlay 失败只打印错误，不影响启动。
+- 主 dts：原厂/5.10 都是 `model = "Unisoc UWS6152 1H10 board"`，
+  `compatible = "sprd,uws6152"`；5.10 源码在
+  `kernel-5.10/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts`（+ `sc9863a.dtsi`），节点/设备路径
+  修复见 `qemu/README.md` 第 24/25 轮与 `boot-5.10-audit.md` 顶部修复状态。
 
 ## 2. 关键硬件与内核驱动
 
@@ -68,8 +73,9 @@ camera.ums312.so / libcamsensor.so
 
 `/vendor/etc/init/hw/init.uws6152_1h10_go.rc` 等只定义了少量服务：
 `p2p_supplicant`、`vendor.wpa_supplicant`、`wpa_supplicant`、`dhcpcd_*`、
-`systemDebuggerd`、`gpsd`、`watchdogd`，以及我们加的 `magisk_boot`/`magisk_late`。
-其余 HAL 服务由 `/system/etc/init/*.rc` 定义（stock system 的 rc 文件）。
+`systemDebuggerd`、`gpsd`、`watchdogd`。历史 Magisk 阶段曾加过
+`magisk_boot`/`magisk_late`，2026-12 改用 ReSukiSU（KernelSU）后已删除；其余 HAL 服务
+由 `/system/etc/init/*.rc` 定义（stock system 的 rc 文件）。
 
 ## 5. 替换 system 时的注意事项
 
@@ -80,3 +86,6 @@ camera.ums312.so / libcamsensor.so
 - 显示需要 composer/allocator/mapper 三个 HAL + gralloc；GSI 侧用 AOSP 的
   `libhwui`/`SurfaceFlinger` 走 HIDL composer 2.1。
 - 摄像头、音频、传感器依赖 vendor HAL 的 HIDL 接口，换 system 时不要动 vendor。
+- 5.10 + Android 12 GSI 路线只对 vendor 做最小改动：替换 `pvrsrvkm.ko` 与 `rgx` 固件
+  （`fw-re/tools/make_vendor_510.sh`），其余 vendor HAL/rc 保持原样；first-stage fstab 与
+  vbmeta 分区列表由 DTB 的 `/firmware/android` 提供。
