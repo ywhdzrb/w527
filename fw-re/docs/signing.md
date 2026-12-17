@@ -115,3 +115,31 @@ sha1sum /tmp/pub.bin
 
 如果刷了未重签的 boot：U-Boot 的 AVB 校验会失败，表现为不启动/回退
 fastboot/recovery（视 bootloader 策略）；恢复用 FDL2 写回 `boot.bin`（35MiB）。
+
+## 6. 5.10 镜像重签（p31 dtb / vendor，full28 已验证）
+
+- **p31 dtb**：先做 SPRD dt_table 容器（magic 0x44525053、version 1、entry offset=0x800、size=0x20000，FDT 放 0x800，总 Original image size=133120），再：
+
+```bash
+avbtool add_hash_footer --image /tmp/dtb.img \
+  --partition_size 8388608 --partition_name dtb \
+  --key root/tools/keys/rsa4096_boot.pem --algorithm SHA256_RSA4096 \
+  --salt "$(openssl rand -hex 32)"
+```
+
+脚本：`fw-re/tools/make_dtb_p31.sh <dtb> <out.img>`（AVB0 位于 0x21000、AVBf 在 0x7fffc0）。
+
+- **vendor**：替换 `/lib/modules/pvrsrvkm.ko`（5.10 + MODVERSIONS 重编）与
+  `/firmware/rgx.fw.22.102.54.38`、`/firmware/rgx.sh.22.102.54.38`（5.10 DDK 固件），
+  保留 `u:object_r:vendor_file:s0` xattr/root:root 0644，再用 vendor key 重做 hashtree + FEC：
+
+```bash
+avbtool add_hashtree_footer --image vendor_data.img \
+  --partition_size 419430400 --partition_name vendor \
+  --key root/tools/keys/rsa4096_vendor.pem --algorithm SHA256_RSA4096 \
+  --hash_algorithm sha1 --fec_num_roots 2 --salt "$(openssl rand -hex 32)"
+```
+
+脚本：`fw-re/tools/make_vendor_510.sh`（自动处理 debugfs/e2fsck/xattr/重签）。链描述符公钥不变，
+顶层 vbmeta 不需要重签。宿主没有 `fec` 工具时脚本会退化为 `--do_not_generate_fec`；
+可用 `fw-re/tools/fec_tool.c` 编译最小 `fec`（同原厂 FEC 数据逐字节一致）。

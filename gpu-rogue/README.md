@@ -34,12 +34,21 @@
 - `clang` / `aarch64-linux-gnu-` 工具链
 - `build-env/fake-jdk`（脚本替身）与 `build-env/fake-android` 目录结构
   （空目录不会随仓库分发，构建前按需 `mkdir -p`）
-- 5.10 树上已生成 `Module.symvers`（由 `vmlinux.symvers` 拷贝）
+- 5.10 树上已生成 `Module.symvers`（开启 `CONFIG_MODVERSIONS=y` 后需重新拷贝
+  `kernel-5.10/vmlinux.symvers` 到 `kernel-5.10/Module.symvers`）
+- 产物构建后需 `aarch64-linux-gnu-strip --strip-debug`；full28 产物：
+  `out/pvrsrvkm-1.11@5471373-5.10.245.ko` 1,856,344B，sha256 `a76ca405…`，
+  vermagic `5.10.245-g9536d991bb59-dirty SMP preempt mod_unload modversions aarch64`
 
 ```bash
-cd gpu-rogue
-bash build-pvrsrvkm.sh
+cd kernel-5.10 && cp vmlinux.symvers Module.symvers
+cd ../gpu-rogue && bash build-pvrsrvkm.sh
+aarch64-linux-gnu-strip --strip-debug -o out/pvrsrvkm-1.11@5471373-5.10.245.ko \
+  driver/binary_sharkl5_android_release/target_aarch64/kbuild/pvrsrvkm.ko
 # 产物：out/pvrsrvkm-1.11@5471373-5.10.245.ko
 ```
 
-固件放入 `firmware/` 后，与 ko 一起部署到设备 `/vendor/lib/modules` 与 `/vendor/firmware`，在内核启动后 `insmod`。
+固件文件 `rgx.fw.22.102.54.38`（118,784B）与 `rgx.sh.22.102.54.38`（404,192B）
+放入 `firmware/` 后，用 `fw-re/tools/make_vendor_510.sh` 打入 vendor 镜像
+（`/lib/modules/pvrsrvkm.ko` 与 `/firmware/rgx.*`）；QEMU full28 已验证 ko 可
+insmod（无 DT 节点时 probe 返回 `PVRSRV_ERROR_INVALID_DEVICE`，属预期）。

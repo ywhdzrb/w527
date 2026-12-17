@@ -26,4 +26,22 @@ make ARCH=arm64 LLVM=1 -j16 Image
 make ARCH=arm64 LLVM=1 -j16 sprd/sp9863a-1h10.dtb
 ```
 
-打包与 QEMU 验证见 `fw-re/tools/make_boot.sh` 与 `qemu/README.md`。
+## 打包与镜像
+
+```bash
+# boot：原厂 boot 头 + Image + AVB（boot key）
+bash fw-re/tools/make_boot.sh kernel-5.10/arch/arm64/boot/Image root/images/boot-5.10-full28.img
+# p31 dtb：SPRD dt_table(FDT@0x800, 0x20000 区) + AVB hash footer（boot key，partition_name=dtb）
+bash fw-re/tools/make_dtb_p31.sh kernel-5.10/arch/arm64/boot/dts/sprd/sp9863a-1h10.dtb root/images/5.10-dtb-p31-full28.img
+# GPU ko：内核开启 CONFIG_MODVERSIONS 后需重新生成 Module.symvers 并重编 pvrsrvkm.ko
+cp kernel-5.10/vmlinux.symvers kernel-5.10/Module.symvers
+(cd gpu-rogue && bash build-pvrsrvkm.sh)
+# vendor：替换 pvrsrvkm.ko + rgx 固件，保留 SELinux xattr，vendor key 重签 hashtree+FEC
+PATH=/path/to/fec:$PATH bash fw-re/tools/make_vendor_510.sh
+```
+
+- 现有 full28 产物哈希见 `qemu/README.md` 第二十五轮（镜像均为本地生成，不入库）。
+- `fec` 工具可用 AOSP `external/fec` + `fw-re/tools/fec_tool.c` 构建（脚本注释有命令），
+  编码结果已验证与 stock FEC 数据逐字节一致；宿主无 `fec` 时脚本会退化为
+  `--do_not_generate_fec`。
+- QEMU 回归见 `qemu/README.md`（`./boot-auto.sh`）。

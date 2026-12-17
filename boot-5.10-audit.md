@@ -11,6 +11,29 @@
 
 结论：**没有对上。** boot 镜像头、AVB 签名、ARM64 Image 头是一致的，但当前 full26 的 DTB、内核配置、驱动/固件部署在真机启动链上有多处阻断级缺口；QEMU 能启动到 Android 12 只验证了通用内核子系统，没有覆盖下面任何一条。真机仍是唯一有效判据，而设备尚未刷入验证。
 
+## 后续修复状态（2026-12-17，full28）
+
+> 说明：本文正文记录的是 2026-12-17 早上对 **full26** 快照的审计证据与命令，保留原貌以便追溯；
+> 以下 P0/P1 项已在 full27/full28 修复并在 QEMU 回归，详细改动见
+> `qemu/README.md` 第二十四、二十五轮。
+
+| 审计项 | full26 问题 | 当前状态（full27/full28） |
+| --- | --- | --- |
+| 2.1 bootargs | 只有 `earlycon`，U-Boot 不补 root= | 已恢复原厂完整 bootargs（追加 `androidboot.selinux=permissive`）与 `stdout-path` |
+| 2.2 p31 DTB | 裸 FDT，无 SPRD 容器/AVB | 新增 `fw-re/tools/make_dtb_p31.sh`，`5.10-dtb-p31-full28.img` 8MiB/AVB 校验通过（FDT@0x800、AVB0@0x21000、Original 133120） |
+| 2.3 firmware/android | 缺 vbmeta/fstab | 已补；system/vendor/product `wait,first_stage_mount`，data f2fs + data_ext4 回退，dev 走 `soc:ap-apb/71400000.sdio` 路径 |
+| 2.4 /data 配置 | 缺 F2FS/fscrypt/inlinecrypt/XTS | 已开启 `F2FS_FS`、`FS_ENCRYPTION`+`INLINE_CRYPT`、`BLK_INLINE_ENCRYPTION`(+FALLBACK)、`CRYPTO_XTS`、`CRYPTO_AES_ARM64_NEON_BLK`、`QFMT_V2` 等 |
+| 2.5 reserved-memory | 缺 7 个保留区、writeback 在外 | 已补 warm-boot/ddrbist/sipc/cp-modem/sml/tos(0xbe0000)/iq/writeback(移入)/pstore(ramoops) |
+| 2.6 块设备路径 | eMMC 节点改名 `/soc/mmc@71400000` | 重建 `/soc/ap-apb/sdio@71400000`，vendor fstab/固件路径恢复 |
+| 2.7 CPU 拓扑 | 8×A55 两簇 4+4、NR_CPUS=256 | 改为真机 4 核 3×A55+1×A75（3+1 cpu-map、capacity 544/1024、NR_CPUS=4、pmu 4 IRQ），cpufreq CPU0-2→clus0、CPU3→clus1 |
+| 2.8 显示/DTBO | 缺 display-subsystem/lcds/panel，DTBO 叠不上 | 已补 display-subsystem/gsp/lcds(原厂 lcd 节点)/panel force-attached，并把 DTBO 的 gpio-keys/sprd_backlight/flash-lcd/pinmux/wb-memory/sml/tos 并入 base DTS（U-Boot overlay 失败也不丢内容） |
+| 2.9 USB/驱动节点 | 无 USB，缺传感器/PMIC/外设节点 | 4.14 展讯 MUSB backport 进 5.10 并接入 `usb@5fff0000`；补 i2c2 传感器(hx3918/as1509/da217)、RTC/vibrator/LED/7sreset、PWM/watchdog/mailbox、SIPC/SPIPE/SPOOL/SIPX/SETH、timer(cmdline 两节点) 等 |
+| 3.1/3.4 驱动配置 | SETH/SIPX/CPROC/MODVERSIONS/7sreset/PSTORE 等缺失 | full28 已修 SETH/SIPX 5.10 API、移植 SPRD_CPROC、开启 `CONFIG_MODVERSIONS=y` 并重编 pvrsrvkm、启用 7SRESET/PSTORE_PMSG 等；vendor 镜像 `vendor-5.10-full28.img` 部署 5.10 pvrsrvkm+rgx 固件、FEC roots=2、vendor key 重签 |
+| 剩余 | — | SPRD sysfrt/syst timer 无 5.10 驱动节点；vendor init 仍尝试 insmod 原厂 4.14 模块（会失败但已有 5.10 内建替代）；真机尚未刷入验证（设备离线） |
+
+full28 产物哈希与验证记录见 `qemu/README.md` 第二十五轮；`boot-5.10-audit.md` 附录命令中的
+`full26` 文件名对应历史快照。
+
 ## 一、一致项
 
 | 项目 | 原厂 | 5.10 full26 | 结论 |

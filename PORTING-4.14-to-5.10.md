@@ -32,7 +32,7 @@
 
 | 点 | 差异 | 影响 |
 | --- | --- | --- |
-| `struct file_operations` 的 `.mmap` | 4.14 用 `vma->vm_flags |= VM_IO` 等；5.10 需配合 `vmf_insert_pfn` / `remap_pfn_range`，且 `vm_ops->fault` 签名变化 | `map_user.c` 这类直接用 `vm_iomap_memory` 的还能编，但和 5.10 的 `VM_MIXEDMAP` 语义需要复核 |
+| `struct file_operations` 的 `.mmap` | 4.14 用 `vma->vm_flags` 置位 `VM_IO` 等；5.10 需配合 `vmf_insert_pfn` / `remap_pfn_range`，且 `vm_ops->fault` 签名变化 | `map_user.c` 这类直接用 `vm_iomap_memory` 的还能编，但和 5.10 的 `VM_MIXEDMAP` 语义需要复核 |
 | `drm_atomic_helper` | 5.10 把 `drm_atomic_helper_commit_tail` 拆成 `commit_tail`/`commit_work`，`drm_atomic_state` 的 `crtc_state` 访问宏改了 | 56 处调用，SPRD DRM 是最大工作量 |
 | `class_create()` | 4.14 起已返回 `ERR_PTR`，但 vendor 代码普遍还在判 `== NULL` | `if (!cls)` 永远不成立，失败路径失效（`dw_hyn.c`、`da217.c` 都有） |
 | `of_gpio.h` | 5.10 推荐 `gpiod_*`，`of_get_named_gpio` 仍在但不推荐 | `as1509.c` 用了老接口，能编但取号失败时返回值处理要复核 |
@@ -73,3 +73,22 @@ for pat in init_timer setup_timer proc_create ioremap_nocache ioremap_wc \
     printf "%-20s %s\n" "$pat" "$(grep -rn --include='*.c' --include='*.h' "$pat" $D | wc -l)"
 done
 ```
+
+## full28 完成状态（2026-12-17）
+
+本文最初是移植前的 API 阻断清单；当前状态已推进到 full28：
+
+- 上述 API 替换与主要驱动已全部移植并编进 `kernel-5.10`（补丁见 `patches/kernel-5.10.patch`，965 个文件）。
+- 追加适配：展讯 MUSB 私有扩展 backport 到 5.10 musb core；SETH/SIPX 的
+  `dcache_inval_poc`/`timer_setup`/`ndo_tx_timeout(txqueue)`/`eth_random_addr`；
+  SPRD_CPROC 的 `proc_ops`/`access_ok` 两参；charger-manager 4.14 完整版
+  适配 `power_supply_desc.properties` 只读；thermal `thm_enable/reset_done`
+  放进 `thermal_zone_params` 的 KABI 预留槽；legacy `PM_QOS_CPU_DMA_LATENCY`
+  桥接到 5.10 `cpu_latency`；`CONFIG_MODVERSIONS=y` 并重编 `pvrsrvkm.ko`。
+- 启动链审计（`boot-5.10-audit.md`，针对 full26）中 P0 项已在 full27/full28
+  修复：bootargs、p31 SPRD dt_table+AVB、firmware/android fstab、f2fs/fscrypt 配置、
+  `/soc/ap-apb/sdio@71400000` 路径、4 核 3×A55+1×A75 拓扑、reserved-memory、
+  显示/lcds/backlight/pinmux、USB 与传感器/PMIC 节点等。
+- 已知遗留：SPRD `sysfrt/syst` timer 无 5.10 驱动节点；vendor init 仍尝试 insmod
+  原厂 4.14 模块（vermagic 失败，但 5.10 内建驱动可替代）；真机尚未刷入验证。
+  详见 `qemu/README.md` 第二十四、二十五轮与 `boot-5.10-audit.md` 顶部修复状态。

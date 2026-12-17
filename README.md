@@ -18,11 +18,12 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 - 内核驱动补齐（触摸、传感器、心率/血氧、指纹 SPI、霍尔）、输入法全屏提取编辑、F9 短按熄屏
 - 自定义表盘「暗夜」、远程控制（WatchRemote）、网易云封面修复等 Xposed 模块
 
-进行中（未完工）：
+进行中（主机侧已补齐，真机待验证）：
 
-- Linux 5.10 + Android 12 GSI 移植：5.10 内核已集成展讯 BSP 驱动并通过 QEMU virt 启动到 `sys.boot_completed=1`，兼容性审计真实缺失为 0，但**真机尚未刷入验证**。
-- 真机待办：刷入 full28 的 boot、p31 dtb 容器（`root/images/5.10-dtb-p31-full28.img`）与改好的 vendor 镜像（`root/images/vendor-5.10-full28.img`）、重签 GSI，验证启动、相机/CPP/FD/flash、GPU、VSP/JPG、USB、显示/触摸/传感器、音频、cpufreq/hotplug/cooling、充电与电量计。
-- 详细进展、已适配项与已知问题见 [qemu/README.md](qemu/README.md)（最新一节为第二十三轮）、[PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md) 与 [drivers-inventory.md](drivers-inventory.md)。
+- Linux 5.10 + Android 12 GSI 移植：5.10 内核已集成展讯 BSP 驱动（含 4.14 展讯 MUSB、SIPC/SETH/SIPX、cproc、thermal、charger-manager 等），QEMU virt 可启动到 `sys.boot_completed=1`（full28：`BOOT_COUNT=1 UPTIME=101.62`，`pvrsrvkm` MODVERSIONS ko 正常加载）。
+- `boot-5.10-audit.md` 对 full26 列出的启动链 P0 项（bootargs、p31 dtb 容器、firmware/android fstab、f2fs/fscrypt 配置、eMMC 设备路径、4 核 CPU 拓扑、reserved-memory、显示/DTBO、USB/驱动节点）及后续配置/驱动缺口已在 full27/full28 修复，报告顶部有逐项状态。
+- 真机待办：刷入 full28 的 `boot-5.10-full28.img`、p31 dtb 容器 `5.10-dtb-p31-full28.img`、vendor 镜像 `vendor-5.10-full28.img`、重签 GSI，验证启动、相机/CPP/FD/flash、GPU、VSP/JPG、USB、显示/触摸/传感器、音频、cpufreq/hotplug/cooling、充电与电量计。
+- 以上镜像均为本地构建产物（不入库，构建脚本见 `fw-re/tools/`）。详细进展、已适配项与已知问题见 [qemu/README.md](qemu/README.md)（最新一节为第二十五轮）、[PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md) 与 [drivers-inventory.md](drivers-inventory.md)。
 
 ## 从哪开始读
 
@@ -46,7 +47,7 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 ```text
 fw-re/            固件逆向文档与构建/恢复脚本
   docs/           分区表、签名、引导链、驱动、自建系统、全程记录
-  tools/          make_boot / sign_system / restore_* 等
+  tools/          make_boot / make_dtb_p31 / make_vendor_510 / sign_system / restore_* 等
 patches/          5.10 内核改动补丁与说明
 gpu-rogue/        PowerVR Rogue DDK 1.11@5471373 源码与 5.10 构建脚本
 qemu/             QEMU virt + Android 12 GSI 验证环境、HAL 源码、配置与 README
@@ -64,7 +65,7 @@ ksu-tuning/       KSU 调优配置
 
 ## 5.10 移植补丁与构建
 
-完整 5.10 内核源码树体积较大，未放入仓库；本项目的改动以补丁形式保存在 `patches/kernel-5.10.patch`，基于 AOSP common `android13-5.10` 提交 `9536d991bb596a507f46aafe6b5f64fe9e599e78`。应用与构建命令见 [patches/README.md](patches/README.md)，QEMU 回归见 [qemu/README.md](qemu/README.md)。
+完整 5.10 内核源码树体积较大，未放入仓库；本项目的改动以补丁形式保存在 `patches/kernel-5.10.patch`（965 个文件），基于 AOSP common `android13-5.10` 提交 `9536d991bb596a507f46aafe6b5f64fe9e599e78`。应用与构建命令见 [patches/README.md](patches/README.md)，打包 boot/p31 dtb/vendor 镜像见 `fw-re/tools/{make_boot,make_dtb_p31,make_vendor_510}.sh`，QEMU 回归见 [qemu/README.md](qemu/README.md)。
 
 GPU 驱动源码位于 `gpu-rogue/driver/`，固件与预编译产物不入库，来源与构建方法见 [gpu-rogue/README.md](gpu-rogue/README.md)。
 
