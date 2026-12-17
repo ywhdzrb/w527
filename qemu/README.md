@@ -11,6 +11,18 @@ init、console shell）、任何架构无关的内核改动。
 不能验证：展讯专有驱动（SharkL5 时钟、DPU/DSI、WCN、IOMMU、snd_soc/sprd、传感器），
 QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 
+> **当前状态（2026-12-17 full28，第二十五轮）**：
+>
+> - QEMU：`Image-5.10-qemu` sha256 `be2a780c…`，`./boot-auto.sh` 得
+>   `BOOT_COUNT=1 UPTIME=101.62`，`pvrsrvkm`（`CONFIG_MODVERSIONS=y` 重编）正常加载，
+>   无版本不匹配/未知符号/panic（SwiftShader 82s SIGABRT 重启 zygote 属已知噪音）。
+> - 真机镜像（本地生成，不入库）：`root/images/boot-5.10-full28.img`、
+>   `5.10-dtb-p31-full28.img`（SPRD dt_table + AVB）、`vendor-5.10-full28.img`
+>   （替换 pvrsrvkm/rgx 固件，FEC roots=2，vendor key 重签）；配置
+>   `qemu/config-5.10-w527-full28`（sha256 `d1413c43…`）。
+> - 启动对账报告问题已全部在主机侧修复（详见第二十四/二十五轮与
+>   `boot-5.10-audit.md` 顶部修复状态）；真机尚未刷入，设备离线。
+
 ## 环境组成
 
 | 文件 / 目录 | 作用 |

@@ -74,7 +74,9 @@
 | 原厂 boot | `partitions/boot.bin`（35MiB，sha256 见备份记录） |
 | U-Boot | `partitions/uboot.bin`（1MiB，sha256 `52afcb6b...`） |
 | 内核源码 | `~/ldwj/w527/kernel`（4.14.98，`w527_defconfig`，ums312 dts） |
-| 签名私钥 | `~/ldwj/w527/root/tools/keys/rsa4096_*.pem` |
+| 签名私钥 | `~/ldwj/w527/root/tools/keys/rsa4096_*.pem`（未入库） |
+| 5.10 镜像工具 | `tools/make_boot.sh`、`tools/make_dtb_p31.sh`、`tools/make_vendor_510.sh`、`tools/fec_tool.c` |
+| 5.10 产物（本地） | `root/images/boot-5.10-full28.img`、`5.10-dtb-p31-full28.img`、`vendor-5.10-full28.img` |
 | FDL2 工具 | `~/ldwj/w527/root/tools/spd_linux.py`、`spd_linux_long.py`、`spd_dump` |
 | GSI 实验镜像 | `/mnt/usb/data/W527-root/gsi/`（AOSP 9 v102） |
 
@@ -341,6 +343,23 @@ LSPosed 1.9.2 均正常。教训：**动 boot/内核前先备份 userdata**（�
 - 不要在未备份时写 `system`（4.9G 恢复要 BROM）；
 - 不要依赖 fastboot 写分区（locked）；
 - 不要用 `dtc` 重新编译 dtb 写回（之前的失败记录）。
+
+## 8.4 5.10 移植镜像打包（full28）
+
+5.10 启动链的三个镜像都由脚本生成，签名密钥不入库（放在 `root/tools/keys/`）：
+
+```bash
+# boot（35MiB 分区，boot key；原厂 boot 头 + 自定义 Image）
+bash tools/make_boot.sh kernel-5.10/arch/arm64/boot/Image root/images/boot-5.10-full28.img
+# p31 dtb（8MiB 分区，SPRD dt_table 容器 + FDT@0x800 + AVB hash footer，partition_name=dtb，boot key）
+bash tools/make_dtb_p31.sh kernel-5.10/arch/arm64/boot/dts/sprd/sp9863a-1h10.dtb root/images/5.10-dtb-p31-full28.img
+# vendor（400MiB 分区，替换 5.10 pvrsrvkm.ko 与 rgx.fw/rgx.sh，vendor key 重签 hashtree+FEC）
+PATH=/path/to/fec:$PATH bash tools/make_vendor_510.sh
+```
+
+- p31 容器头字段：magic `0x44525053`、version 1、entry `platform_id=0x1808 variant_id=1 soc_rev=0x20000 offset=0x800 size=0x20000`；`avbtool add_hash_footer --partition_name dtb --partition_size 8388608 --key rsa4096_boot.pem`，Original image size 133120，AVB0@0x21000、AVBf@0x7fffc0。
+- vendor：`debugfs` 写入后用 `e2fsck -fy` 修位图，保留 `u:object_r:vendor_file:s0` xattr 与 root:root 0644，再用 `rsa4096_vendor.pem` 重做 dm-verity hashtree + FEC（roots=2，`--hash_algorithm sha1`）；链公钥未变，顶层 vbmeta 不用改。
+- FEC：宿主无 `fec` 时脚本用 `--do_not_generate_fec`；装好 `fec`（可用 AOSP `external/fec` + `tools/fec_tool.c`）即可生成 FEC roots=2。编码细节与 full28 哈希见 `../qemu/README.md` 第二十四/二十五轮。
 
 ## 9. 下一步（按优先级）
 
