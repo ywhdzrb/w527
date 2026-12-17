@@ -25,8 +25,13 @@
   换整棵 `/system` 时注意保留或重签尾部 vbmeta（见 3.3）。
 - **vendor/product 同理**：链描述符的密钥分别对应 `rsa4096_vendor.pem` /
   `rsa4096_product.pem`，需要时可以重签。
-- 自建系统的可行路线：**自定义内核 + ramdisk/内置 initramfs + AVB 重签 boot +
-  自建 system**。不需要动 U-Boot。
+- **当前实际自建系统路线（2026-12-17 full28）**：AOSP common **5.10**
+  + Android 12 GSI（system-as-root，无 ramdisk）+ `/firmware/android/fstab` 首阶段挂载
+  + p31 dtb 用 SPRD dt_table 容器并 AVB 重签（`make_dtb_p31.sh`）+ vendor 镜像替换
+  5.10 `pvrsrvkm.ko`/rgx 固件并用 vendor key 重签（`make_vendor_510.sh`）。QEMU 已启动到
+  `sys.boot_completed=1`，真机尚未刷入；详见 `../qemu/README.md` 第 24/25 轮与
+  `../boot-5.10-audit.md` 顶部修复状态。2026-11 的 4.14 ramdisk/initramfs 方案已归档为
+  历史探索（见第 6 节与 `docs/custom-system.md`）。
 
 ## 1. 硬件与资产
 
@@ -73,7 +78,8 @@
 | 当前 system 完整镜像 | `partitions/system_current_20261101.img`（4.9G，sha256 `9b5ff4e2...`） |
 | 原厂 boot | `partitions/boot.bin`（35MiB，sha256 见备份记录） |
 | U-Boot | `partitions/uboot.bin`（1MiB，sha256 `52afcb6b...`） |
-| 内核源码 | `~/ldwj/w527/kernel`（4.14.98，`w527_defconfig`，ums312 dts） |
+| 内核源码（4.14） | `~/ldwj/w527/kernel`（4.14.98，含 ReSukiSU；`w527_defconfig`） |
+| 内核源码（5.10） | `~/ldwj/w527/kernel-5.10`（AOSP common + `patches/kernel-5.10.patch`） |
 | 签名私钥 | `~/ldwj/w527/root/tools/keys/rsa4096_*.pem`（未入库） |
 | 5.10 镜像工具 | `tools/make_boot.sh`、`tools/make_dtb_p31.sh`、`tools/make_vendor_510.sh`、`tools/fec_tool.c` |
 | 5.10 产物（本地） | `root/images/boot-5.10-full28.img`、`5.10-dtb-p31-full28.img`、`vendor-5.10-full28.img` |
@@ -216,7 +222,7 @@ hash/hashtree 内容与运行无关（当前没有 dm-verity）。
 
 ## 5. 驱动与 HAL
 
-### 5.1 内核驱动（源码在 `~/ldwj/w527/kernel`）
+### 5.1 内核驱动（4.14 源码在 `~/ldwj/w527/kernel`，5.10 源码在 `~/ldwj/w527/kernel-5.10`）
 
 | 功能 | 驱动/节点 |
 | --- | --- |
@@ -249,9 +255,9 @@ HAL 实现位于 `/vendor/lib64/hw/`（composer、allocator、gralloc、dpu、gs
 camera、sensors、lights、memtrack、audio 等）。system 侧只要 HIDL 接口版本匹配，
 就能复用这些 vendor 实现——这是“换 system 不换 vendor”的基础。
 
-## 6. 自建系统路线
+## 6. 自建系统路线（2026-11 历史方案；当前路线见 `docs/custom-system.md` 顶部）
 
-### 方案 A（推荐）：自定义 boot + 标准 Android ramdisk + GSI
+### 历史方案 A：自定义 boot + 标准 Android ramdisk + GSI
 
 1. 用内核源码构建内核（`w527_defconfig`），建议打开：
    `CONFIG_DEVTMPFS=y`（当前是 n，导致 ramdisk 必须带静态 /dev 节点）、
@@ -264,14 +270,14 @@ camera、sensors、lights、memtrack、audio 等）。system 侧只要 HIDL 接�
 5. GSI 替换 system 时用 `e2fsdroid -f file_contexts` 或事后
    `restorecon -R /system` 修标签；保留原厂 vendor（HAL 全在）。
 
-### 方案 B：保留 stock init，只换 /system
+### 历史方案 B：保留 stock init，只换 /system
 
 - 已验证能启动到 adbd + vendor 服务；坑是 SELinux 标签（restorecon 可修）
   和 stock init（Android 8.1 风格）对 GSI（Android 9）rc 的兼容性。
 - 第二次启动进 recovery 的原因未定位（无 sysdump），继续需要多次 BROM 恢复。
 - 适合“只换 framework/app”的小改动，不适合完整 GSI。
 
-### 方案 C：完全自写系统（Linux/Alpine 等）
+### 历史方案 C：完全自写系统（Linux/Alpine 等）
 
 - 内核源码在手，面板/触摸/充电驱动都是开源的，可以构建一个非 Android 的
   rootfs（busybox + 帧缓冲 UI）。
@@ -279,7 +285,7 @@ camera、sensors、lights、memtrack、audio 等）。system 侧只要 HIDL 接�
   WiFi 固件（SC2355，vendor 固件在 wcnmodem 分区）。
 - 工作量最大，但完全可控。
 
-## 7. 实验记录（关键教训）
+## 7. 实验记录（关键教训，2026-11 历史）
 
 ### 7.1 AVB 重签（2026-11-01，成功）
 
@@ -365,7 +371,9 @@ PATH=/path/to/fec:$PATH bash tools/make_vendor_510.sh
 - vendor：`debugfs` 写入后用 `e2fsck -fy` 修位图，保留 `u:object_r:vendor_file:s0` xattr 与 root:root 0644，再用 `rsa4096_vendor.pem` 重做 dm-verity hashtree + FEC（roots=2，`--hash_algorithm sha1`）；链公钥未变，顶层 vbmeta 不用改。
 - FEC：宿主无 `fec` 时脚本用 `--do_not_generate_fec`；装好 `fec`（可用 AOSP `external/fec` + `tools/fec_tool.c`）即可生成 FEC roots=2。编码细节与 full28 哈希见 `../qemu/README.md` 第二十四/二十五轮。
 
-## 9. 下一步（按优先级）
+## 9. 历史下一步（2026-11 时段，已由 5.10 路线取代）
+
+> 以下为 2026-11 拟定的 4.14 ramdisk/initramfs 计划，保留作历史记录；当前下一步见 9.1。
 
 1. 用 `w527-kernel` 构建内核（先确认工具链，见 `docs/build-kernel.md`）。
 2. 做最小 ramdisk + AVB 重签，验证 U-Boot 是否加载 boot.img 的 ramdisk
@@ -373,3 +381,14 @@ PATH=/path/to/fec:$PATH bash tools/make_vendor_510.sh
 3. 如果 ramdisk 可用：搭标准 Android 9 启动链（ramdisk init + GSI /system）。
 4. 如果 ramdisk 不可用：把 initramfs 编进内核（`CONFIG_INITRAMFS_SOURCE`），
    绕过 U-Boot 的 ramdisk 交接。
+
+## 9.1 当前下一步（full28，2026-12-17）
+
+1. 设备上线后备份分区，刷入 `root/images/boot-5.10-full28.img`、
+   `root/images/5.10-dtb-p31-full28.img`（p31）、`root/images/vendor-5.10-full28.img`
+   与重签后的 Android 12 GSI system 镜像。
+2. 真机验收：U-Boot 读 p31 容器+AVB 启动、`/firmware/android/fstab` 首阶段挂载
+   system/vendor/product/data（f2fs/fileencryption）、ADB/USB（展讯 MUSB）、显示/触摸、
+   传感器/PMIC RTC/振动/LED、GPU 固件加载、相机/音频/Modem 等。
+3. 适配 5.10 内核的 root 方案（当前 5.10 未集成 ReSukiSU/KSU，SELinux 仍用
+   `androidboot.selinux=permissive` 调试）。

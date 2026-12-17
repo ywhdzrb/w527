@@ -1,5 +1,8 @@
 # W527 原厂心率算法逆向报告（tyhx_hrs_alg）
 
+> **状态说明（2026-12-17）**：本文是原厂 4.14 心率算法二进制的逆向记录；5.10 已内建
+> hx3918 心率/血氧驱动与 i2c2 传感器节点，但未逐函数复刻原厂算法，具体精度/行为需真机验证。
+
 对象：`vmlinux_prod.elf` 中 `tyhx_hrs_alg`（0xffffff80085f6790，27,776 字节，6,950 条汇编）、
 `tyhx_hrm_snr`（0xffffff80085f51c8）、`tyhx_check_living_std`（0xffffff80085f65d0）、
 `tyhx_motion_pedometer`（0xffffff80085f3b98）、`tyhx_hrs_alg_get_results`（0xffffff80085fd464）。
@@ -9,7 +12,7 @@
 
 ```c
 tyhx_hrs_alg(int sample, s16 ch1, s16 ch2, s16 ch3);
-```
+```text
 
 每来一个 FIFO 样本调用一次，25Hz。
 
@@ -41,7 +44,7 @@ tyhx_hrs_alg(int sample, s16 ch1, s16 ch2, s16 ch3);
 
 ## 2. 每样本处理流程
 
-```
+```text
 输入 sample, ch1, ch2, ch3
   │
   ├─ 1. 三通道 12 位归一化
@@ -193,7 +196,7 @@ R 值/校准曲线在 FFT 主频与 7 点极值之后计算（0x8603f00-0x860430
 `reverse/test_hx3918_alg.py` 复刻了驱动的完整处理链（基线 → 两级 IIR → 512 点缓冲 →
 峰值检测 → 抛物线插值 → 间隔均值 → bpm），用合成 PPG 波形验证：
 
-```
+```text
 目标bpm  噪声σ  输出bpm  误差  结果
    60      8      60      0   PASS
    72      8      72      0   PASS
@@ -203,7 +206,7 @@ R 值/校准曲线在 FFT 主频与 7 点极值之后计算（0x8603f00-0x860430
    72     20      72      0   PASS
    96     20      96      0   PASS
 结果：7/7 通过
-```
+```text
 
 验证过程中发现并修复了两个驱动缺陷：
 
@@ -239,7 +242,7 @@ C 驱动（hx3918.c）已同步这两处修复并编译通过。
 按原厂链路复刻：`high_pass_smooth`（滑动平均）→ `sort_max/min`（极值）→
 `R = (AC_red/DC_red)/(AC_ir/DC_ir)` → `SpO2 = 110 - 25R`。
 
-```
+```text
 目标SpO2  心率  计算SpO2   R值    误差  结果
     98    72    96.3   0.547   1.7  PASS
     95    72    93.7   0.651   1.3  PASS
@@ -260,7 +263,7 @@ C 驱动（hx3918.c）已同步这两处修复并编译通过。
 
 ## 10. 结果状态机完整逻辑（0x85fd1dc-0x85fd2a8）
 
-```
+```c
 if (wear_flag(+0xf68) == 0) {              // 未佩戴
     age = state[0x00];
     tyhx_bp_age_fn(age, exinf[0]);         // 更新血压年龄基线
@@ -278,7 +281,7 @@ if (state_0xc78 == 1) {                    // 状态 1：计算中
     }
 }
 if (state_0xc78 == 2) { ... }              // 状态 2：重新累计
-```
+```text
 
 阈值 `+0xc7a`（living 门限）和 `+0xc79`（信号门限）由算法配置结构写入。
 这验证了驱动里的「预热 400 样本 + 信号强度门限」是原厂状态机的等价实现。
@@ -334,7 +337,7 @@ power_supply_get_battery_info(psy, ...);          // DTS 电池参数
 power_supply_find_ocv2cap_table(20, 1000);        // 20 点 OCV->容量表
 devm_kmemdup(info, 192, GFP_KERNEL);              // 复制 192 字节电池信息
 scnprintf(...);                                    // sysfs 显示
-```
+```text
 
 OCV 表用于电量估算（开路电压→剩余容量），属标准 power_supply 功能，zdc 已有对应实现。
 
@@ -344,7 +347,7 @@ OCV 表用于电量估算（开路电压→剩余容量），属标准 power_sup
 
 ### 读取流程
 
-```
+```c
 cnt = read_reg(0x40)                      // FIFO 计数（低 7 位）
 if (cnt < 4) return 0;
 ns = ((cnt - 2) / 2) * 2                  // 样本数（原厂 w19）

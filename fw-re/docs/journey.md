@@ -117,8 +117,9 @@ on property:sys.boot_completed=1
 - `rirud` 必须在 zygote 之前启动：`magisk_boot.sh` 在 `--post-fs-data` 之后
   用绝对路径 `/data/adb/magisk/busybox unshare` 拉起它。
 
-**天花板**：LSPosed v2.x（API 102）能起 `lspd` 但 bridge 无响应，
-需要 boot 级 Magisk 或逆 vendor zygote 才能突破。当前停在 API 100。
+**天花板（2026-11 时点）**：LSPosed v2.x（API 102）能起 `lspd` 但 bridge 无响应，
+需要 boot 级 Magisk 或逆 vendor zygote 才能突破；当时停在 API 100（2026-12 已由
+Vector 2.2 + Zygisk Next 突破，见文末第 12 节）。
 
 ## 5. 阶段五：日常化
 
