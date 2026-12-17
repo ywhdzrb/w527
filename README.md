@@ -20,10 +20,10 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 
 进行中（主机侧已补齐，真机待验证）：
 
-- Linux 5.10 + Android 12 GSI 移植：5.10 内核已集成展讯 BSP 驱动（含 4.14 展讯 MUSB、SIPC/SETH/SIPX、cproc、thermal、charger-manager 等），QEMU virt 可启动到 `sys.boot_completed=1`（full28：`BOOT_COUNT=1 UPTIME=101.62`，`pvrsrvkm` MODVERSIONS ko 正常加载）。
-- `boot-5.10-audit.md` 对 full26 列出的启动链 P0 项（bootargs、p31 dtb 容器、firmware/android fstab、f2fs/fscrypt 配置、eMMC 设备路径、4 核 CPU 拓扑、reserved-memory、显示/DTBO、USB/驱动节点）及后续配置/驱动缺口已在 full27/full28 修复，报告顶部有逐项状态。
-- 真机待办：刷入 full28 的 `boot-5.10-full28.img`、p31 dtb 容器 `5.10-dtb-p31-full28.img`、vendor 镜像 `vendor-5.10-full28.img`、重签 GSI，验证启动、相机/CPP/FD/flash、GPU、VSP/JPG、USB、显示/触摸/传感器、音频、cpufreq/hotplug/cooling、充电与电量计。
-- 以上镜像均为本地构建产物（不入库，构建脚本见 `fw-re/tools/`）。详细进展、已适配项与已知问题见 [qemu/README.md](qemu/README.md)（最新一节为第二十五轮）、[PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md) 与 [drivers-inventory.md](drivers-inventory.md)。
+- Linux 5.10 + Android 12 GSI 移植：5.10 内核已集成展讯 BSP 驱动（含 4.14 展讯 MUSB、SIPC/SETH/SIPX、cproc、thermal、charger-manager、PMIC/ADI 变体数据等），QEMU virt 可启动到 `sys.boot_completed=1`（full29：`sys.boot_completed=1 @106.45s`，三进程存活，`pvrsrvkm` MODVERSIONS ko 正常加载）。
+- `boot-5.10-audit.md` 对 full26 列出的启动链 P0 项及后续缺口已在 full27/full28 修复；`drivers-5.10-audit.md` 对 full28 列出的 PMIC/ADI 变体、PWM、CPP/FD 版本、WCN trusty 等缺陷已在 full29 修复，两份报告顶部均有逐项状态。
+- 真机待办：刷入 full29 的 `boot-5.10-full29.img`、p31 dtb 容器 `5.10-dtb-p31-full29.img`、vendor 镜像 `vendor-5.10-full29.img`、重签 GSI，验证启动、PMIC/充电、PWM 背光/振动/LED、相机/CPP/FD/flash、GPU、VSP/JPG、USB、显示/触摸/传感器、音频、cpufreq/hotplug/cooling。
+- 以上镜像均为本地构建产物（不入库，构建脚本见 `fw-re/tools/`）。详细进展、已适配项与已知问题见 [qemu/README.md](qemu/README.md)（最新一节为第二十六轮）、[PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md) 与 [drivers-inventory.md](drivers-inventory.md)。
 
 ## 从哪开始读
 
@@ -32,6 +32,7 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 | 5.10 移植进展、QEMU 验证、已知问题 | [qemu/README.md](qemu/README.md) |
 | 原厂 4.14 与 5.10 boot 的启动/驱动对账 | [boot-5.10-audit.md](boot-5.10-audit.md) |
 | 4.14 → 5.10 API 适配与驱动清单 | [PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md)、[drivers-inventory.md](drivers-inventory.md) |
+| 原厂 4.14 驱动/ vendor 模块与 5.10 驱动对账 | [drivers-5.10-audit.md](drivers-5.10-audit.md) |
 | 5.10 内核改动补丁 | [patches/README.md](patches/README.md) |
 | GPU 驱动源码与构建 | [gpu-rogue/README.md](gpu-rogue/README.md) |
 | 完整经历、踩坑、教训 | [fw-re/docs/journey.md](fw-re/docs/journey.md) |

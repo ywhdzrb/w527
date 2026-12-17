@@ -238,7 +238,7 @@ index 8cf4a6575..92c00dc38 100644
  		ap-ahb {
  			compatible = "simple-bus";
 diff --git a/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts b/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
-index 5c32c1596..4b05fce59 100644
+index 5c32c1596..e8d01fd13 100644
 --- a/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
 +++ b/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
 @@ -8,15 +8,30 @@
@@ -333,7 +333,7 @@ index 5c32c1596..4b05fce59 100644
  	};
  };
  
-@@ -37,3 +99,3113 @@ &uart0 {
+@@ -37,3 +99,3120 @@ &uart0 {
  &uart1 {
  	status = "okay";
  };
@@ -2925,6 +2925,10 @@ index 5c32c1596..4b05fce59 100644
 +			mmc-hs400-1_8v;
 +			mmc-hs200-1_8v;
 +			mmc-ddr-1_8v;
++			mmc-hs400-enhanced-strobe;
++			mmc-sleep-awake;
++			sprd,sdio-adma;
++			voltage-ranges = <3000 3000>;
 +			sprd,name = "sdio_emmc";
 +			sprd,phy-delay-mmc-hs400 = <0x4b 0x72 0x38 0x38>;
 +			sprd,phy-delay-mmc-hs200 = <0x7f 0xde 0xca 0xca>;
@@ -2996,13 +3000,16 @@ index 5c32c1596..4b05fce59 100644
 +		pwms: pwm@32260000 {
 +			compatible = "sprd,sharkl5-pwm";
 +			reg = <0x0 0x32260000 0x0 0x10000>;
-+			clock-names = "clk_parent", "clk_pwm0", "clk_pwm0_eb",
-+				      "clk_pwm1", "clk_pwm1_eb", "clk_pwm2",
-+				      "clk_pwm2_eb", "clk_pwm3", "clk_pwm3_eb";
-+			clocks = <&ext_26m>, <&s5_aon_clk 6>, <&s5_aonapb_gate 50>,
-+				 <&s5_aon_clk 7>, <&s5_aonapb_gate 51>,
-+				 <&s5_aon_clk 8>, <&s5_aonapb_gate 52>,
-+				 <&s5_aon_clk 9>, <&s5_aonapb_gate 53>;
++			clock-names = "enable0", "pwm0", "enable1", "pwm1",
++				      "enable2", "pwm2", "enable3", "pwm3";
++			clocks = <&s5_aonapb_gate 50>, <&s5_aon_clk 6>,
++				 <&s5_aonapb_gate 51>, <&s5_aon_clk 7>,
++				 <&s5_aonapb_gate 52>, <&s5_aon_clk 8>,
++				 <&s5_aonapb_gate 53>, <&s5_aon_clk 9>;
++			assigned-clocks = <&s5_aon_clk 6>, <&s5_aon_clk 7>,
++					  <&s5_aon_clk 8>, <&s5_aon_clk 9>;
++			assigned-clock-parents = <&ext_26m>, <&ext_26m>,
++						 <&ext_26m>, <&ext_26m>;
 +			#pwm-cells = <2>;
 +			status = "okay";
 +		};
@@ -65475,14 +65482,128 @@ index 000000000..0ea1f4cd8
 +MODULE_DESCRIPTION("DW touch customized sysfs nodes");
 +MODULE_LICENSE("GPL v2");
 diff --git a/drivers/input/misc/sc27xx-vibra.c b/drivers/input/misc/sc27xx-vibra.c
-index 295251abb..c13f3faa4 100644
+index 295251abb..30aa6bc45 100644
 --- a/drivers/input/misc/sc27xx-vibra.c
 +++ b/drivers/input/misc/sc27xx-vibra.c
-@@ -135,6 +135,7 @@ static int sc27xx_vibra_probe(struct platform_device *pdev)
+@@ -5,43 +5,77 @@
+ 
+ #include <linux/module.h>
+ #include <linux/of_address.h>
++#include <linux/of_device.h>
+ #include <linux/platform_device.h>
+ #include <linux/regmap.h>
+ #include <linux/input.h>
+ #include <linux/workqueue.h>
+ 
+-#define CUR_DRV_CAL_SEL		GENMASK(13, 12)
+-#define SLP_LDOVIBR_PD_EN	BIT(9)
+-#define LDO_VIBR_PD		BIT(8)
++#define CUR_DRV_CAL_SEL			GENMASK(13, 12)
++#define SLP_LDOVIBR_PD_EN		BIT(9)
++#define LDO_VIBR_PD			BIT(8)
++#define SC2730_CUR_DRV_CAL_SEL		0
++#define SC2730_SLP_LDOVIBR_PD_EN	BIT(14)
++#define SC2730_LDO_VIBR_PD		BIT(13)
++
++struct sc27xx_vibra_data {
++	u32 cur_drv_cal_sel;
++	u32 slp_pd_en;
++	u32 ldo_pd;
++};
+ 
+ struct vibra_info {
+ 	struct input_dev	*input_dev;
+ 	struct work_struct	play_work;
+ 	struct regmap		*regmap;
++	const struct sc27xx_vibra_data *data;
+ 	u32			base;
+ 	u32			strength;
+ 	bool			enabled;
+ };
+ 
++struct sc27xx_vibra_data sc2731_data = {
++	.cur_drv_cal_sel = CUR_DRV_CAL_SEL,
++	.slp_pd_en = SLP_LDOVIBR_PD_EN,
++	.ldo_pd = LDO_VIBR_PD,
++};
++
++struct sc27xx_vibra_data sc2730_data = {
++	.cur_drv_cal_sel = SC2730_CUR_DRV_CAL_SEL,
++	.slp_pd_en = SC2730_SLP_LDOVIBR_PD_EN,
++	.ldo_pd = SC2730_LDO_VIBR_PD,
++};
++
++struct sc27xx_vibra_data sc2721_data = {
++	.cur_drv_cal_sel = CUR_DRV_CAL_SEL,
++	.slp_pd_en = SLP_LDOVIBR_PD_EN,
++	.ldo_pd = LDO_VIBR_PD,
++};
++
+ static void sc27xx_vibra_set(struct vibra_info *info, bool on)
+ {
++	const struct sc27xx_vibra_data *data = info->data;
+ 	if (on) {
+-		regmap_update_bits(info->regmap, info->base, LDO_VIBR_PD, 0);
++		regmap_update_bits(info->regmap, info->base, data->ldo_pd, 0);
+ 		regmap_update_bits(info->regmap, info->base,
+-				   SLP_LDOVIBR_PD_EN, 0);
++				   data->slp_pd_en, 0);
+ 		info->enabled = true;
+ 	} else {
+-		regmap_update_bits(info->regmap, info->base, LDO_VIBR_PD,
+-				   LDO_VIBR_PD);
++		regmap_update_bits(info->regmap, info->base, data->ldo_pd,
++				   data->ldo_pd);
+ 		regmap_update_bits(info->regmap, info->base,
+-				   SLP_LDOVIBR_PD_EN, SLP_LDOVIBR_PD_EN);
++				   data->slp_pd_en, data->slp_pd_en);
+ 		info->enabled = false;
+ 	}
+ }
+ 
+ static int sc27xx_vibra_hw_init(struct vibra_info *info)
+ {
+-	return regmap_update_bits(info->regmap, info->base, CUR_DRV_CAL_SEL, 0);
++	const struct sc27xx_vibra_data *data = info->data;
++
++	if (!data->cur_drv_cal_sel)
++		return 0;
++	return regmap_update_bits(info->regmap, info->base, data->cur_drv_cal_sel, 0);
+ }
+ 
+ static void sc27xx_vibra_play_work(struct work_struct *work)
+@@ -78,8 +112,15 @@ static void sc27xx_vibra_close(struct input_dev *input)
+ static int sc27xx_vibra_probe(struct platform_device *pdev)
+ {
+ 	struct vibra_info *info;
++	const struct sc27xx_vibra_data *data;
+ 	int error;
+ 
++	data = of_device_get_match_data(&pdev->dev);
++	if (!data) {
++		dev_err(&pdev->dev, "no matching driver data found\n");
++		return -EINVAL;
++	}
++
+ 	info = devm_kzalloc(&pdev->dev, sizeof(*info), GFP_KERNEL);
+ 	if (!info)
+ 		return -ENOMEM;
+@@ -105,6 +146,7 @@ static int sc27xx_vibra_probe(struct platform_device *pdev)
+ 	info->input_dev->name = "sc27xx:vibrator";
+ 	info->input_dev->id.version = 0;
+ 	info->input_dev->close = sc27xx_vibra_close;
++	info->data = data;
+ 
+ 	input_set_drvdata(info->input_dev, info);
+ 	input_set_capability(info->input_dev, EV_FF, FF_RUMBLE);
+@@ -134,7 +176,9 @@ static int sc27xx_vibra_probe(struct platform_device *pdev)
+ }
  
  static const struct of_device_id sc27xx_vibra_of_match[] = {
- 	{ .compatible = "sprd,sc2731-vibrator", },
-+	{ .compatible = "sprd,sc2730-vibrator", },
+-	{ .compatible = "sprd,sc2731-vibrator", },
++	{ .compatible = "sprd,sc2731-vibrator", .data = &sc2731_data },
++	{ .compatible = "sprd,sc2730-vibrator", .data = &sc2730_data },
++	{ .compatible = "sprd,sc2721-vibrator", .data = &sc2721_data },
  	{}
  };
  MODULE_DEVICE_TABLE(of, sc27xx_vibra_of_match);
@@ -109220,37 +109341,248 @@ index 000000000..e6d0f4b90
 +#endif /*Hynitron_COMMON_H__*/
 +
 diff --git a/drivers/leds/leds-sc27xx-bltc.c b/drivers/leds/leds-sc27xx-bltc.c
-index e199ea15e..22191d058 100644
+index e199ea15e..655c80706 100644
 --- a/drivers/leds/leds-sc27xx-bltc.c
 +++ b/drivers/leds/leds-sc27xx-bltc.c
-@@ -340,6 +340,7 @@ static int sc27xx_led_remove(struct platform_device *pdev)
+@@ -4,17 +4,26 @@
+ #include <linux/leds.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
++#include <linux/of_device.h>
+ #include <linux/platform_device.h>
+ #include <linux/regmap.h>
++#include <uapi/linux/uleds.h>
+ 
+ /* PMIC global control register definition */
+-#define SC27XX_MODULE_EN0	0xc08
+-#define SC27XX_CLK_EN0		0xc18
+-#define SC27XX_RGB_CTRL		0xebc
++#define SC2731_MODULE_EN0	0xc08
++#define SC2731_CLK_EN0		0xc18
++#define SC2731_RGB_CTRL		0xebc
++#define SC2730_MODULE_EN0       0x1808
++#define SC2730_CLK_EN0          0x1810
++#define SC2730_RGB_CTRL         0
++#define SC2721_MODULE_EN0       0xc08
++#define SC2721_CLK_EN0          0xc10
++#define SC2721_RGB_CTRL         0xea0
+ 
+ #define SC27XX_BLTC_EN		BIT(9)
+ #define SC27XX_RTC_EN		BIT(7)
+ #define SC27XX_RGB_PD		BIT(0)
++#define SC2730_RGB_PD		BIT(12)
+ 
+ /* Breathing light controller register definition */
+ #define SC27XX_LEDS_CTRL	0x00
+@@ -43,9 +52,10 @@
+ /* Minimum and maximum duration, in milliseconds */
+ #define SC27XX_DELTA_T_MIN	SC27XX_LEDS_STEP
+ #define SC27XX_DELTA_T_MAX	(SC27XX_LEDS_STEP * 255)
++#define LED_MAX_BRIGHTNESS 50
+ 
+ struct sc27xx_led {
+-	struct fwnode_handle *fwnode;
++	char name[LED_MAX_NAME_SIZE];
+ 	struct led_classdev ldev;
+ 	struct sc27xx_led_priv *priv;
+ 	u8 line;
+@@ -59,24 +69,53 @@ struct sc27xx_led_priv {
+ 	u32 base;
+ };
+ 
++struct sc27xx_led_data {
++	u32 module_en;
++	u32 clk_en;
++	u32 rgb_ctrl;
++};
++
++static const struct sc27xx_led_data sc2731_data = {
++	.module_en = SC2731_MODULE_EN0,
++	.clk_en = SC2731_CLK_EN0,
++	.rgb_ctrl = SC2731_RGB_CTRL,
++};
++
++static const struct sc27xx_led_data sc2730_data = {
++	.module_en = SC2730_MODULE_EN0,
++	.clk_en = SC2730_CLK_EN0,
++	.rgb_ctrl = SC2730_RGB_CTRL,
++};
++
++static const struct sc27xx_led_data sc2721_data = {
++	.module_en = SC2721_MODULE_EN0,
++	.clk_en = SC2721_CLK_EN0,
++	.rgb_ctrl = SC2721_RGB_CTRL,
++};
++
+ #define to_sc27xx_led(ldev) \
+ 	container_of(ldev, struct sc27xx_led, ldev)
+ 
+-static int sc27xx_led_init(struct regmap *regmap)
++static int sc27xx_led_init(struct sc27xx_led_priv *priv, const struct sc27xx_led_data *data)
+ {
+ 	int err;
++	struct regmap *regmap = priv->regmap;
++	u32 ctrl_base = priv->base + SC27XX_LEDS_CTRL;
+ 
+-	err = regmap_update_bits(regmap, SC27XX_MODULE_EN0, SC27XX_BLTC_EN,
++	err = regmap_update_bits(regmap, data->module_en, SC27XX_BLTC_EN,
+ 				 SC27XX_BLTC_EN);
+ 	if (err)
+ 		return err;
+ 
+-	err = regmap_update_bits(regmap, SC27XX_CLK_EN0, SC27XX_RTC_EN,
++	err = regmap_update_bits(regmap, data->clk_en, SC27XX_RTC_EN,
+ 				 SC27XX_RTC_EN);
+ 	if (err)
+ 		return err;
+ 
+-	return regmap_update_bits(regmap, SC27XX_RGB_CTRL, SC27XX_RGB_PD, 0);
++	if (!data->rgb_ctrl)
++		return regmap_update_bits(regmap, ctrl_base, SC2730_RGB_PD, 0);
++
++	return regmap_update_bits(regmap, data->rgb_ctrl, SC27XX_RGB_PD, 0);
+ }
+ 
+ static u32 sc27xx_led_get_offset(struct sc27xx_led *leds)
+@@ -238,34 +277,30 @@ static int sc27xx_led_pattern_set(struct led_classdev *ldev,
+ 	return err;
+ }
+ 
+-static int sc27xx_led_register(struct device *dev, struct sc27xx_led_priv *priv)
++static int sc27xx_led_register(struct device *dev, struct sc27xx_led_priv *priv,
++				const struct sc27xx_led_data *data)
+ {
+ 	int i, err;
+ 
+-	err = sc27xx_led_init(priv->regmap);
++	err = sc27xx_led_init(priv, data);
+ 	if (err)
+ 		return err;
+ 
+ 	for (i = 0; i < SC27XX_LEDS_MAX; i++) {
+ 		struct sc27xx_led *led = &priv->leds[i];
+-		struct led_init_data init_data = {};
+ 
+ 		if (!led->active)
+ 			continue;
+ 
+ 		led->line = i;
+ 		led->priv = priv;
++		led->ldev.name = led->name;
+ 		led->ldev.brightness_set_blocking = sc27xx_led_set;
+ 		led->ldev.pattern_set = sc27xx_led_pattern_set;
+ 		led->ldev.pattern_clear = sc27xx_led_pattern_clear;
+ 		led->ldev.default_trigger = "pattern";
+ 
+-		init_data.fwnode = led->fwnode;
+-		init_data.devicename = "sc27xx";
+-		init_data.default_label = ":";
+-
+-		err = devm_led_classdev_register_ext(dev, &led->ldev,
+-						     &init_data);
++		err = devm_led_classdev_register(dev, &led->ldev);
+ 		if (err)
+ 			return err;
+ 	}
+@@ -276,12 +311,20 @@ static int sc27xx_led_register(struct device *dev, struct sc27xx_led_priv *priv)
+ static int sc27xx_led_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+-	struct device_node *np = dev_of_node(dev), *child;
++	const struct sc27xx_led_data *data;
++	struct device_node *np = dev->of_node, *child;
+ 	struct sc27xx_led_priv *priv;
++	const char *str;
+ 	u32 base, count, reg;
+ 	int err;
+ 
+-	count = of_get_available_child_count(np);
++	data = of_device_get_match_data(dev);
++	if (!data) {
++		dev_err(dev, "no matching driver data found\n");
++		return -EINVAL;
++	}
++
++	count = of_get_child_count(np);
+ 	if (!count || count > SC27XX_LEDS_MAX)
+ 		return -EINVAL;
+ 
+@@ -305,7 +348,7 @@ static int sc27xx_led_probe(struct platform_device *pdev)
+ 		return err;
+ 	}
+ 
+-	for_each_available_child_of_node(np, child) {
++	for_each_child_of_node(np, child) {
+ 		err = of_property_read_u32(child, "reg", &reg);
+ 		if (err) {
+ 			of_node_put(child);
+@@ -319,11 +362,20 @@ static int sc27xx_led_probe(struct platform_device *pdev)
+ 			return -EINVAL;
+ 		}
+ 
+-		priv->leds[reg].fwnode = of_fwnode_handle(child);
+ 		priv->leds[reg].active = true;
++
++		err = of_property_read_string(child, "label", &str);
++		if (err)
++			snprintf(priv->leds[reg].name, LED_MAX_NAME_SIZE,
++				 "sc27xx::");
++		else
++			snprintf(priv->leds[reg].name, LED_MAX_NAME_SIZE,
++				 "sc27xx:%s", str);
++		
++		priv->leds[reg].ldev.max_brightness = LED_MAX_BRIGHTNESS;
+ 	}
+ 
+-	err = sc27xx_led_register(dev, priv);
++	err = sc27xx_led_register(dev, priv, data);
+ 	if (err)
+ 		mutex_destroy(&priv->lock);
+ 
+@@ -339,7 +391,9 @@ static int sc27xx_led_remove(struct platform_device *pdev)
+ }
  
  static const struct of_device_id sc27xx_led_of_match[] = {
- 	{ .compatible = "sprd,sc2731-bltc", },
-+	{ .compatible = "sprd,sc2730-bltc", },
+-	{ .compatible = "sprd,sc2731-bltc", },
++	{ .compatible = "sprd,sc2731-bltc", .data = &sc2731_data },
++	{ .compatible = "sprd,sc2730-bltc", .data = &sc2730_data },
++	{ .compatible = "sprd,sc2721-bltc", .data = &sc2721_data },
  	{ }
  };
  MODULE_DEVICE_TABLE(of, sc27xx_led_of_match);
 diff --git a/drivers/mfd/sprd-sc27xx-spi.c b/drivers/mfd/sprd-sc27xx-spi.c
-index 6b7956604..53518c17d 100644
+index 6b7956604..29fd3c4fa 100644
 --- a/drivers/mfd/sprd-sc27xx-spi.c
 +++ b/drivers/mfd/sprd-sc27xx-spi.c
-@@ -5,6 +5,7 @@
+@@ -21,6 +21,9 @@
+ #define SPRD_SC2731_IRQ_BASE		0x140
+ #define SPRD_SC2731_IRQ_NUMS		16
+ #define SPRD_SC2731_CHG_DET		0xedc
++#define SPRD_SC2730_IRQ_BASE		0x80
++#define SPRD_SC2730_IRQ_NUMS		10
++#define SPRD_SC2730_CHG_DET		0x1ba0
  
- #include <linux/interrupt.h>
- #include <linux/kernel.h>
-+#include <linux/kmsg_dump.h>
- #include <linux/module.h>
- #include <linux/mfd/core.h>
- #include <linux/mfd/sc27xx-pmic.h>
-@@ -140,6 +141,14 @@ static const struct regmap_config sprd_pmic_config = {
+ /* PMIC charger detection definition */
+ #define SPRD_PMIC_CHG_DET_DELAY_US	200000
+@@ -58,6 +61,12 @@ static const struct sprd_pmic_data sc2731_data = {
+ 	.charger_det = SPRD_SC2731_CHG_DET,
+ };
+ 
++static const struct sprd_pmic_data sc2730_data = {
++	.irq_base = SPRD_SC2730_IRQ_BASE,
++	.num_irqs = SPRD_SC2730_IRQ_NUMS,
++	.charger_det = SPRD_SC2730_CHG_DET,
++};
++
+ enum usb_charger_type sprd_pmic_detect_charger_type(struct device *dev)
+ {
+ 	struct spi_device *spi = to_spi_device(dev);
+@@ -140,6 +149,12 @@ static const struct regmap_config sprd_pmic_config = {
  	.max_register = 0xffff,
  };
  
 +static int __init sprd_pmic_late_init(void)
 +{
-+	pr_info("EARLYLOG: sc27xx late_initcall reached\n");
-+	kmsg_dump(KMSG_DUMP_OOPS);
 +	return 0;
 +}
 +late_initcall(sprd_pmic_late_init);
@@ -109258,22 +109590,18 @@ index 6b7956604..53518c17d 100644
  static int sprd_pmic_probe(struct spi_device *spi)
  {
  	struct sprd_pmic *ddata;
-@@ -152,6 +161,9 @@ static int sprd_pmic_probe(struct spi_device *spi)
+@@ -152,6 +167,7 @@ static int sprd_pmic_probe(struct spi_device *spi)
  		return -EINVAL;
  	}
  
-+	pr_info("EARLYLOG: sc27xx probe entry\n");
-+	kmsg_dump(KMSG_DUMP_OOPS);
 +
  	ddata = devm_kzalloc(&spi->dev, sizeof(*ddata), GFP_KERNEL);
  	if (!ddata)
  		return -ENOMEM;
-@@ -196,12 +208,18 @@ static int sprd_pmic_probe(struct spi_device *spi)
+@@ -196,12 +212,14 @@ static int sprd_pmic_probe(struct spi_device *spi)
  		return ret;
  	}
  
-+	pr_info("EARLYLOG: sc27xx before populate\n");
-+	kmsg_dump(KMSG_DUMP_OOPS);
 +
  	ret = devm_of_platform_populate(&spi->dev);
  	if (ret) {
@@ -109281,8 +109609,6 @@ index 6b7956604..53518c17d 100644
  		return ret;
  	}
  
-+	pr_info("EARLYLOG: sc27xx after populate\n");
-+	kmsg_dump(KMSG_DUMP_OOPS);
 +
  	device_init_wakeup(&spi->dev, true);
  	return 0;
@@ -109291,7 +109617,7 @@ index 6b7956604..53518c17d 100644
  
  static const struct of_device_id sprd_pmic_match[] = {
  	{ .compatible = "sprd,sc2731", .data = &sc2731_data },
-+	{ .compatible = "sprd,sc2730", .data = &sc2731_data },
++	{ .compatible = "sprd,sc2730", .data = &sc2730_data },
  	{},
  };
  MODULE_DEVICE_TABLE(of, sprd_pmic_match);
@@ -124278,10 +124604,10 @@ index 000000000..5686d62ad
 +#endif
 diff --git a/drivers/misc/sprd_camera/cpp/cpp_common.h b/drivers/misc/sprd_camera/cpp/cpp_common.h
 new file mode 100644
-index 000000000..81654fc08
+index 000000000..911718f3a
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/cpp/cpp_common.h
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,27 @@
 +/*
 + * Copyright (C) 2020-2021 UNISOC Communications Inc.
 + *
@@ -124293,7 +124619,7 @@ index 000000000..81654fc08
 + * but WITHOUT ANY WARRANTY; without even the implied warranty of
 + * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 + * GNU General Public License for more details.
-+ */
++*/
 +
 +#ifndef _CPP_COMMON_H_
 +#define _CPP_COMMON_H_
@@ -124308,21 +124634,13 @@ index 000000000..81654fc08
 +#define CPP_REG_MWR(reg, msk, val) \
 +			CPP_REG_WR(reg, \
 +			((val) & (msk)) | (CPP_REG_RD(reg) & (~(msk))))
-+
-+/*#define CPP_DEBUG*/
-+#ifdef CPP_DEBUG
-+#define CPP_TRACE pr_info
-+#else
-+#define CPP_TRACE pr_debug
-+#endif
-+
 +#endif
 diff --git a/drivers/misc/sprd_camera/cpp/cpp_core.c b/drivers/misc/sprd_camera/cpp/cpp_core.c
 new file mode 100644
-index 000000000..a790da612
+index 000000000..43acfe334
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/cpp/cpp_core.c
-@@ -0,0 +1,949 @@
+@@ -0,0 +1,1503 @@
 +/*
 + * Copyright (C) 2020-2021 UNISOC Communications Inc.
 + *
@@ -124354,18 +124672,17 @@ index 000000000..a790da612
 +#include <linux/semaphore.h>
 +#include <linux/uaccess.h>
 +#include <linux/vmalloc.h>
-+#include <sprd_mm.h>
-+#include <video/sprd_mmsys_pw_domain.h>
++#include "sprd_cpp.h"
++#include "sprd_img.h"
++#include "sprd_mm.h"
++#include <uapi/video/sprd_mmsys_pw_domain.h>
 +
 +#include "cpp_common.h"
 +#include "cpp_reg.h"
-+#include "sprd_cpp.h"
-+#include "sprd_img.h"
 +#include "dma_drv.h"
 +#include "rot_drv.h"
 +#include "scale_drv.h"
 +#include "cpp_core.h"
-+
 +
 +#ifdef pr_fmt
 +#undef pr_fmt
@@ -124374,12 +124691,13 @@ index 000000000..a790da612
 +	fmt, current->pid, __LINE__, __func__
 +
 +#define CPP_DEVICE_NAME             "sprd_cpp"
-+#define ROT_TIMEOUT                 5000
-+#define SCALE_TIMEOUT               5000
-+#define DMA_TIMEOUT                 5000
++#define ROT_TIMEOUT                 500
++#define SCALE_TIMEOUT               500
++#define DMA_TIMEOUT                 500
 +#define CPP_IRQ_LINE_MASK           CPP_PATH_DONE
 +#define CPP_MMU_IRQ_LINE_MASK       CPP_MMU_ERROR_INT
-+#define ROT_DRV_DEBUG 0
++#define ROT_DRV_DEBUG 1
++#define SCALE_DRV_DEBUG 1
 +
 +unsigned long g_cpp_base;
 +
@@ -124444,6 +124762,180 @@ index 000000000..a790da612
 +
 +typedef void (*cpp_isr) (struct cpp_device *dev);
 +
++struct cpp_ioctl_cmd {
++	unsigned int cmd;
++	int (*cmd_proc)(struct cpp_device *dev,
++		       unsigned long arg);
++};
++
++#ifdef HAPS_TEST
++unsigned int reg_rd(unsigned int addr)
++{
++	void __iomem *io_tmp = NULL;
++	unsigned int val;
++
++	io_tmp = ioremap_nocache(addr, 0x4);
++	val = __raw_readl(io_tmp);
++	iounmap(io_tmp);
++
++	return val;
++}
++void reg_wr(unsigned int addr, unsigned int val)
++{
++	void __iomem *io_tmp = NULL;
++
++	io_tmp = ioremap_nocache(addr, 0x4);
++	__raw_writel(val, io_tmp);
++	mb(); /* asm/barrier.h */
++	val = __raw_readl(io_tmp);
++	iounmap(io_tmp);
++}
++
++void reg_awr(unsigned int addr, unsigned int val)
++{
++	void __iomem *io_tmp = NULL;
++	unsigned int tmp;
++
++	io_tmp = ioremap_nocache(addr, 0x4);
++	tmp = __raw_readl(io_tmp);
++	__raw_writel(tmp&val, io_tmp);
++	mb(); /* asm/barrier.h */
++	val = __raw_readl(io_tmp);
++	iounmap(io_tmp);
++}
++
++void reg_owr(unsigned int addr, unsigned int val)
++{
++	void __iomem *io_tmp = NULL;
++	unsigned int tmp;
++
++	io_tmp = ioremap_nocache(addr, 0x4);
++	tmp = __raw_readl(io_tmp);
++	__raw_writel(tmp|val, io_tmp);
++	mb(); /* asm/barrier.h */
++	val = __raw_readl(io_tmp);
++	iounmap(io_tmp);
++}
++
++void reg_mask(unsigned int addr, unsigned int mask,
++				unsigned int val)
++{
++	void __iomem *io_tmp = NULL;
++	unsigned int tmp;
++
++	io_tmp = ioremap_nocache(addr, 0x4);
++	tmp = __raw_readl(io_tmp);
++	val = (val & mask) | (tmp & (~mask));
++	__raw_writel(val, io_tmp);
++	mb(); /* asm/barrier.h */
++	val = __raw_readl(io_tmp);
++	iounmap(io_tmp);
++}
++#endif
++
++static int sprd_cppcore_sc_reg_trace(
++	struct scale_drv_private *p)
++{
++#ifdef SCALE_DRV_DEBUG
++	unsigned long addr = 0;
++
++	if (!p) {
++		pr_err("fail to get valid input ptr\n");
++		return -EINVAL;
++	}
++	pr_debug("CPP:Scaler Register list\n");
++	for (addr = CPP_PATH_EB; addr <= CPP_PATH0_BP_YUV_REGULATE_2;
++		addr += 16) {
++		pr_debug("0x%lx: 0x%x 0x%x 0x%x 0x%x\n",
++			addr,
++			CPP_REG_RD(addr), CPP_REG_RD(addr + 4),
++			CPP_REG_RD(addr + 8), CPP_REG_RD(addr + 12));
++	}
++#endif
++
++	return 0;
++}
++
++static int sprd_cppcore_rot_reg_trace(struct rot_drv_private *p)
++{
++#ifdef ROT_DRV_DEBUG
++	unsigned long addr = 0;
++
++	if (!p) {
++		pr_err("fail to get valid input ptr\n");
++		return -EINVAL;
++	}
++	pr_debug("CPP:Rotation Register list");
++	for (addr = CPP_ROTATION_SRC_ADDR; addr <= CPP_ROTATION_PATH_CFG;
++		addr += 16) {
++		pr_debug("0x%lx: 0x%x 0x%x 0x%x 0x%x\n",
++			addr,
++			CPP_REG_RD(addr), CPP_REG_RD(addr + 4),
++			CPP_REG_RD(addr + 8), CPP_REG_RD(addr + 12));
++	}
++#endif
++
++	return 0;
++}
++
++static int sprd_cppcore_dma_reg_trace(
++	struct dma_drv_private *p)
++{
++#ifdef DMA_DRV_DEBUG
++	unsigned long addr = 0;
++
++	if (!p) {
++		pr_err("fail to get valid input ptr\n");
++		return -EINVAL;
++	}
++	pr_debug("CPP:Dma Register list");
++	for (addr = CPP_DMA_SRC_ADDR; addr <= CPP_DMA_CFG; addr += 16) {
++		pr_debug("0x%lx: 0x%x 0x%x 0x%x 0x%x\n",
++			addr,
++			CPP_REG_RD(addr), CPP_REG_RD(addr + 4),
++			CPP_REG_RD(addr + 8), CPP_REG_RD(addr + 12));
++	}
++#endif
++
++	return 0;
++}
++
++#ifndef HAPS_TEST
++static void sprd_cppcore_iommu_reg_trace(
++	struct cpp_device *dev)
++{
++	unsigned long addr = 0;
++
++	if (!dev) {
++		pr_err("fail to get valid input ptr\n");
++		return;
++	}
++
++	pr_debug("CPP IOMMU INT ERROR:register list\n");
++	for (addr = 0x200; addr <= 0x264 ; addr += 16) {
++		pr_debug("0x%lx: 0x%x 0x%x 0x%x 0x%x\n",
++			addr,
++			CPP_REG_RD(addr),
++			CPP_REG_RD(addr + 4),
++			CPP_REG_RD(addr + 8),
++			CPP_REG_RD(addr + 12));
++	}
++}
++
++static int sprd_cppcore_iommu_err_pre_proc(
++	struct cpp_device *dev)
++{
++	if (!dev) {
++		pr_err("fail to get valid input ptr\n");
++		return -EFAULT;
++	}
++
++	sprd_cppcore_iommu_reg_trace(dev);
++
++	return 0;
++}
++#endif
++
 +static void sprd_cppcore_scale_done(struct cpp_device *dev)
 +{
 +	cpp_isr_func user_func = dev->isr_func[CPP_SCALE_DONE];
@@ -124477,7 +124969,7 @@ index 000000000..a790da612
 +	sprd_cppcore_dma_done,
 +};
 +
-+#ifndef TEST_ON_HAPS
++#ifndef HACKCODE_TEST
 +static void sprd_cppcore_qos_set(
 +		uint32_t qos)
 +{
@@ -124487,13 +124979,14 @@ index 000000000..a790da612
 +}
 +#endif
 +
-+static void sprd_cppcore_module_reset(struct cpp_device *dev)
++static void sprd_cppcore_module_reset(
++	struct cpp_device *dev)
 +{
 +	if (!dev) {
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
++#ifndef HACKCODE_TEST
 +	regmap_update_bits(dev->mm_ahb_gpr, MM_AHB_RESET,
 +			CPP_PATH_RESET_MASK,
 +			(unsigned int)CPP_PATH_RESET_MASK);
@@ -124501,6 +124994,17 @@ index 000000000..a790da612
 +	regmap_update_bits(dev->mm_ahb_gpr, MM_AHB_RESET,
 +			CPP_PATH_RESET_MASK,
 +			~(unsigned int)CPP_PATH_RESET_MASK);
++#else
++{
++	int val = 0;
++
++	reg_owr(0x62200004, (BIT_13|BIT_14|BIT_15|BIT_16));
++	reg_awr(0x62200004, ~(BIT_13|BIT_14|BIT_15|BIT_16));
++	val = reg_rd(0x62200004);
++	pr_err("uuuu:<0x62200004>[0x%x]\n", val);
++}
++
++#endif
 +}
 +
 +static void sprd_cppcore_scale_reset(
@@ -124510,7 +125014,7 @@ index 000000000..a790da612
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
++#ifndef HACKCODE_TEST
 +	regmap_update_bits(dev->mm_ahb_gpr, (unsigned int)MM_AHB_RESET,
 +			(unsigned int)CPP_PATH0_AHB_RESET_BIT,
 +			(unsigned int)CPP_PATH0_AHB_RESET_BIT);
@@ -124518,6 +125022,16 @@ index 000000000..a790da612
 +	regmap_update_bits(dev->mm_ahb_gpr, (unsigned int)MM_AHB_RESET,
 +			(unsigned int)CPP_PATH0_AHB_RESET_BIT,
 +			~(unsigned int)CPP_PATH0_AHB_RESET_BIT);
++#else
++{
++	int val = 0;
++
++	reg_owr(0x62200004, BIT_15);
++	reg_awr(0x62200004, ~BIT_15);
++	val = reg_rd(0x62200004);
++	pr_err("uuuu:<0x62200004>[0x%x]\n", val);
++}
++#endif
 +}
 +
 +static void sprd_cppcore_rot_reset(struct cpp_device *dev)
@@ -124526,7 +125040,7 @@ index 000000000..a790da612
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
++#ifndef HACKCODE_TEST
 +	regmap_update_bits(dev->mm_ahb_gpr, MM_AHB_RESET,
 +			CPP_PATH1_AHB_RESET_BIT,
 +			(unsigned int)CPP_PATH1_AHB_RESET_BIT);
@@ -124534,15 +125048,26 @@ index 000000000..a790da612
 +	regmap_update_bits(dev->mm_ahb_gpr, MM_AHB_RESET,
 +			CPP_PATH1_AHB_RESET_BIT,
 +			~(unsigned int)CPP_PATH1_AHB_RESET_BIT);
++#else
++{
++	int val = 0;
++
++	reg_owr(0x62200004, BIT_14);
++	reg_awr(0x62200004, ~BIT_14);
++	val = reg_rd(0x62200004);
++	pr_err("uuuu:<0x62200004>[0x%x]\n", val);
++}
++#endif
 +}
 +
-+static void sprd_cppcore_dma_reset(struct cpp_device *dev)
++static void sprd_cppcore_dma_reset(
++	struct cpp_device *dev)
 +{
 +	if (!dev) {
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
++#ifndef HACKCODE_TEST
 +	regmap_update_bits(dev->mm_ahb_gpr, MM_AHB_RESET,
 +			CPP_DMA_AHB_RESET_BIT,
 +			(unsigned int)CPP_DMA_AHB_RESET_BIT);
@@ -124550,35 +125075,16 @@ index 000000000..a790da612
 +	regmap_update_bits(dev->mm_ahb_gpr, MM_AHB_RESET,
 +			CPP_DMA_AHB_RESET_BIT,
 +			~(unsigned int)CPP_DMA_AHB_RESET_BIT);
-+}
-+
-+static void sprd_cppcore_iommu_reg_trace(struct cpp_device *dev)
++#else
 +{
-+	unsigned long addr = 0;
++	int val = 0;
 +
-+	if (!dev) {
-+		pr_err("fail to get valid input ptr\n");
-+		return;
-+	}
-+
-+	pr_err("fail to CPP IOMMU INT ERROR:register list\n");
-+	for (addr = 0x200; addr <= 0x264 ; addr += 16) {
-+		pr_err("0x%lx: 0x%x 0x%x 0x%x 0x%x\n", addr,
-+			CPP_REG_RD(addr), CPP_REG_RD(addr + 4),
-+			CPP_REG_RD(addr + 8), CPP_REG_RD(addr + 12));
-+	}
++	reg_owr(0x62200004, BIT_13);
++	reg_awr(0x62200004, ~BIT_13);
++	val = reg_rd(0x62200004);
++	pr_err("uuuu:<0x62200004>[0x%x]\n", val);
 +}
-+
-+static int sprd_cppcore_iommu_err_pre_proc(struct cpp_device *dev)
-+{
-+	if (!dev) {
-+		pr_err("fail to get valid input ptr\n");
-+		return -EFAULT;
-+	}
-+
-+	sprd_cppcore_iommu_reg_trace(dev);
-+
-+	return 0;
++#endif
 +}
 +
 +static irqreturn_t sprd_cppcore_isr_root(int irq, void *priv)
@@ -124586,7 +125092,9 @@ index 000000000..a790da612
 +	int i = 0;
 +	unsigned int path_irq_line = 0;
 +	unsigned int status = 0;
++#ifndef HAPS_TEST
 +	unsigned int mmu_irq_line = 0;
++#endif
 +	unsigned long flag = 0;
 +	struct cpp_device *dev = NULL;
 +
@@ -124594,18 +125102,25 @@ index 000000000..a790da612
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
-+
 +	dev = (struct cpp_device *)priv;
++	pr_debug("%s enter =====\n", __func__);
 +	status = CPP_REG_RD(CPP_INT_STS);
++	pr_debug("%s status %d\n", __func__, status);
++#ifndef HAPS_TEST
 +	mmu_irq_line = status & CPP_MMU_IRQ_LINE_MASK;
 +	if (unlikely(mmu_irq_line != 0)) {
++		sprd_cppcore_sc_reg_trace(&dev->scif->drv_priv);
 +		pr_err("fail to run iommu, int 0x%x\n", mmu_irq_line);
-+		if (sprd_cppcore_iommu_err_pre_proc(dev))
-+			return IRQ_HANDLED;
++		sprd_cppcore_iommu_err_pre_proc(dev);
++		CPP_REG_WR(CPP_INT_CLR, status);
++		return IRQ_HANDLED;
 +	}
++#endif
 +	path_irq_line = status & CPP_IRQ_LINE_MASK;
++	pr_debug("%s path_irq_line %d\n", __func__,  path_irq_line);
 +	if (unlikely(path_irq_line == 0))
 +		return IRQ_NONE;
++	pr_debug("%s int clr status %d\n", __func__,  status);
 +	CPP_REG_WR(CPP_INT_CLR, status);
 +
 +	spin_lock_irqsave(&dev->slock, flag);
@@ -124623,71 +125138,6 @@ index 000000000..a790da612
 +	return IRQ_HANDLED;
 +}
 +
-+static int sprd_cppcore_sc_reg_trace(struct scale_drv_private *p)
-+{
-+#ifdef SCALE_DRV_DEBUG
-+	unsigned long addr = 0;
-+
-+	if (!p) {
-+		pr_err("fail to get valid input ptr\n");
-+		return -EINVAL;
-+	}
-+
-+	CPP_TRACE("CPP:Scaler Register list\n");
-+	for (addr = CPP_PATH_EB; addr <= CPP_PATH0_BP_YUV_REGULATE_2;
-+		addr += 16) {
-+		CPP_TRACE("0x%lx: 0x%8x 0x%8x 0x%8x 0x%8x\n", addr,
-+			CPP_REG_RD(addr), CPP_REG_RD(addr + 4),
-+			CPP_REG_RD(addr + 8), CPP_REG_RD(addr + 12));
-+	}
-+#endif
-+
-+	return 0;
-+}
-+
-+static int sprd_cppcore_rot_reg_trace(struct rot_drv_private *p)
-+{
-+#ifdef ROT_DRV_DEBUG
-+	unsigned long addr = 0;
-+
-+	if (!p) {
-+		pr_err("fail to get valid input ptr\n");
-+		return -EINVAL;
-+	}
-+
-+	CPP_TRACE("CPP:Rotation Register list");
-+	for (addr = CPP_ROTATION_SRC_ADDR; addr <= CPP_ROTATION_PATH_CFG;
-+		addr += 16) {
-+		CPP_TRACE("0x%lx: 0x%8x 0x%8x 0x%8x 0x%8x\n", addr,
-+			CPP_REG_RD(addr), CPP_REG_RD(addr + 4),
-+			CPP_REG_RD(addr + 8), CPP_REG_RD(addr + 12));
-+	}
-+#endif
-+
-+	return 0;
-+}
-+
-+static int sprd_cppcore_dma_reg_trace(struct dma_drv_private *p)
-+{
-+#ifdef DMA_DRV_DEBUG
-+	unsigned long addr = 0;
-+
-+	if (!p) {
-+		pr_err("fail to get valid input ptr\n");
-+		return -EINVAL;
-+	}
-+
-+	CPP_TRACE("CPP:Dma Register list");
-+	for (addr = CPP_DMA_SRC_ADDR; addr <= CPP_DMA_CFG; addr += 16) {
-+		CPP_TRACE("0x%lx: 0x%8x 0x%8x 0x%8x 0x%8x\n", addr,
-+			CPP_REG_RD(addr), CPP_REG_RD(addr + 4),
-+			CPP_REG_RD(addr + 8), CPP_REG_RD(addr + 12));
-+	}
-+#endif
-+
-+	return 0;
-+}
-+
 +static int sprd_cppcore_module_enable(struct cpp_device *dev)
 +{
 +	int ret = 0;
@@ -124696,40 +125146,104 @@ index 000000000..a790da612
 +		pr_err("fail to get valid input ptr\n");
 +		return -1;
 +	}
++
 +	mutex_lock(&dev->lock);
-+#ifndef TEST_ON_HAPS
-+	ret = clk_prepare_enable(dev->cpp_eb);
-+	if (ret) {
-+		pr_err("fail to enable cpp eb\n");
-+		goto fail;
-+	}
++#ifndef HACKCODE_TEST
++	{
++		ret = clk_prepare_enable(dev->cpp_eb);
++		if (ret) {
++			pr_err("fail to enable cpp eb\n");
++			goto fail;
++		}
++		ret = clk_set_parent(dev->cpp_clk,
++			dev->cpp_clk_parent);
++		if (ret) {
++			pr_err("fail to set cpp clk parent\n");
++			clk_disable_unprepare(dev->cpp_eb);
++			goto fail;
++		}
 +
-+	ret = clk_set_parent(dev->cpp_clk, dev->cpp_clk_parent);
-+	if (ret) {
-+		pr_err("fail to set cpp clk\n");
-+		clk_disable_unprepare(dev->cpp_eb);
-+		goto fail;
++		ret = clk_prepare_enable(dev->cpp_clk);
++		if (ret) {
++			pr_err("fail to enable cpp clk\n");
++			clk_disable_unprepare(dev->cpp_eb);
++			goto fail;
++		}
++		sprd_cppcore_module_reset(dev);
++		sprd_cppcore_qos_set(dev->awrqos);
++		CPP_REG_AWR(CPP_MMU_EN, (0xfffffffe));
++		CPP_REG_OWR(MMU_PPN_RANGE1, (0xfff));
++		CPP_REG_OWR(MMU_PPN_RANGE2, (0xfff));
 +	}
++#else
++	/* haps cpp module init reg here */
++{
++	/* pmu */
++	int val = 0;
 +
-+	ret = clk_prepare_enable(dev->cpp_clk);
-+	if (ret) {
-+		pr_err("fail to enable cpp clk\n");
-+		clk_disable_unprepare(dev->cpp_eb);
-+		goto fail;
-+	}
-+#endif
++	reg_owr(0x327e0024, (BIT_24|BIT_25));
++	reg_awr(0x327e0024, ~(BIT_24|BIT_25));
++	val = reg_rd(0x327e0024);
++	pr_err("uuuu:<0x327e0024>[0x%x]\n", val);
++}
++udelay(2);
++{
++	/* ap apb */
++	int val = 0;
++
++	reg_owr(0x71000000, BIT_4);
++	val = reg_rd(0x71000000);
++	pr_err("uuuu:<0x71000000>[0x%x]\n", val);
++}
++{
++	/* aon apb */
++	int val = 0;
++
++	reg_owr(0x327d0000, BIT_9);
++	val = reg_rd(0x327d0000);
++	pr_err("uuuu:<0x327d0000>[0x%x]\n", val);
++}
++
++{
++	/* aon apb rst */
++	int val = 0;
++
++	reg_owr(0x327d0004, (BIT_1|BIT_4|BIT_5|BIT_13));
++	val = reg_rd(0x327d0004);
++	pr_err("uuuu:<0x327d0004>[0x%x]\n", val);
++}
++
++{
++	/* aon apb */
++	int val = 0;
++
++	reg_owr(0x327d0008, (BIT_7|BIT_8|BIT_11|BIT_12|BIT_13));
++	reg_owr(0x327d0008, (BIT_14|BIT_15|BIT_16|BIT_17|BIT_18));
++	val = reg_rd(0x327d0008);
++	pr_err("uuuu:<0x327d0008>[0x%x]\n", val);
++}
++
++{
++	/* MM AHB */
++	int val = 0;
++
++	reg_owr(0x62200000, (BIT_0|BIT_3|BIT_7|BIT_8));
++	val = reg_rd(0x62200000);
++	pr_err("uuuu:<0x62200000>[0x%x]\n", val);
++}
 +	sprd_cppcore_module_reset(dev);
-+#ifndef TEST_ON_HAPS
-+	sprd_cppcore_qos_set(dev->awrqos);
-+#endif
-+
-+	CPP_REG_AWR(CPP_MMU_EN, (0xfffffffe));
-+	CPP_REG_OWR(MMU_PPN_RANGE1, (0xfff));
-+	CPP_REG_OWR(MMU_PPN_RANGE2, (0xfff));
-+#ifndef TEST_ON_HAPS
-+fail:
 +#endif
 +	mutex_unlock(&dev->lock);
++
++	pr_info("sprd_cppcore_module_enable ok\n");
++
++	return ret;
++
++#ifndef HACKCODE_TEST
++fail:
++	pr_err("sprd_cppcore_module_enable failed !!!!\n");
++	mutex_unlock(&dev->lock);
++#endif
 +
 +	return ret;
 +}
@@ -124740,8 +125254,9 @@ index 000000000..a790da612
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
++
 +	mutex_lock(&dev->lock);
-+#ifndef TEST_ON_HAPS
++#ifndef HACKCODE_TEST
 +	clk_set_parent(dev->cpp_clk, dev->cpp_clk_default);
 +	clk_disable_unprepare(dev->cpp_clk);
 +	clk_disable_unprepare(dev->cpp_eb);
@@ -124760,7 +125275,6 @@ index 000000000..a790da612
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
 +	if (id < CPP_IRQ_NUMBER) {
 +		spin_lock_irqsave(&dev->slock, flag);
 +		dev->isr_func[id] = user_func;
@@ -124783,7 +125297,7 @@ index 000000000..a790da612
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
++	pr_debug("%s\n", __func__);
 +	complete(&rotif->done_com);
 +}
 +
@@ -124795,7 +125309,7 @@ index 000000000..a790da612
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
++	pr_debug("%s\n", __func__);
 +	complete(&scif->done_com);
 +}
 +
@@ -124807,29 +125321,32 @@ index 000000000..a790da612
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
++	pr_debug("%s\n", __func__);
 +	complete(&dmaif->done_com);
 +}
 +
-+int sprd_cpp_core_get_sg_table(struct cpp_iommu_info *pfinfo)
++int sprd_cpp_core_get_sg_table(
++	struct cpp_iommu_info *pfinfo)
 +{
 +	int i = 0, ret = 0;
 +
 +	for (i = 0; i < 2; i++) {
 +		if (pfinfo->mfd[i] > 0) {
-+			ret = sprd_ion_get_buffer(pfinfo->mfd[i], NULL,
-+				&pfinfo->buf[i], &pfinfo->size[i]);
++			ret = sprd_ion_get_buffer(pfinfo->mfd[i],
++						NULL,
++						&pfinfo->buf[i],
++						&pfinfo->size[i]);
 +			if (ret) {
 +				pr_err("fail to get sg table\n");
 +				return -EFAULT;
 +			}
 +		}
 +	}
-+
 +	return 0;
 +}
 +
-+int sprd_cpp_core_get_addr(struct cpp_iommu_info *pfinfo)
++int sprd_cpp_core_get_addr(
++	struct cpp_iommu_info *pfinfo)
 +{
 +	int i = 0, ret = 0;
 +	struct sprd_iommu_map_data iommu_data;
@@ -124856,12 +125373,13 @@ index 000000000..a790da612
 +			pfinfo->iova[i] = iommu_data.iova_addr
 +					+ pfinfo->offset[i];
 +		} else {
-+			ret = sprd_ion_get_phys_addr(pfinfo->mfd[i], NULL,
-+				&pfinfo->iova[i], &pfinfo->size[i]);
++			ret = sprd_ion_get_phys_addr(pfinfo->mfd[i],
++					NULL,
++					&pfinfo->iova[i],
++					&pfinfo->size[i]);
 +			if (ret) {
-+				pr_err("fail to get iommu phy addr\n");
-+				pr_err("index:%d mfd:0x%x\n",
-+					i, pfinfo->mfd[i]);
++				pr_err("fail to get iommu phy addr %d mfd 0x%x\n",
++				       i, pfinfo->mfd[i]);
 +				return -EFAULT;
 +			}
 +			pfinfo->iova[i] += pfinfo->offset[i];
@@ -124871,7 +125389,8 @@ index 000000000..a790da612
 +	return 0;
 +}
 +
-+int sprd_cpp_core_free_addr(struct cpp_iommu_info *pfinfo)
++int sprd_cpp_core_free_addr(
++	struct cpp_iommu_info *pfinfo)
 +{
 +	int i, ret;
 +	struct sprd_iommu_unmap_data iommu_data;
@@ -124889,7 +125408,8 @@ index 000000000..a790da612
 +			iommu_data.ch_type = SPRD_IOMMU_FM_CH_RW;
 +			iommu_data.buf = NULL;
 +
-+			ret = sprd_iommu_unmap(pfinfo->dev, &iommu_data);
++			ret = sprd_iommu_unmap(pfinfo->dev,
++				&iommu_data);
 +			if (ret) {
 +				pr_err("failed to free iommu %d\n", i);
 +				return -EFAULT;
@@ -124900,17 +125420,348 @@ index 000000000..a790da612
 +	return 0;
 +}
 +
-+#define CPP_IOCTL
-+#include "cpp_ioctl.c"
-+#undef CPP_IOCTL
++static int ioctl_open_rot(struct cpp_device *dev,
++	unsigned long arg)
++{
++	int ret = 0;
 +
-+/* Need modify ref to the DCAM driver. */
++	if (arg)
++		ret = copy_to_user((int *)arg, &ret,
++		sizeof(ret));
++	if (ret) {
++		pr_err("fail to open rot drv");
++		ret = -EFAULT;
++		goto rot_open_exit;
++	}
++
++rot_open_exit:
++	return ret;
++
++}
++
++static int ioctl_start_rot(struct cpp_device *dev,
++	unsigned long arg)
++{
++	int ret = 0;
++	int timeleft = 0;
++	struct rotif_device *rotif = NULL;
++	struct sprd_cpp_rot_cfg_parm rot_parm;
++
++	rotif = dev->rotif;
++	if (!rotif) {
++		pr_err("fail to get invalid rotif!\n");
++		ret = -EINVAL;
++		goto rot_start_exit;
++	}
++	mutex_lock(&rotif->rot_mutex);
++	memset(&rot_parm, 0x00, sizeof(rot_parm));
++	ret = copy_from_user(&rot_parm,
++				(void __user *)arg, sizeof(rot_parm));
++	if (unlikely(ret)) {
++		pr_err("fail to get rot param form user, ret %d\n", ret);
++		mutex_unlock(&rotif->rot_mutex);
++		ret = -EFAULT;
++		goto rot_start_exit;
++	}
++
++	ret = sprd_rot_drv_parm_check(&rot_parm);
++		if (ret) {
++			pr_err("fail to check rot parm\n");
++			mutex_unlock(&rotif->rot_mutex);
++			ret = -EFAULT;
++			goto rot_start_exit;
++		}
++	pr_debug("param check finished\n");
++	rotif->drv_priv.iommu_src.dev = &dev->pdev->dev;
++	rotif->drv_priv.iommu_dst.dev = &dev->pdev->dev;
++
++	ret = sprd_rot_drv_y_parm_set(&rot_parm,
++			&rotif->drv_priv);
++	if (ret) {
++		pr_err("fail to set rot y parm\n");
++		mutex_unlock(&rotif->rot_mutex);
++		ret = -EFAULT;
++		goto rot_start_exit;
++	}
++	pr_debug("param set finished\n");
++	sprd_rot_drv_start(&rotif->drv_priv);
++	pr_debug("rot started\n");
++	sprd_cppcore_rot_reg_trace(&rotif->drv_priv);
++	if (!sprd_rot_drv_is_end(&rot_parm)) {
++		timeleft = wait_for_completion_timeout
++			(&rotif->done_com,
++			msecs_to_jiffies(ROT_TIMEOUT));
++		if (timeleft == 0) {
++			sprd_cppcore_rot_reg_trace(&rotif->drv_priv);
++			pr_err("fail to wait for rot path y int\n");
++			sprd_rot_drv_stop(&rotif->drv_priv);
++			sprd_cppcore_rot_reset(dev);
++			mutex_unlock(&rotif->rot_mutex);
++			ret = -EBUSY;
++			goto rot_start_exit;
++		}
++		pr_debug("rot set uv param\n");
++		sprd_rot_drv_uv_parm_set(&rotif->drv_priv);
++		sprd_rot_drv_start(&rotif->drv_priv);
++	}
++
++	timeleft = wait_for_completion_timeout
++		(&rotif->done_com,
++		msecs_to_jiffies(ROT_TIMEOUT));
++	if (timeleft == 0) {
++		sprd_cppcore_rot_reg_trace(&rotif->drv_priv);
++		sprd_rot_drv_stop(&rotif->drv_priv);
++		pr_err("fail to wait for rot path uv int\n");
++		sprd_cppcore_rot_reset(dev);
++		mutex_unlock(&rotif->rot_mutex);
++		ret = -EBUSY;
++		goto rot_start_exit;
++	}
++
++	sprd_rot_drv_stop(&rotif->drv_priv);
++	sprd_cppcore_rot_reset(dev);
++	mutex_unlock(&rotif->rot_mutex);
++	pr_debug("cpp rotation over\n");
++
++rot_start_exit:
++	pr_debug("cpp rotation ret %d\n", ret);
++	return ret;
++}
++
++static int ioctl_open_scale(struct cpp_device *dev,
++	unsigned long arg)
++{
++	int ret = 0;
++	int cpp_dimension = 0;
++	struct sprd_cpp_size s_sc_cap;
++
++	memset(&s_sc_cap, 0x00, sizeof(s_sc_cap));
++	sprd_scale_drv_max_size_get(&s_sc_cap.w, &s_sc_cap.h);
++	cpp_dimension = (s_sc_cap.h << 16) | s_sc_cap.w;
++	if (arg)
++		ret = copy_to_user((int *)arg, &cpp_dimension,
++		sizeof(cpp_dimension));
++	if (ret) {
++		pr_err("fail to get max size form user");
++		ret = -EFAULT;
++		goto open_scal_exit;
++	}
++
++open_scal_exit:
++	return ret;
++}
++
++static int ioctl_start_scale(struct cpp_device *dev,
++	unsigned long arg)
++{
++	int i = 0;
++	int timeleft = 0;
++	int ret = 0;
++	struct sprd_cpp_scale_cfg_parm *sc_parm = NULL;
++	struct scif_device *scif = NULL;
++
++	scif = dev->scif;
++	if (!scif) {
++		pr_err("fail to get valid scif!\n");
++		ret = -EFAULT;
++		goto start_scal_exit;
++	}
++
++	sc_parm = kzalloc(sizeof(struct sprd_cpp_scale_cfg_parm),
++			GFP_KERNEL);
++	if (sc_parm == NULL) {
++		ret = -EFAULT;
++		goto start_scal_exit;
++	}
++
++	mutex_lock(&scif->sc_mutex);
++
++	ret = copy_from_user(sc_parm,
++			(void __user *)arg,
++			sizeof(struct sprd_cpp_scale_cfg_parm));
++	if (ret) {
++		pr_err("fail to get parm form user\n");
++		mutex_unlock(&scif->sc_mutex);
++		ret = -EFAULT;
++		goto start_scal_exit;
++	}
++	scif->drv_priv.iommu_src.dev = &dev->pdev->dev;
++	scif->drv_priv.iommu_dst.dev = &dev->pdev->dev;
++	scif->drv_priv.iommu_dst_bp.dev = &dev->pdev->dev;
++
++	sprd_scaledrv_stop(&scif->drv_priv);
++	sprd_scaledrv_dev_enable(&scif->drv_priv);
++	do {
++		pr_debug("start scaler slice process\n");
++		convert_param_to_drv(&scif->drv_priv,
++				sc_parm,
++				&sc_parm->slice_param.output.hw_slice_param[i]);
++		/* recheck slice param */
++		ret = sprd_scaledrv_slice_param_check(&scif->drv_priv);
++		if (ret) {
++			pr_err("fail to get valid slice param\n");
++			mutex_unlock(&scif->sc_mutex);
++			ret = -EINVAL;
++			goto start_scal_exit;
++		}
++		/* slice param set */
++		ret = sprd_scale_slice_parm_set(&scif->drv_priv, sc_parm);
++		if (ret) {
++			pr_err("fail to set slice param\n");
++			mutex_unlock(&scif->sc_mutex);
++			ret = -EFAULT;
++			goto start_scal_exit;
++		}
++		sprd_scale_drv_start(&scif->drv_priv);
++		timeleft = wait_for_completion_timeout(&scif->done_com,
++					msecs_to_jiffies
++					(SCALE_TIMEOUT));
++		if (timeleft == 0) {
++			sprd_cppcore_sc_reg_trace(&scif->drv_priv);
++			sprd_scale_drv_stop(&scif->drv_priv);
++			sprd_scale_drv_free_mem(&scif->drv_priv);
++			sprd_cppcore_scale_reset(dev);
++			mutex_unlock(&scif->sc_mutex);
++			pr_err("fail to get scaling done com\n");
++			ret = -EBUSY;
++			goto start_scal_exit;
++		}
++		sprd_scale_drv_free_mem(&scif->drv_priv);
++		pr_debug("slice count %d, done i:%d\n",
++				sc_parm->slice_param.output.slice_count, i);
++		i++;
++	} while (--sc_parm->slice_param.output.slice_count);
++	sprd_scale_drv_stop(&scif->drv_priv);
++	sprd_cppcore_scale_reset(dev);
++	mutex_unlock(&scif->sc_mutex);
++	pr_debug("cpp scale over\n");
++
++start_scal_exit:
++	if (sc_parm != NULL)
++		kfree(sc_parm);
++	return ret;
++}
++
++static int ioctl_start_dma(struct cpp_device *dev,
++	unsigned long arg)
++{
++	int ret = 0;
++	int timeleft = 0;
++	struct dmaif_device *dmaif = NULL;
++	struct sprd_cpp_dma_cfg_parm dma_parm;
++
++	memset(&dma_parm, 0x00, sizeof(dma_parm));
++
++	dmaif = dev->dmaif;
++	if (!dmaif) {
++		pr_err("fail to get valid dmaif!\n");
++		ret = -EFAULT;
++		goto start_dma_exit;
++	}
++
++	mutex_lock(&dmaif->dma_mutex);
++
++	ret = copy_from_user(&dma_parm,
++			(void __user *)arg, sizeof(dma_parm));
++	if (ret) {
++		pr_err("fail to get param form user\n");
++		mutex_unlock(&dmaif->dma_mutex);
++		ret = -EFAULT;
++		goto start_dma_exit;
++	}
++
++	dmaif->drv_priv.iommu_src.dev = &dev->pdev->dev;
++	dmaif->drv_priv.iommu_dst.dev = &dev->pdev->dev;
++
++	ret = sprd_dma_drv_start(&dma_parm, &dmaif->drv_priv);
++	if (ret) {
++		pr_err("fail to start dma\n");
++		mutex_unlock(&dmaif->dma_mutex);
++		ret = -EFAULT;
++		goto start_dma_exit;
++	}
++
++	timeleft = wait_for_completion_timeout(&dmaif->done_com,
++			msecs_to_jiffies(DMA_TIMEOUT));
++	if (timeleft == 0) {
++		sprd_cppcore_dma_reg_trace(&dmaif->drv_priv);
++		sprd_dma_drv_stop(&dmaif->drv_priv);
++		sprd_cppcore_dma_reset(dev);
++		mutex_unlock(&dmaif->dma_mutex);
++		pr_err("failed to get dma done com\n");
++		ret = -EBUSY;
++		goto start_dma_exit;
++	}
++
++	sprd_dma_drv_stop(&dmaif->drv_priv);
++	sprd_cppcore_dma_reset(dev);
++	mutex_unlock(&dmaif->dma_mutex);
++	pr_debug("cpp dma over\n");
++
++start_dma_exit:
++	return ret;
++}
++
++static int ioctl_get_scale_cap(struct cpp_device *dev,
++	unsigned long arg)
++{
++	int ret = 0;
++	struct sprd_cpp_scale_capability sc_cap_param;
++
++	memset(&sc_cap_param, 0x00, sizeof(sc_cap_param));
++
++	if (!arg) {
++		pr_err("%s: param is null error.\n", __func__);
++		ret = -EFAULT;
++		goto get_cap_exit;
++	}
++
++	ret = copy_from_user(&sc_cap_param, (void __user *)arg,
++			sizeof(sc_cap_param));
++	if (ret != 0) {
++		pr_err("fail to copy from user, ret = %d\n", ret);
++		ret = -EFAULT;
++		goto get_cap_exit;
++	}
++	ret = sprd_scale_drv_capability_get(&sc_cap_param);
++	if (ret != 0) /* set  false, by default its value is 1 */
++		sc_cap_param.is_supported = 0;
++	else
++		sc_cap_param.is_supported = 1;
++
++	ret = copy_to_user((void  __user *)arg,
++			&sc_cap_param, sizeof(sc_cap_param));
++
++	if (ret != 0) {
++		pr_err("fail to copy TO user, ret = %d\n", ret);
++		ret = -EFAULT;
++		goto get_cap_exit;
++	}
++
++	pr_debug("cpp scale_capability done ret = %d\n", ret);
++
++get_cap_exit:
++	return ret;
++}
++
++static struct cpp_ioctl_cmd cpp_ioctl_cmds_table[60] = {
++	[_IOC_NR(SPRD_CPP_IO_OPEN_ROT)]			= {SPRD_CPP_IO_OPEN_ROT, ioctl_open_rot},
++	[_IOC_NR(SPRD_CPP_IO_CLOSE_ROT)]		= {SPRD_CPP_IO_CLOSE_ROT, NULL},
++	[_IOC_NR(SPRD_CPP_IO_START_ROT)]		= {SPRD_CPP_IO_START_ROT, ioctl_start_rot},
++	[_IOC_NR(SPRD_CPP_IO_OPEN_SCALE)]		= {SPRD_CPP_IO_OPEN_SCALE, ioctl_open_scale},
++	[_IOC_NR(SPRD_CPP_IO_START_SCALE)]		= {SPRD_CPP_IO_START_SCALE, ioctl_start_scale},
++	[_IOC_NR(SPRD_CPP_IO_STOP_SCALE)]		= {SPRD_CPP_IO_STOP_SCALE, NULL},
++	[_IOC_NR(SPRD_CPP_IO_OPEN_DMA)]			= {SPRD_CPP_IO_OPEN_DMA, NULL},
++	[_IOC_NR(SPRD_CPP_IO_START_DMA)]		= {SPRD_CPP_IO_START_DMA, ioctl_start_dma},
++	[_IOC_NR(SPRD_CPP_IO_SCALE_CAPABILITY)]	= {SPRD_CPP_IO_SCALE_CAPABILITY, ioctl_get_scale_cap},
++};
 +static long sprd_cppcore_ioctl(struct file *file,
 +	unsigned int cmd, unsigned long arg)
 +{
 +	int ret = 0;
 +	struct cpp_device *dev = NULL;
-+	cpp_io_func io_ctrl;
++	struct cpp_ioctl_cmd *ioctl_cmd_p = NULL;
++	int nr = _IOC_NR(cmd);
 +
 +	if (!file) {
 +		pr_err("fail to get valid input ptr\n");
@@ -124922,20 +125773,27 @@ index 000000000..a790da612
 +		pr_err("fail to get cpp device\n");
 +		return -EFAULT;
 +	}
-+	io_ctrl = sprd_cppcore_ioctl_get_fun(cmd);
-+	if (io_ctrl != NULL) {
-+		ret = io_ctrl(dev, arg);
-+		if (ret) {
-+			pr_err("fail to cmd %d\n", _IOC_NR(cmd));
-+			goto exit;
-+		}
-+	} else {
-+		pr_debug("fail to get valid cmd 0x%x 0x%x %s\n", cmd,
-+			sprd_cppcore_ioctl_get_val(cmd),
-+			sprd_cppcore_ioctl_get_str(cmd));
++
++	if (unlikely(!(nr >= 0 && nr < ARRAY_SIZE(cpp_ioctl_cmds_table)))) {
++		pr_err("invalid cmd: 0x%xn", cmd);
++		return -EINVAL;
 +	}
 +
-+exit:
++	ioctl_cmd_p = &cpp_ioctl_cmds_table[nr];
++	if (unlikely((ioctl_cmd_p->cmd != cmd) ||
++			(ioctl_cmd_p->cmd_proc == NULL))) {
++		pr_err("unsupported cmd_k: 0x%x, cmd_u: 0x%x, nr: %d\n",
++			ioctl_cmd_p->cmd, cmd, nr);
++		return -EINVAL;
++	}
++
++	ret = ioctl_cmd_p->cmd_proc(dev, arg);
++	if (ret) {
++		pr_err("fail to ioctl cmd:%x, nr:%d, func %ps\n",
++			cmd, nr, ioctl_cmd_p->cmd_proc);
++		return -EFAULT;
++	}
++
 +	return ret;
 +}
 +
@@ -124948,13 +125806,13 @@ index 000000000..a790da612
 +	struct scif_device *scif = NULL;
 +	struct dmaif_device *dmaif = NULL;
 +
-+	CPP_TRACE("start open cpp\n");
++	pr_debug("start open cpp\n");
 +
 +	if (!node || !file) {
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
-+	CPP_TRACE("start get miscdevice\n");
++	pr_debug("start get miscdevice\n");
 +	md = (struct miscdevice *)file->private_data;
 +	if (!md) {
 +		pr_err("fail to get md device\n");
@@ -124964,31 +125822,31 @@ index 000000000..a790da612
 +
 +	file->private_data = (void *)dev;
 +	if (atomic_inc_return(&dev->users) != 1) {
-+		CPP_TRACE("cpp device node has been opened %d\n",
++		pr_debug("cpp device node has been opened %d\n",
 +			atomic_read(&dev->users));
 +		return 0;
 +	}
-+#ifndef TEST_ON_HAPS
++
 +	ret = sprd_cam_pw_on();
 +	if (ret) {
 +		pr_err("%s fail to power on cpp\n", __func__);
-+		goto fail;
++		goto exit;
 +	}
 +	sprd_cam_domain_eb();
-+#endif
 +	ret = sprd_cppcore_module_enable(dev);
 +	if (ret) {
 +		ret = -EFAULT;
 +		pr_err("fail to enable cpp module\n");
-+		goto enable_fail;
++		goto en_exit;
 +	}
 +
 +	rotif = vzalloc(sizeof(*rotif));
 +	if (unlikely(!rotif)) {
 +		ret = -EFAULT;
 +		pr_err("fail to vzalloc rotif\n");
-+		goto vzalloc_fail;
++		goto vzalloc_exit;
 +	}
++	memset(rotif, 0, sizeof(*rotif));
 +	rotif->drv_priv.io_base = dev->io_base;
 +	rotif->drv_priv.priv = (void *)rotif;
 +	dev->rotif = rotif;
@@ -125002,8 +125860,9 @@ index 000000000..a790da612
 +	if (unlikely(!scif)) {
 +		ret = -EFAULT;
 +		pr_err("fail to vzalloc scif\n");
-+		goto vzalloc_fail;
++		goto vzalloc_exit;
 +	}
++	memset(scif, 0, sizeof(*scif));
 +	scif->drv_priv.io_base = dev->io_base;
 +	scif->drv_priv.pdev = dev->pdev;
 +	scif->drv_priv.hw_lock = &dev->hw_lock;
@@ -125017,9 +125876,10 @@ index 000000000..a790da612
 +	dmaif = vzalloc(sizeof(*dmaif));
 +	if (unlikely(!dmaif)) {
 +		ret = -EFAULT;
-+		pr_err("fail to vzalloc dmaif\n");
-+		goto vzalloc_fail;
++		pr_err("fail to vzalloc scif\n");
++		goto vzalloc_exit;
 +	}
++	memset(dmaif, 0, sizeof(*dmaif));
 +	dmaif->drv_priv.io_base = dev->io_base;
 +	dmaif->drv_priv.pdev = dev->pdev;
 +	dmaif->drv_priv.hw_lock = &dev->hw_lock;
@@ -125032,17 +125892,18 @@ index 000000000..a790da612
 +		sprd_cppcore_dma_isr, (void *)dmaif);
 +
 +	ret = devm_request_irq(&dev->pdev->dev, dev->irq,
-+		sprd_cppcore_isr_root, IRQF_SHARED, "CPP", (void *)dev);
++		sprd_cppcore_isr_root,
++		IRQF_SHARED, "CPP", (void *)dev);
 +	if (ret < 0) {
 +		pr_err("fail to install IRQ %d\n", ret);
-+		goto vzalloc_fail;
++		goto exit;
 +	}
 +
-+	CPP_TRACE("open sprd_cpp success\n");
++	pr_info("open sprd_cpp success\n");
 +
 +	return ret;
 +
-+vzalloc_fail:
++vzalloc_exit:
 +	if (scif) {
 +		vfree(scif);
 +		dev->scif = NULL;
@@ -125056,18 +125917,17 @@ index 000000000..a790da612
 +		dev->dmaif = NULL;
 +	}
 +	sprd_cppcore_module_disable(dev);
-+enable_fail:
++
++en_exit:
 +	sprd_cam_domain_disable();
 +	ret = sprd_cam_pw_off();
 +	if (ret) {
 +		pr_err("%s: failed to camera power off\n", __func__);
 +		return ret;
 +	}
-+#ifndef TEST_ON_HAPS
-+fail:
-+#endif
++exit:
 +	if (atomic_dec_return(&dev->users) != 0)
-+		CPP_TRACE("others is using cpp device\n");
++		pr_info("others is using cpp device\n");
 +	file->private_data = NULL;
 +
 +	return ret;
@@ -125091,6 +125951,7 @@ index 000000000..a790da612
 +	}
 +
 +	if (atomic_dec_return(&dev->users) != 0) {
++		pr_err("others is using cpp device\n");
 +		return ret;
 +	}
 +	if (dev->rotif) {
@@ -125111,7 +125972,7 @@ index 000000000..a790da612
 +	sprd_cppcore_module_disable(dev);
 +
 +	file->private_data = NULL;
-+	CPP_TRACE("cpp release success\n");
++	pr_info("cpp release success\n");
 +
 +	return ret;
 +}
@@ -125131,8 +125992,8 @@ index 000000000..a790da612
 +	unsigned int irq = 0;
 +	struct cpp_device *dev = NULL;
 +	void __iomem *reg_base = NULL;
++#ifndef HACKCODE_TEST
 +	struct regmap *mm_ahb_gpr = NULL;
-+#ifndef TEST_ON_HAPS
 +	struct device_node *qos_node = NULL;
 +#endif
 +
@@ -125142,11 +126003,8 @@ index 000000000..a790da612
 +	}
 +
 +	dev = devm_kzalloc(&pdev->dev, sizeof(*dev), GFP_KERNEL);
-+	if (!dev) {
-+		pr_err("fail to alloc cpp dev memory\n");
-+		ret = -ENOMEM;
++	if (!dev)
 +		goto fail;
-+	}
 +
 +	dev->md.minor = MISC_DYNAMIC_MINOR;
 +	dev->md.name = CPP_DEVICE_NAME;
@@ -125165,9 +126023,9 @@ index 000000000..a790da612
 +	spin_lock_init(&dev->slock);
 +	atomic_set(&dev->users, 0);
 +
-+	CPP_TRACE("sprd cpp probe pdev name %s\n", pdev->name);
++	pr_debug("sprd cpp probe pdev name %s\n", pdev->name);
 +
-+#ifndef TEST_ON_HAPS
++#ifndef HACKCODE_TEST
 +	dev->cpp_eb = devm_clk_get(&pdev->dev, "cpp_eb");
 +	if (IS_ERR_OR_NULL(dev->cpp_eb)) {
 +		ret =  PTR_ERR(dev->cpp_eb);
@@ -125191,7 +126049,6 @@ index 000000000..a790da612
 +		ret = PTR_ERR(dev->cpp_clk_default);
 +		goto misc_fail;
 +	}
-+#endif
 +
 +	mm_ahb_gpr = syscon_regmap_lookup_by_phandle(pdev->dev.of_node,
 +			"sprd,cam-ahb-syscon");
@@ -125204,7 +126061,7 @@ index 000000000..a790da612
 +
 +	reg_base = of_iomap(pdev->dev.of_node, 0);
 +	if (IS_ERR_OR_NULL(reg_base)) {
-+		pr_err("fail to get cpp base\n");
++		pr_err("fail to get dcam axim_base\n");
 +		ret = PTR_ERR(reg_base);
 +		goto misc_fail;
 +	}
@@ -125212,12 +126069,11 @@ index 000000000..a790da612
 +	g_cpp_base = (unsigned long)reg_base;
 +	irq = irq_of_parse_and_map(pdev->dev.of_node, 0);
 +	if (irq <= 0) {
-+		pr_err("fail to get cpp irq %d\n", irq);
-+		ret = -EINVAL;
++		pr_err("fail to get dcam irq %d\n", irq);
 +		goto misc_fail;
 +	}
 +	dev->irq = irq;
-+#ifndef TEST_ON_HAPS
++
 +	qos_node = of_parse_phandle(pdev->dev.of_node, "cpp_qos", 0);
 +	if (qos_node) {
 +		uint8_t val;
@@ -125230,16 +126086,33 @@ index 000000000..a790da612
 +	} else {
 +		dev->awrqos = 0x1;
 +	}
-+#endif
-+	CPP_TRACE("cpp probe OK\n");
++#else
++	reg_base = of_iomap(pdev->dev.of_node, 0);
++	if (IS_ERR_OR_NULL(reg_base)) {
++		pr_err("fail to get dcam axim_base\n");
++		ret = PTR_ERR(reg_base);
++		goto misc_fail;
++	}
++	dev->io_base = reg_base;
++	g_cpp_base = (unsigned long)reg_base;
++	pr_debug("reg base === 0x%lx\n", g_cpp_base);
++	pr_debug("io base === 0x%lx\n", (unsigned long)dev->io_base);
 +
++	irq = irq_of_parse_and_map(pdev->dev.of_node, 0);
++	if (irq <= 0) {
++		pr_err("fail to get cpp irq %d\n", irq);
++		goto misc_fail;
++	}
++	dev->irq = irq;
++	pr_debug("cpp probe ok, irq is %d\n", dev->irq);
++#endif
++	pr_info("cpp probe OK\n");
 +	return 0;
 +
 +misc_fail:
-+	pr_err("fai to probe cpp module\n");
++	pr_err("cpp probe fail\n");
 +	misc_deregister(&dev->md);
 +fail:
-+
 +	return ret;
 +}
 +
@@ -125248,7 +126121,6 @@ index 000000000..a790da612
 +	struct cpp_device *dev = platform_get_drvdata(pdev);
 +
 +	misc_deregister(&dev->md);
-+
 +	return 0;
 +}
 +
@@ -125269,15 +126141,15 @@ index 000000000..a790da612
 +
 +module_platform_driver(sprd_cpp_driver);
 +
-+MODULE_DESCRIPTION("R6P0 Lite CPP Driver");
-+MODULE_AUTHOR("Multimedia_Camera@unisoc");
++MODULE_DESCRIPTION("R4P0 Lite CPP Driver");
++MODULE_AUTHOR("Multimedia_Camera@Spreadtrum");
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/misc/sprd_camera/cpp/cpp_core.h b/drivers/misc/sprd_camera/cpp/cpp_core.h
 new file mode 100644
-index 000000000..c07615d46
+index 000000000..2bc33001f
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/cpp/cpp_core.h
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,51 @@
 +/*
 + * Copyright (C) 2020-2021 UNISOC Communications Inc.
 + *
@@ -125303,7 +126175,8 @@ index 000000000..c07615d46
 +#include <linux/sprd_iommu.h>
 +#include <linux/sprd_ion.h>
 +#include <linux/types.h>
-+#include <sprd_mm.h>
++#include "sprd_mm.h"
++
 +
 +struct cpp_iommu_info {
 +	struct device *dev;
@@ -125321,9 +126194,12 @@ index 000000000..c07615d46
 +	long reserved;
 +};
 +
-+int sprd_cpp_core_get_sg_table(struct cpp_iommu_info *pfinfo);
-+int sprd_cpp_core_get_addr(struct cpp_iommu_info *pfinfo);
-+int sprd_cpp_core_free_addr(struct cpp_iommu_info *pfinfo);
++int sprd_cpp_core_get_sg_table(
++	struct cpp_iommu_info *pfinfo);
++int sprd_cpp_core_get_addr(
++	struct cpp_iommu_info *pfinfo);
++int sprd_cpp_core_free_addr(
++	struct cpp_iommu_info *pfinfo);
 +#endif
 diff --git a/drivers/misc/sprd_camera/cpp/cpp_ioctl.c b/drivers/misc/sprd_camera/cpp/cpp_ioctl.c
 new file mode 100644
@@ -125729,10 +126605,10 @@ index 000000000..cdbb9702a
 +#endif
 diff --git a/drivers/misc/sprd_camera/cpp/cpp_reg.h b/drivers/misc/sprd_camera/cpp/cpp_reg.h
 new file mode 100644
-index 000000000..d03473b49
+index 000000000..5236db181
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/cpp/cpp_reg.h
-@@ -0,0 +1,253 @@
+@@ -0,0 +1,255 @@
 +/*
 + * Copyright (C) 2020-2021 UNISOC Communications Inc.
 + *
@@ -125749,58 +126625,58 @@ index 000000000..d03473b49
 +#ifndef _CPP_REG_H_
 +#define _CPP_REG_H_
 +
-+#define MM_AHB_RESET                (0x0004UL)
-+#define CPP_DMA_AHB_RESET_BIT       (1 << 13)
-+#define CPP_PATH1_AHB_RESET_BIT     (1 << 14)
-+#define CPP_PATH0_AHB_RESET_BIT     (1 << 15)
-+#define CPP_AHB_RESET_BIT           (1 << 16)
-+#define CPP_AHB_REST_MASK           (1 << 18)
++#define MM_AHB_RESET				(0x0004UL)
++#define CPP_DMA_AHB_RESET_BIT		(1 << 13)
++#define CPP_PATH1_AHB_RESET_BIT		(1 << 14)
++#define CPP_PATH0_AHB_RESET_BIT		(1 << 15)
++#define CPP_AHB_RESET_BIT			(1 << 16)
++#define CPP_AHB_REST_MASK			(1 << 18)
 +#define CPP_PATH_RESET_MASK \
 +		(CPP_AHB_RESET_BIT | CPP_PATH0_AHB_RESET_BIT | \
 +		CPP_PATH1_AHB_RESET_BIT | CPP_DMA_AHB_RESET_BIT)
 +
-+#define CPP_BASE                    0x00
-+
-+#define CPP_PATH_EB                 0x00
-+#define CPP_DMA_EB_BIT              BIT(2)
-+#define CPP_ROT_EB_BIT              BIT(1)
-+#define CPP_SCALE_PATH_EB_BIT       BIT(0)
-+
-+#define CPP_PATH_START              0x04
-+#define CPP_DMA_START_BIT           BIT(2)
-+#define CPP_ROT_START_BIT           BIT(1)
-+#define CPP_SCALE_START_BIT         BIT(0)
-+
-+#define CPP_PATH_STS                0x08
-+#define CPP_PATH2_STATUS_BIT_BUSY   BIT(2)
-+#define CPP_PATH1_STATUS_BIT_BUSY   BIT(1)
-+#define CPP_PATH0_STATUS_BIT_BUSY   BIT(0)
-+
-+#define CPP_INT_STS                 0x0C
-+#define CPP_MMU_PAOR_WD_STATUS_BIT  BIT(10)
-+#define CPP_MMU_PAOR_RD_STATUS_BIT  BIT(9)
-+#define CPP_MMU_UNS_WR_STATUS_BIT   BIT(8)
-+#define CPP_MMU_UNS_RD_STATUS_BIT   BIT(7)
-+#define CPP_MMU_INV_WR_STATUS_BIT   BIT(6)
-+#define CPP_MMU_INV_RD_STATUS_BIT   BIT(5)
-+#define CPP_MMU_VAOR_WR_STATUS_BIT  BIT(4)
-+#define CPP_MMU_VAOR_RD_STATUS_BIT  BIT(3)
-+#define CPP_PATH2_IRQ_STATUS_BIT    BIT(2)
-+#define CPP_PATH1_IRQ_STATUS_BIT    BIT(1)
-+#define CPP_PATH0_IRQ_STATUS_BIT    BIT(0)
-+
-+#define CPP_INT_MASK                0x10
-+#define SC_PATH_INT_BIT             BIT(0)
-+#define ROT_PATH_INT_BIT            BIT(1)
-+#define DMA_PATH_INT_BIT            BIT(2)
-+#define MMU_VAOR_RD_INT_BIT         BIT(3)
-+#define MMU_VAOR_WR_INT_BIT         BIT(4)
-+#define MMU_INV_RD_INT_BIT          BIT(5)
-+#define MMU_INV_WR_INT_BIT          BIT(6)
-+#define MMU_UNS_RD_INT_BIT          BIT(7)
-+#define MMU_UNS_WR_INT_BIT          BIT(8)
-+#define MMU_PAOR_RD_INT_BIT         BIT(9)
-+#define MMU_PAOR_WR_INT_BIT         BIT(10)
++#define CPP_BASE                          0x00
++//PATH EB
++#define CPP_PATH_EB                       0x00
++#define CPP_DMA_EB_BIT                    BIT(2)
++#define CPP_ROT_EB_BIT                    BIT(1)
++#define CPP_SCALE_PATH_EB_BIT             BIT(0)
++//PATH START
++#define CPP_PATH_START                    0x04
++#define CPP_DMA_START_BIT                 BIT(2)
++#define CPP_ROT_START_BIT                 BIT(1)
++#define CPP_SCALE_START_BIT               BIT(0)
++//PATH STATUS
++#define CPP_PATH_STS                      0x08
++#define CPP_PATH2_STATUS_BIT_BUSY      BIT(2) /*DMA, 1 busy, 0 idle*/
++#define CPP_PATH1_STATUS_BIT_BUSY      BIT(1) /*rotate, 1 busy, 0 idle*/
++#define CPP_PATH0_STATUS_BIT_BUSY      BIT(0) /*scaling, 1 busy, 0 idle*/
++//INI_STS
++#define CPP_INT_STS                       0x0C
++#define CPP_MMU_PAOR_WD_STATUS_BIT            BIT(10)
++#define CPP_MMU_PAOR_RD_STATUS_BIT            BIT(9)
++#define CPP_MMU_UNS_WR_STATUS_BIT             BIT(8)
++#define CPP_MMU_UNS_RD_STATUS_BIT             BIT(7)
++#define CPP_MMU_INV_WR_STATUS_BIT             BIT(6)
++#define CPP_MMU_INV_RD_STATUS_BIT             BIT(5)
++#define CPP_MMU_VAOR_WR_STATUS_BIT            BIT(4)
++#define CPP_MMU_VAOR_RD_STATUS_BIT            BIT(3)
++#define CPP_PATH2_IRQ_STATUS_BIT           BIT(2) /*DMA*/
++#define CPP_PATH1_IRQ_STATUS_BIT           BIT(1) /*rotate*/
++#define CPP_PATH0_IRQ_STATUS_BIT           BIT(0) /*scaling*/
++//INI_MASK
++#define CPP_INT_MASK                      0x10
++#define SC_PATH_INT_BIT                  BIT(0)
++#define ROT_PATH_INT_BIT                   BIT(1)
++#define DMA_PATH_INT_BIT                  BIT(2)
++#define MMU_VAOR_RD_INT_BIT               BIT(3)
++#define MMU_VAOR_WR_INT_BIT               BIT(4)
++#define MMU_INV_RD_INT_BIT                BIT(5)
++#define MMU_INV_WR_INT_BIT                BIT(6)
++#define MMU_UNS_RD_INT_BIT                BIT(7)
++#define MMU_UNS_WR_INT_BIT                BIT(8)
++#define MMU_PAOR_RD_INT_BIT               BIT(9)
++#define MMU_PAOR_WR_INT_BIT               BIT(10)
 +
 +#define CPP_PATH_DONE \
 +		(ROT_PATH_INT_BIT | SC_PATH_INT_BIT | \
@@ -125810,188 +126686,190 @@ index 000000000..d03473b49
 +		(MMU_INV_RD_INT_BIT | MMU_INV_WR_INT_BIT) | \
 +		(MMU_UNS_RD_INT_BIT | MMU_UNS_RD_INT_BIT) | \
 +		(MMU_PAOR_RD_INT_BIT | MMU_PAOR_WR_INT_BIT))
++//INT
++#define CPP_INT_CLR                      0x14
++#define CPP_INT_RAW                      0x18
++#define CPP_DMA_IRQ_BIT                  BIT(2)
++#define CPP_ROT_IRQ_BIT                  BIT(1)
++#define CPP_SCALE_IRQ_BIT                BIT(0)
++//AXIM
++#define CPP_AXIM_CHN_SET                 0x1C
++#define CPP_PATH0_IN_ENDIAN	(7 << 0)
++#define CPP_PATH0_IN_UV_ENDIAN	(1 << 3)
++#define CPP_PATH0_OUT_ENDIAN	(7 << 4)
++#define CPP_PATH0_OUT_UV_ENDIAN	(1 << 7)
++#define CPP_PATH1_ENDIAN	(7 << 8)
++#define CPP_PATH2_IN_ENDIAN	(7 << 16)
++#define CPP_PATH2_OUT_ENDIAN	(7 << 19)
++#define CPP_AXIM_CHN_SET_QOS_MASK	(0xF << 24)
++#define CPP_AXIM_ARCACHE	(3 << 28)
++#define CPP_AXIM_AWCACHE	(3 <<30)
 +
-+#define CPP_INT_CLR                     0x14
-+#define CPP_INT_RAW                     0x18
-+#define CPP_DMA_IRQ_BIT                 BIT(2)
-+#define CPP_ROT_IRQ_BIT                 BIT(1)
-+#define CPP_SCALE_IRQ_BIT               BIT(0)
++#define CPP_AXIM_BURST_GAP_PATH0	0x20
++#define CPP_PATH0_WCH_BURST_GAP	0xFFFF
++#define CPP_PATH0_RCH_BURST_GAP	(0xFFFF << 16)
++#define CPP_AXIM_BURST_GAP_PATH1	0x24
++#define CPP_AXIM_BURST_GAP_PATH2	0x28
 +
-+#define CPP_AXIM_CHN_SET                0x1C
-+#define CPP_PATH0_IN_ENDIAN             (7 << 0)
-+#define CPP_PATH0_IN_UV_ENDIAN          (1 << 3)
-+#define CPP_PATH0_OUT_ENDIAN            (7 << 4)
-+#define CPP_PATH0_OUT_UV_ENDIAN         (1 << 7)
-+#define CPP_PATH1_ENDIAN                (7 << 8)
-+#define CPP_PATH2_IN_ENDIAN             (7 << 16)
-+#define CPP_PATH2_OUT_ENDIAN            (7 << 19)
-+#define CPP_AXIM_CHN_SET_QOS_MASK       (0xF << 24)
-+#define CPP_AXIM_ARCACHE                (3 << 28)
-+#define CPP_AXIM_AWCACHE                (3 << 30)
++#define CPP_AXIM_STS		0x30
++#define CPP_AXIM_RCH_STS	BIT(2)
++#define CPP_AXIM_WCH_STS	BIT(1)
++#define CPP_AXIM_CHN_STS	BIT(0)
++//SCALER--------------------|>
++#define CPP_PATH0_SRC_ADDR_Y             0x40
++#define CPP_PATH0_SRC_ADDR_UV            0x44
++#define CPP_PATH0_SC_DES_ADDR_Y             0x48
++#define CPP_PATH0_SC_DES_ADDR_UV            0x4C
++#define CPP_PATH0_BP_DES_ADDR_Y             0x50
++#define CPP_PATH0_BP_DES_ADDR_UV            0x54
++//PATH0_CFG0
++#define CPP_PATH0_CFG0                   0x58
++#define CPP_PATH0_INPUT_FORMAT           (3 << 0)
++#define CPP_PATH0_OUTPUT_FORMAT          (3 << 2)
++#define CPP_PATH0_HOR_DECI			(3 << 4)
++#define CPP_PATH0_VER_DECI			(3 << 6)
++#define CPP_PATH0_BP_EB			BIT(8)
++#define CPP_PATH0_CLK_SWITCH	(1 << 9)
 +
-+#define CPP_AXIM_BURST_GAP_PATH0        0x20
-+#define CPP_PATH0_WCH_BURST_GAP         0xFFFF
-+#define CPP_PATH0_RCH_BURST_GAP         (0xFFFF << 16)
-+#define CPP_AXIM_BURST_GAP_PATH1        0x24
-+#define CPP_AXIM_BURST_GAP_PATH2        0x28
++#define CPP_PATH0_CFG1                   0x5C
++#define CPP_PATH0_SRC_HEIGHT_MASK        (0x3FFF << 16)
++#define CPP_PATH0_SRC_WIDTH_MASK         0x3FFF
 +
-+#define CPP_AXIM_STS                    0x30
-+#define CPP_AXIM_RCH_STS                BIT(2)
-+#define CPP_AXIM_WCH_STS                BIT(1)
-+#define CPP_AXIM_CHN_STS                BIT(0)
++#define CPP_PATH0_CFG2                   0x60
++#define CPP_PATH0_SC_DES_HEIGHT_MASK        (0x3FFF << 16)
++#define CPP_PATH0_SC_DES_WIDTH_MASK         (0x3FFF)
 +
-+#define CPP_PATH0_SRC_ADDR_Y            0x40
-+#define CPP_PATH0_SRC_ADDR_UV           0x44
-+#define CPP_PATH0_SC_DES_ADDR_Y         0x48
-+#define CPP_PATH0_SC_DES_ADDR_UV        0x4C
-+#define CPP_PATH0_BP_DES_ADDR_Y         0x50
-+#define CPP_PATH0_BP_DES_ADDR_UV        0x54
++#define CPP_PATH0_CFG3                   0x64
++#define CPP_PATH0_BP_DES_HEIGHT_MASK         (0x3FFF << 16)
++#define CPP_PATH0_BP_DES_WIDTH_MASK         0x3FFF
 +
-+#define CPP_PATH0_CFG0                  0x58
-+#define CPP_PATH0_INPUT_FORMAT          (3 << 0)
-+#define CPP_PATH0_OUTPUT_FORMAT         (3 << 2)
-+#define CPP_PATH0_HOR_DECI              (3 << 4)
-+#define CPP_PATH0_VER_DECI              (3 << 6)
-+#define CPP_PATH0_BP_EB                 BIT(8)
-+#define CPP_PATH0_CLK_SWITCH            (1 << 9)
++#define CPP_PATH0_CFG4                   0x68
++#define CPP_PATH0_SRC_PITCH		0x3FFF
 +
-+#define CPP_PATH0_CFG1                  0x5C
-+#define CPP_PATH0_SRC_HEIGHT_MASK       (0x3FFF << 16)
-+#define CPP_PATH0_SRC_WIDTH_MASK        0x3FFF
++#define CPP_PATH0_CFG5                   0x6C
++#define CPP_PATH0_BP_DES_PITCH         (0x3FFF << 16)
++#define CPP_PATH0_SC_DES_PITCH		0x3FFF
 +
-+#define CPP_PATH0_CFG2                  0x60
-+#define CPP_PATH0_SC_DES_HEIGHT_MASK    (0x3FFF << 16)
-+#define CPP_PATH0_SC_DES_WIDTH_MASK     (0x3FFF)
++#define CPP_PATH0_CFG6			0x70
++#define CPP_PATH0_SRC_OFFSET_X_MASK         (0x3FFF << 16)
++#define CPP_PATH0_SRC_OFFSET_Y_MASK		0x3FFF
 +
-+#define CPP_PATH0_CFG3                  0x64
-+#define CPP_PATH0_BP_DES_HEIGHT_MASK    (0x3FFF << 16)
-+#define CPP_PATH0_BP_DES_WIDTH_MASK     0x3FFF
++#define CPP_PATH0_CFG7			0x74
++#define CPP_PATH0_SC_DES_OFFSET_X_MASK      (0x3FFF << 16)
++#define CPP_PATH0_SC_DES_OFFSET_Y_MASK      0x3FFF
 +
-+#define CPP_PATH0_CFG4                  0x68
-+#define CPP_PATH0_SRC_PITCH             0x3FFF
++#define CPP_PATH0_CFG8			0x78
++#define CPP_PATH0_BP_DES_OFFSET_X_MASK      (0x3FFF << 16)
++#define CPP_PATH0_BP_DES_OFFSET_Y_MASK      0x3FFF
 +
-+#define CPP_PATH0_CFG5                  0x6C
-+#define CPP_PATH0_BP_DES_PITCH          (0x3FFF << 16)
-+#define CPP_PATH0_SC_DES_PITCH          0x3FFF
++#define CPP_PATH0_SC_IN_TRIM_OFFSET		0x7C
++#define CPP_PATH0_SC_IN_TRIM_OFFSET_X_MASK		(0x3FFF << 16)
++#define CPP_PATH0_SC_IN_TRIM_OFFSET_Y_MASK		0x3FFF
 +
-+#define CPP_PATH0_CFG6                  0x70
-+#define CPP_PATH0_SRC_OFFSET_X_MASK     (0x3FFF << 16)
-+#define CPP_PATH0_SRC_OFFSET_Y_MASK     0x3FFF
++#define CPP_PATH0_SC_IN_TRIM_SIZE	0x80
++#define CPP_PATH0_SC_IN_TRIM_HEIGHT_MASK		(0x3FFF << 16)
++#define CPP_PATH0_SC_IN_TRIM_WIDTH_MASK		0x3FFF
 +
-+#define CPP_PATH0_CFG7                  0x74
-+#define CPP_PATH0_SC_DES_OFFSET_X_MASK  (0x3FFF << 16)
-+#define CPP_PATH0_SC_DES_OFFSET_Y_MASK  0x3FFF
++#define CPP_PATH0_SC_OUT_TRIM_OFFSET		0x84
++#define CPP_PATH0_SC_OUT_TRIM_OFFSET_X_MASK		(0x3FFF << 16)
++#define CPP_PATH0_SC_OUT_TRIM_OFFSET_Y_MASK		0x3FFF
 +
-+#define CPP_PATH0_CFG8                  0x78
-+#define CPP_PATH0_BP_DES_OFFSET_X_MASK  (0x3FFF << 16)
-+#define CPP_PATH0_BP_DES_OFFSET_Y_MASK  0x3FFF
++#define CPP_PATH0_SC_OUT_TRIM_SIZE	0x88
++#define CPP_PATH0_SC_OUT_TRIM_HEIGHT_MASK		(0x3FFF << 16)
++#define CPP_PATH0_SC_OUT_TRIM_WIDTH_MASK		0x3FFF
 +
-+#define CPP_PATH0_SC_IN_TRIM_OFFSET             0x7C
-+#define CPP_PATH0_SC_IN_TRIM_OFFSET_X_MASK      (0x3FFF << 16)
-+#define CPP_PATH0_SC_IN_TRIM_OFFSET_Y_MASK      0x3FFF
++#define CPP_PATH0_BP_TRIM_OFFSET		0x8C
++#define CPP_PATH0_BP_TRIM_OFFSET_X_MASK		(0x3FFF << 16)
++#define CPP_PATH0_BP_TRIM_OFFSET_Y_MASK		0x3FFF
 +
-+#define CPP_PATH0_SC_IN_TRIM_SIZE               0x80
-+#define CPP_PATH0_SC_IN_TRIM_HEIGHT_MASK        (0x3FFF << 16)
-+#define CPP_PATH0_SC_IN_TRIM_WIDTH_MASK         0x3FFF
++#define CPP_PATH0_BP_TRIM_SIZE	0x90
++#define CPP_PATH0_BP_TRIM_HEIGHT_MASK		(0x3FFF << 16)
++#define CPP_PATH0_BP_TRIM_WIDTH_MASK		0x3FFF
 +
-+#define CPP_PATH0_SC_OUT_TRIM_OFFSET            0x84
-+#define CPP_PATH0_SC_OUT_TRIM_OFFSET_X_MASK     (0x3FFF << 16)
-+#define CPP_PATH0_SC_OUT_TRIM_OFFSET_Y_MASK     0x3FFF
++#define CPP_PATH0_SC_FULL_IN_SIZE	0x94
++#define CPP_PATH0_SC_FULL_IN_HEIGHT_MASK		(0x3FFF << 16)
++#define CPP_PATH0_SC_FULL_IN_WIDTH_MASK		0x3FFF
 +
-+#define CPP_PATH0_SC_OUT_TRIM_SIZE              0x88
-+#define CPP_PATH0_SC_OUT_TRIM_HEIGHT_MASK       (0x3FFF << 16)
-+#define CPP_PATH0_SC_OUT_TRIM_WIDTH_MASK        0x3FFF
++#define CPP_PATH0_SC_FULL_OUT_SIZE	0x98
++#define CPP_PATH0_SC_FULL_OUT_HEIGHT_MASK		(0x3FFF << 16)
++#define CPP_PATH0_SC_FULL_OUT_WIDTH_MASK		0x3FFF
 +
-+#define CPP_PATH0_BP_TRIM_OFFSET                0x8C
-+#define CPP_PATH0_BP_TRIM_OFFSET_X_MASK         (0x3FFF << 16)
-+#define CPP_PATH0_BP_TRIM_OFFSET_Y_MASK         0x3FFF
++#define CPP_PATH0_SC_SLICE_IN_SIZE	0x9C
++#define CPP_PATH0_SC_SLICE_IN_HEIGHT_MASK		(0x3FFF << 16)
++#define CPP_PATH0_SC_SLICE_IN_WIDTH_MASK		0x3FFF
 +
-+#define CPP_PATH0_BP_TRIM_SIZE                  0x90
-+#define CPP_PATH0_BP_TRIM_HEIGHT_MASK           (0x3FFF << 16)
-+#define CPP_PATH0_BP_TRIM_WIDTH_MASK            0x3FFF
++#define CPP_PATH0_SC_SLICE_OUT_SIZE	0xA0
++#define CPP_PATH0_SC_SLICE_OUT_HEIGHT_MASK		(0x3FFF << 16)
++#define CPP_PATH0_SC_SLICE_OUT_WIDTH_MASK		0x3FFF
 +
-+#define CPP_PATH0_SC_FULL_IN_SIZE               0x94
-+#define CPP_PATH0_SC_FULL_IN_HEIGHT_MASK        (0x3FFF << 16)
-+#define CPP_PATH0_SC_FULL_IN_WIDTH_MASK         0x3FFF
++#define CPP_PATH0_SC_Y_HOR_INI_PHASE	0xA4
++#define CPP_PATH0_SC_Y_HOR_INI_PHASE_INT	(0xF << 16)
++#define CPP_PATH0_SC_Y_HOR_INI_PHASE_FRAC	0x1FFF
 +
-+#define CPP_PATH0_SC_FULL_OUT_SIZE              0x98
-+#define CPP_PATH0_SC_FULL_OUT_HEIGHT_MASK       (0x3FFF << 16)
-+#define CPP_PATH0_SC_FULL_OUT_WIDTH_MASK        0x3FFF
++#define CPP_PATH0_SC_UV_HOR_INI_PHASE	0xA8
++#define CPP_PATH0_SC_UV_HOR_INI_PHASE_INT	(0xF << 16)
++#define CPP_PATH0_SC_UV_HOR_INI_PHASE_FRAC	0x1FFF
 +
-+#define CPP_PATH0_SC_SLICE_IN_SIZE              0x9C
-+#define CPP_PATH0_SC_SLICE_IN_HEIGHT_MASK       (0x3FFF << 16)
-+#define CPP_PATH0_SC_SLICE_IN_WIDTH_MASK        0x3FFF
++#define CPP_PATH0_SC_Y_VER_INI_PHASE	0xAC
++#define CPP_PATH0_SC_Y_VER_INI_PHASE_INT	(0xF << 16)
++#define CPP_PATH0_SC_Y_VER_INI_PHASE_FRAC	0x1FFF
 +
-+#define CPP_PATH0_SC_SLICE_OUT_SIZE             0xA0
-+#define CPP_PATH0_SC_SLICE_OUT_HEIGHT_MASK      (0x3FFF << 16)
-+#define CPP_PATH0_SC_SLICE_OUT_WIDTH_MASK       0x3FFF
++#define CPP_PATH0_SC_UV_VER_INI_PHASE	0xB0
++#define CPP_PATH0_SC_UV_VER_INI_PHASE_INT	(0xF << 16)
++#define CPP_PATH0_SC_UV_VER_INI_PHASE_FRAC	0x1FFF
 +
-+#define CPP_PATH0_SC_Y_HOR_INI_PHASE            0xA4
-+#define CPP_PATH0_SC_Y_HOR_INI_PHASE_INT        (0xF << 16)
-+#define CPP_PATH0_SC_Y_HOR_INI_PHASE_FRAC       0x1FFF
++#define CPP_PATH0_SC_TAP	0xB4
++#define CPP_PATH0_Y_VER_TAP		(0xF << 5)
++#define CPP_PATH0_UV_VER_TAP	0x1F
++//cpp regulate reg,maybe used later
++#define CPP_PATH0_SC_YUV_REGULATE_0	0xC0
++#define CPP_PATH0_SC_YUV_REGULATE_1	0xC4
++#define CPP_PATH0_SC_YUV_REGULATE_2	0xC8
++#define CPP_PATH0_BP_YUV_REGULATE_0	0xD0
++#define CPP_PATH0_BP_YUV_REGULATE_1	0xD4
++#define CPP_PATH0_BP_YUV_REGULATE_2	0xD8
 +
-+#define CPP_PATH0_SC_UV_HOR_INI_PHASE           0xA8
-+#define CPP_PATH0_SC_UV_HOR_INI_PHASE_INT       (0xF << 16)
-+#define CPP_PATH0_SC_UV_HOR_INI_PHASE_FRAC      0x1FFF
++//ROTATION--------------------|>
++#define CPP_ROTATION_SRC_ADDR            0x100
++#define CPP_ROTATION_DES_ADDR            0x104
++#define CPP_ROTATION_IMG_SIZE            0x108
++#define CPP_ROTATION_SRC_PITCH           0x10C
++#define CPP_ROTATION_OFFSET_START        0x110
++#define CPP_ROTATION_PATH_CFG            0x114
++#define CPP_ROT_UV_MODE_BIT              (1 << 4)
++#define CPP_ROT_MODE_MASK                (3 << 2)
++#define CPP_ROT_PIXEL_FORMAT_BIT         (3 << 0)
++//DMA
++#define CPP_DMA_SRC_ADDR                 0x180
++#define CPP_DMA_DES_ADDR                 0x184
++#define CPP_DMA_CFG                      0x188
++#define CPP_DMA_TOTAL_NUM_MASK           0xFFFFF
 +
-+#define CPP_PATH0_SC_Y_VER_INI_PHASE            0xAC
-+#define CPP_PATH0_SC_Y_VER_INI_PHASE_INT        (0xF << 16)
-+#define CPP_PATH0_SC_Y_VER_INI_PHASE_FRAC       0x1FFF
++#define CPP_END                          0x200
 +
-+#define CPP_PATH0_SC_UV_VER_INI_PHASE           0xB0
-+#define CPP_PATH0_SC_UV_VER_INI_PHASE_INT       (0xF << 16)
-+#define CPP_PATH0_SC_UV_VER_INI_PHASE_FRAC      0x1FFF
++#define CPP_MMU_EN                       0x0200
++#define MMU_PPN_RANGE1                   0x0240
++#define MMU_PPN_RANGE2                   0x0248
 +
-+#define CPP_PATH0_SC_TAP                        0xB4
-+#define CPP_PATH0_Y_VER_TAP                     (0xF << 5)
-+#define CPP_PATH0_UV_VER_TAP                    0x1F
++#define CPP_MMU_PT_UPDATE_QOS            0x0234
++#define CPP_MMU_PT_UPDATE_QOS_MASK       (0xF << 0)
 +
-+#define CPP_PATH0_SC_YUV_REGULATE_0             0xC0
-+#define CPP_PATH0_SC_YUV_REGULATE_1             0xC4
-+#define CPP_PATH0_SC_YUV_REGULATE_2             0xC8
-+#define CPP_PATH0_BP_YUV_REGULATE_0             0xD0
-+#define CPP_PATH0_BP_YUV_REGULATE_1             0xD4
-+#define CPP_PATH0_BP_YUV_REGULATE_2             0xD8
++//coef
++#define PATH0_LUMA_H_COEFF_BASE_ADDR 		0x0400
++#define PATH0_LUMA_H_COEFF_NUM 			32
 +
-+#define CPP_ROTATION_SRC_ADDR                   0x100
-+#define CPP_ROTATION_DES_ADDR                   0x104
-+#define CPP_ROTATION_IMG_SIZE                   0x108
-+#define CPP_ROTATION_SRC_PITCH                  0x10C
-+#define CPP_ROTATION_OFFSET_START               0x110
-+#define CPP_ROTATION_PATH_CFG                   0x114
-+#define CPP_ROT_UV_MODE_BIT                     (1 << 4)
-+#define CPP_ROT_MODE_MASK                       (3 << 2)
-+#define CPP_ROT_PIXEL_FORMAT_BIT                (3 << 0)
++#define PATH0_CHROMA_H_COEFF_BASE_ADDR 		0x0480
++#define PATH0_CHROMA_H_COEFF_NUM 			16
 +
-+#define CPP_DMA_SRC_ADDR                        0x180
-+#define CPP_DMA_DES_ADDR                        0x184
-+#define CPP_DMA_CFG                             0x188
-+#define CPP_DMA_TOTAL_NUM_MASK                  0xFFFFF
-+
-+#define CPP_END                                 0x200
-+
-+#define CPP_MMU_EN                              0x0200
-+#define MMU_PPN_RANGE1                          0x0240
-+#define MMU_PPN_RANGE2                          0x0248
-+
-+#define CPP_MMU_PT_UPDATE_QOS                   0x0234
-+#define CPP_MMU_PT_UPDATE_QOS_MASK              (0xF << 0)
-+
-+#define PATH0_LUMA_H_COEFF_BASE_ADDR            0x0400
-+#define PATH0_LUMA_H_COEFF_NUM                  32
-+
-+#define PATH0_CHROMA_H_COEFF_BASE_ADDR          0x0480
-+#define PATH0_CHROMA_H_COEFF_NUM                16
-+
-+#define PATH0_V_COEFF_BASE_ADDR                 0x04F0
-+#define PATH0_V_COEFF_NUM                       132
++#define PATH0_V_COEFF_BASE_ADDR				0x04F0
++#define PATH0_V_COEFF_NUM 						132
 +#endif
 diff --git a/drivers/misc/sprd_camera/cpp/dma_drv.c b/drivers/misc/sprd_camera/cpp/dma_drv.c
 new file mode 100644
-index 000000000..861a2e06d
+index 000000000..17196f3b8
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/cpp/dma_drv.c
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,243 @@
 +/*
 + * Copyright (C) 2020-2021 UNISOC Communications Inc.
 + *
@@ -126011,10 +126889,10 @@ index 000000000..861a2e06d
 +#include <linux/of.h>
 +#include <linux/of_device.h>
 +#include <linux/regmap.h>
++#include "sprd_cpp.h"
 +
 +#include "cpp_common.h"
 +#include "cpp_reg.h"
-+#include "sprd_cpp.h"
 +#include "dma_drv.h"
 +
 +#define DMA_ADDR_ALIGN 0x07
@@ -126033,7 +126911,6 @@ index 000000000..861a2e06d
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
 +	spin_lock_irqsave(p->hw_lock, flags);
 +	CPP_REG_OWR(CPP_PATH_EB, CPP_DMA_EB_BIT);
 +	spin_unlock_irqrestore(p->hw_lock, flags);
@@ -126047,7 +126924,6 @@ index 000000000..861a2e06d
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
 +	spin_lock_irqsave(p->hw_lock, flags);
 +	CPP_REG_AWR(CPP_PATH_EB, ~CPP_DMA_EB_BIT);
 +	spin_unlock_irqrestore(p->hw_lock, flags);
@@ -126061,7 +126937,6 @@ index 000000000..861a2e06d
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
 +	spin_lock_irqsave(p->hw_lock, flags);
 +	CPP_REG_OWR(CPP_PATH_START, CPP_DMA_START_BIT);
 +	spin_unlock_irqrestore(p->hw_lock, flags);
@@ -126075,7 +126950,6 @@ index 000000000..861a2e06d
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
 +	spin_lock_irqsave(p->hw_lock, flags);
 +	CPP_REG_AWR(CPP_PATH_START, ~CPP_DMA_START_BIT);
 +	spin_unlock_irqrestore(p->hw_lock, flags);
@@ -126087,16 +126961,16 @@ index 000000000..861a2e06d
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
-+#ifdef DMA_DRV_DEBUG
-+	CPP_TRACE("DMA:\n");
-+	CPP_TRACE("dma total num %d\n", parm->total_num);
-+	CPP_TRACE("src mfd %u y:u:v 0x%x 0x%x 0x%x\n",
++
++	pr_debug("DMA:\n");
++	pr_debug("dma total num %d\n", parm->total_num);
++	pr_debug("src mfd %u y:u:v 0x%x 0x%x 0x%x\n",
 +		parm->input_addr.mfd[0],
 +		parm->input_addr.y, parm->input_addr.u, parm->input_addr.v);
-+	CPP_TRACE("dst mfd %u y:u:v 0x%x 0x%x 0x%x\n",
++	pr_debug("dst mfd %u y:u:v 0x%x 0x%x 0x%x\n",
 +		parm->output_addr.mfd[0],
 +		parm->output_addr.y, parm->output_addr.u, parm->output_addr.v);
-+#endif
++
 +	if ((parm->input_addr.y & DMA_ADDR_ALIGN) ||
 +		(parm->input_addr.u & DMA_ADDR_ALIGN) ||
 +		(parm->input_addr.v & DMA_ADDR_ALIGN) ||
@@ -126122,7 +126996,7 @@ index 000000000..861a2e06d
 +	int ret = 0;
 +
 +	if (!parm || !p) {
-+		pr_err("fail to get valid input parm %p p %p\n", parm, p);
++		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
 +
@@ -126168,9 +127042,8 @@ index 000000000..861a2e06d
 +
 +	pr_debug("iommu_dma_src:0x%x\n", p->dma_dst_addr);
 +	pr_debug("iommu_dma_dst:0x%x\n", p->dma_src_addr);
-+	pr_debug("iommu_total_num:%d\n", p->total_num);
 +
-+	return ret;
++	return 0;
 +}
 +
 +static int sprd_dmadrv_parm_set(struct dma_drv_private *p)
@@ -126188,6 +127061,7 @@ index 000000000..861a2e06d
 +
 +	CPP_REG_WR(CPP_DMA_SRC_ADDR, p->dma_src_addr);
 +	CPP_REG_WR(CPP_DMA_DES_ADDR, p->dma_dst_addr);
++
 +	CPP_REG_WR(CPP_DMA_CFG, p->total_num & CPP_DMA_TOTAL_NUM_MASK);
 +
 +	return 0;
@@ -126202,7 +127076,6 @@ index 000000000..861a2e06d
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
-+
 +	sprd_dmadrv_dev_stop(p);
 +	sprd_dmadrv_dev_enable(p);
 +
@@ -126225,7 +127098,6 @@ index 000000000..861a2e06d
 +	}
 +
 +	sprd_dmadrv_dev_start(p);
-+
 +	return ret;
 +}
 +
@@ -126235,7 +127107,6 @@ index 000000000..861a2e06d
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
 +	sprd_dmadrv_dev_stop(p);
 +	udelay(1);
 +	sprd_dmadrv_dev_disable(p);
@@ -126288,10 +127159,10 @@ index 000000000..2c0028e4f
 +#endif
 diff --git a/drivers/misc/sprd_camera/cpp/rot_drv.c b/drivers/misc/sprd_camera/cpp/rot_drv.c
 new file mode 100644
-index 000000000..2556424a1
+index 000000000..c29bba000
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/cpp/rot_drv.c
-@@ -0,0 +1,322 @@
+@@ -0,0 +1,342 @@
 +/*
 + * Copyright (C) 2020-2021 UNISOC Communications Inc.
 + *
@@ -126311,13 +127182,14 @@ index 000000000..2556424a1
 +#include <linux/of.h>
 +#include <linux/of_device.h>
 +#include <linux/regmap.h>
++#include "sprd_cpp.h"
 +
 +#include "cpp_common.h"
 +#include "cpp_reg.h"
-+#include "sprd_cpp.h"
 +#include "rot_drv.h"
 +
 +#define ROT_ADDR_ALIGN 0x07
++
 +
 +#ifdef pr_fmt
 +#undef pr_fmt
@@ -126338,7 +127210,8 @@ index 000000000..2556424a1
 +	ROT_DATA_FORMAT_MAX
 +};
 +
-+static int sprd_rotdrv_rot_format_get(struct sprd_cpp_rot_cfg_parm *parm)
++static int sprd_rotdrv_rot_format_get(
++	struct sprd_cpp_rot_cfg_parm *parm)
 +{
 +	unsigned int fmt = ROT_ONE_BYTE;
 +
@@ -126363,20 +127236,21 @@ index 000000000..2556424a1
 +	return fmt;
 +}
 +
-+int sprd_rot_drv_parm_check(struct sprd_cpp_rot_cfg_parm *parm)
++int sprd_rot_drv_parm_check(
++	struct sprd_cpp_rot_cfg_parm *parm)
 +{
 +	if (!parm) {
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
-+#ifdef ROT_DRV_DEBUG
-+	CPP_TRACE("format %d angle %d w %d h %d\n",
++
++	pr_debug("format %d angle %d w %d h %d\n",
 +		parm->format, parm->angle, parm->size.w, parm->size.h);
-+	CPP_TRACE("src mfd %u y:u:v 0x%x 0x%x 0x%x\n", parm->src_addr.mfd[0],
++	pr_debug("src mfd %u y:u:v 0x%x 0x%x 0x%x\n", parm->src_addr.mfd[0],
 +		parm->src_addr.y, parm->src_addr.u, parm->src_addr.v);
-+	CPP_TRACE("dst mfd %u y:u:v 0x%x 0x%x 0x%x\n", parm->dst_addr.mfd[0],
++	pr_debug("dst mfd %u y:u:v 0x%x 0x%x 0x%x\n", parm->dst_addr.mfd[0],
 +		parm->dst_addr.y, parm->dst_addr.u, parm->dst_addr.v);
-+#endif
++
 +	if ((parm->src_addr.y & ROT_ADDR_ALIGN) ||
 +		(parm->src_addr.u & ROT_ADDR_ALIGN) ||
 +		(parm->src_addr.v & ROT_ADDR_ALIGN) ||
@@ -126389,12 +127263,14 @@ index 000000000..2556424a1
 +
 +	if (parm->format != ROT_YUV422 && parm->format != ROT_YUV420 &&
 +		parm->format != ROT_RGB888) {
-+		pr_err("fail to get invalid image format %d\n", parm->format);
++		pr_err("fail to get invalid image format %d\n",
++			parm->format);
 +		return -EINVAL;
 +	}
 +
 +	if (parm->angle > ROT_MIRROR) {
-+		pr_err("fail to get invalid rotation angle %d\n", parm->angle);
++		pr_err("fail to get invalid rotation angle %d\n",
++			parm->angle);
 +		return -EINVAL;
 +	}
 +
@@ -126421,7 +127297,7 @@ index 000000000..2556424a1
 +	case ROT_YUV420:
 +		ret = 0;
 +		break;
-+	case ROT_RGB888:
++	case ROT_RGB565:
 +		ret = 1;
 +		break;
 +	default:
@@ -126437,13 +127313,17 @@ index 000000000..2556424a1
 +{
 +	int ret = 0;
 +
-+	if (!parm || !p) {
++	if (!parm || !p || parm->src_addr.mfd[0] == 0 ||
++			parm->src_addr.mfd[1] == 0 ||
++			parm->dst_addr.mfd[0] == 0 ||
++			parm->dst_addr.mfd[1] == 0) {
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
 +
 +	memcpy((void *)&p->cfg_parm, (void *)parm,
 +		sizeof(struct sprd_cpp_rot_cfg_parm));
++#ifndef HAPS_TEST
 +	memcpy(p->iommu_src.mfd, parm->src_addr.mfd,
 +		sizeof(parm->src_addr.mfd));
 +	memcpy(p->iommu_dst.mfd, parm->dst_addr.mfd,
@@ -126478,11 +127358,14 @@ index 000000000..2556424a1
 +	}
 +	p->rot_src_addr = p->iommu_src.iova[0];
 +	p->rot_dst_addr = p->iommu_dst.iova[0];
-+	p->uv_mode = ROT_UV420;
++#else
++	p->rot_src_addr = p->cfg_parm.src_addr.y;
++	p->rot_dst_addr = p->cfg_parm.dst_addr.y;
++#endif
 +	p->rot_fmt = sprd_rotdrv_rot_format_get(parm);
++	p->uv_mode = ROT_UV420;
 +	p->rot_size.w = parm->size.w;
 +	p->rot_size.h = parm->size.h;
-+	p->rot_mode = parm->angle;
 +	p->rot_endian = 0x5;
 +
 +	return ret;
@@ -126494,8 +127377,13 @@ index 000000000..2556424a1
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
++#ifndef HAPS_TEST
 +	p->rot_src_addr = p->iommu_src.iova[1];
 +	p->rot_dst_addr = p->iommu_dst.iova[1];
++#else
++	p->rot_src_addr = p->cfg_parm.src_addr.u;
++	p->rot_dst_addr = p->cfg_parm.dst_addr.u;
++#endif
 +	p->rot_size.w >>= 0x01;
 +	p->rot_fmt = ROT_TWO_BYTES;
 +
@@ -126543,7 +127431,6 @@ index 000000000..2556424a1
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
 +	spin_lock_irqsave(p->hw_lock, flags);
 +	CPP_REG_OWR(CPP_PATH_START, CPP_ROT_START_BIT);
 +	spin_unlock_irqrestore(p->hw_lock, flags);
@@ -126557,7 +127444,6 @@ index 000000000..2556424a1
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
 +	spin_lock_irqsave(p->hw_lock, flags);
 +	CPP_REG_AWR(CPP_PATH_START, ~CPP_ROT_START_BIT);
 +	spin_unlock_irqrestore(p->hw_lock, flags);
@@ -126569,13 +127455,15 @@ index 000000000..2556424a1
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
 +	sprd_rotdrv_dev_stop(p);
 +	sprd_rotdrv_dev_enable(p);
++	pr_debug("src_addr 0x%x, dsr_addr 0x%x\n", p->rot_src_addr,
++			p->rot_dst_addr);
++	pr_debug("rot io_base 0x%lx\n", (unsigned long)p->io_base);
 +	CPP_REG_WR(CPP_ROTATION_SRC_ADDR, p->rot_src_addr);
 +	CPP_REG_WR(CPP_ROTATION_DES_ADDR, p->rot_dst_addr);
 +
-+	CPP_TRACE("rot:src addr:0x%x, dst addr:0x%x\n",
++	pr_debug("rot:src addr:0x%x, dst addr:0x%x\n",
 +			p->rot_src_addr, p->rot_dst_addr);
 +
 +	CPP_REG_WR(CPP_ROTATION_OFFSET_START, 0x0);
@@ -126587,13 +127475,14 @@ index 000000000..2556424a1
 +	CPP_REG_OWR(CPP_ROTATION_PATH_CFG, ((p->uv_mode & 0x1) << 4));
 +
 +	CPP_REG_AWR(CPP_ROTATION_PATH_CFG, (~CPP_ROT_MODE_MASK));
-+	CPP_REG_OWR(CPP_ROTATION_PATH_CFG, ((p->rot_mode & 0x3) << 2));
++	CPP_REG_OWR(CPP_ROTATION_PATH_CFG, ((p->cfg_parm.angle & 0x3) << 2));
 +
 +	CPP_REG_AWR(CPP_ROTATION_PATH_CFG, (~CPP_ROT_PIXEL_FORMAT_BIT));
 +	CPP_REG_OWR(CPP_ROTATION_PATH_CFG, ((p->rot_fmt & 0x3) << 0));
 +
 +	CPP_REG_AWR(CPP_AXIM_CHN_SET, (~CPP_PATH1_ENDIAN));
-+	CPP_REG_WR(CPP_AXIM_CHN_SET, (CPP_PATH1_ENDIAN & (p->rot_endian << 8)));
++	CPP_REG_WR(CPP_AXIM_CHN_SET, (CPP_PATH1_ENDIAN &
++			(p->rot_endian << 8)));
 +
 +	CPP_REG_MWR(CPP_AXIM_CHN_SET, CPP_AXIM_CHN_SET_QOS_MASK, (0x1 << 24));
 +	CPP_REG_MWR(CPP_MMU_PT_UPDATE_QOS, CPP_MMU_PT_UPDATE_QOS_MASK, 0x1);
@@ -126611,15 +127500,17 @@ index 000000000..2556424a1
 +	sprd_rotdrv_dev_stop(p);
 +	udelay(1);
 +	sprd_rotdrv_dev_disable(p);
++#ifndef HAPS_TEST
 +	sprd_cpp_core_free_addr(&p->iommu_src);
 +	sprd_cpp_core_free_addr(&p->iommu_dst);
++#endif
 +}
 diff --git a/drivers/misc/sprd_camera/cpp/rot_drv.h b/drivers/misc/sprd_camera/cpp/rot_drv.h
 new file mode 100644
-index 000000000..42245d19a
+index 000000000..c19e7935f
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/cpp/rot_drv.h
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,46 @@
 +/*
 + * Copyright (C) 2020-2021 UNISOC Communications Inc.
 + *
@@ -126643,7 +127534,6 @@ index 000000000..42245d19a
 +	spinlock_t *hw_lock;
 +	unsigned int rot_fmt;
 +	unsigned int uv_mode;
-+	unsigned int rot_mode;
 +	unsigned int rot_src_addr;
 +	unsigned int rot_dst_addr;
 +	struct sprd_cpp_size rot_size;
@@ -126656,8 +127546,10 @@ index 000000000..42245d19a
 +	void *priv;
 +};
 +
-+int sprd_rot_drv_parm_check(struct sprd_cpp_rot_cfg_parm *parm);
-+int sprd_rot_drv_is_end(struct sprd_cpp_rot_cfg_parm *parm);
++int sprd_rot_drv_parm_check(
++	struct sprd_cpp_rot_cfg_parm *parm);
++int sprd_rot_drv_is_end(
++	struct sprd_cpp_rot_cfg_parm *parm);
 +int sprd_rot_drv_y_parm_set(
 +	struct sprd_cpp_rot_cfg_parm *parm, struct rot_drv_private *p);
 +void sprd_rot_drv_uv_parm_set(struct rot_drv_private *p);
@@ -126667,10 +127559,10 @@ index 000000000..42245d19a
 +#endif
 diff --git a/drivers/misc/sprd_camera/cpp/scale_drv.c b/drivers/misc/sprd_camera/cpp/scale_drv.c
 new file mode 100644
-index 000000000..d4f960ad6
+index 000000000..0f39f574a
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/cpp/scale_drv.c
-@@ -0,0 +1,1092 @@
+@@ -0,0 +1,1186 @@
 +/*
 + * Copyright (C) 2020-2021 UNISOC Communications Inc.
 + *
@@ -126690,15 +127582,15 @@ index 000000000..d4f960ad6
 +#include <linux/of.h>
 +#include <linux/of_device.h>
 +#include <linux/semaphore.h>
++#include "sprd_cpp.h"
 +
 +#include "cpp_common.h"
 +#include "cpp_reg.h"
 +#include "cpp_core.h"
-+#include "sprd_cpp.h"
 +#include "scale_drv.h"
 +
-+#define PATH0_ADDR_ALIGN                        0x07
-+#define SCALE_LOWEST_ADDR                       0x800
++#define PATH0_ADDR_ALIGN						0x07
++#define SCALE_LOWEST_ADDR						0x800
 +#define SCALE_ADDR_INVALID(addr) \
 +	((unsigned long)(addr) < SCALE_LOWEST_ADDR)
 +#define SCALE_YUV_ADDR_INVALID(y, u, v) \
@@ -126706,33 +127598,33 @@ index 000000000..d4f960ad6
 +	SCALE_ADDR_INVALID(u) && \
 +	SCALE_ADDR_INVALID(v))
 +
-+#define SCALE_FRAME_WIDTH_MAX                   8192
-+#define SCALE_FRAME_HEIGHT_MAX                  8192
-+#define SCALE_FRAME_WIDTH_MIN                   64
-+#define SCALE_FRAME_HEIGHT_MIN                  32
-+#define BP_TRIM_SIZE_MIN                        32
-+#define BP_TRIM_SIZE_MAX                        8192
-+#define SCALE_WIDTH_MIN                         64
-+#define SCALE_HEIGHT_MIN                        32
-+#define SCALE_SLICE_OUT_WIDTH_MAX               2400
-+#define SCALE_FRAME_OUT_WIDTH_MAX               768
-+#define SCALE_SC_COEFF_MAX                      4
-+#define SCALE_SC_COEFF_MID                      4
-+#define SCALE_DECI_FAC_MAX                      8
-+#define SCALE_PIXEL_ALIGNED                     4
-+#define NORMAL_CLK_DOMAIN                       0
-+#define COEFF_CLK_DOMAIN                        1
-+#define ALIGNED_DOWN_2(w)                       ((w) & ~(2 - 1))
-+#define ALIGNED_DOWN_4(w)                       ((w) & ~(4 - 1))
-+#define ALIGNED_DOWN_8(w)                       ((w) & ~(8 - 1))
-+#define ALIGNED_DOWN_16(w)                      ((w) & ~(16 - 1))
-+#define SCALE_WR_COEFF(addr, value) \
++#define SCALE_FRAME_WIDTH_MAX					8192
++#define SCALE_FRAME_HEIGHT_MAX					8192
++#define SCALE_FRAME_WIDTH_MIN					64
++#define SCALE_FRAME_HEIGHT_MIN					32
++#define BP_TRIM_SIZE_MIN						32
++#define BP_TRIM_SIZE_MAX						8192
++#define SCALE_WIDTH_MIN							64
++#define SCALE_HEIGHT_MIN						32
++#define SCALE_SLICE_OUT_WIDTH_MAX				2048
++#define SCALE_FRAME_OUT_WIDTH_MAX				768
++#define SCALE_SC_COEFF_MAX						4
++#define SCALE_SC_COEFF_MID						4
++#define SCALE_DECI_FAC_MAX						8
++#define SCALE_PIXEL_ALIGNED						4
++#define NORMAL_CLK_DOMAIN						0
++#define COEFF_CLK_DOMAIN						1
++#define ALIGNED_DOWN_2(w)		((w) & ~(2 - 1))
++#define ALIGNED_DOWN_4(w)		((w) & ~(4 - 1))
++#define ALIGNED_DOWN_8(w)		((w) & ~(8 - 1))
++#define ALIGNED_DOWN_16(w)		((w) & ~(16 - 1))
++#define SCALE_WR_COEFF(addr, value)	\
 +	CPP_REG_WR(addr, value & 0x3ffff)
 +
-+#define MOD(x, a)      (x % a)
-+#define MOD2(x)        (x % 2)
++#define MOD(x, a) (x % a)
++#define MOD2(x)	(x % 2)
 +#define OSIDE(x, a, b) ((x < a) || (x > b))
-+#define CMP(x, a, b)   (x < (a + b))
++#define CMP(x, a, b) (x < (a + b))
 +
 +#ifdef CPP_DEBUG
 +#undef CPP_DEBUG
@@ -126745,7 +127637,8 @@ index 000000000..d4f960ad6
 +#define pr_fmt(fmt) "SCALE_DRV: %d %d %s : "\
 +	fmt, current->pid, __LINE__, __func__
 +
-+void sprd_scale_drv_dev_stop(struct scale_drv_private *p)
++void sprd_scaledrv_stop(
++	struct scale_drv_private *p)
 +{
 +	unsigned long flags = 0;
 +
@@ -126754,7 +127647,8 @@ index 000000000..d4f960ad6
 +	spin_unlock_irqrestore(p->hw_lock, flags);
 +}
 +
-+void sprd_scale_drv_dev_start(struct scale_drv_private *p)
++void sprd_scaledrv_start(
++	struct scale_drv_private *p)
 +{
 +	unsigned long flags = 0;
 +
@@ -126763,250 +127657,248 @@ index 000000000..d4f960ad6
 +	spin_unlock_irqrestore(p->hw_lock, flags);
 +}
 +
-+static int sprd_scaledrv_slice_param_check(struct scale_drv_private *p)
++int sprd_scaledrv_slice_param_check(
++	struct scale_drv_private *p)
 +{
++	/* pitch check */
++	pr_debug("srcpitch%d,rect%d,%d,%d,%d,infmt%d,inend%d,%d,scdespi%d\n",
++	p->src_pitch, p->src_rect.x, p->src_rect.y,
++	p->src_rect.w, p->src_rect.h, p->input_fmt,
++	p->input_endian, p->input_uv_endian, p->sc_des_pitch);
++	pr_debug("scdesrect%d,%d,%d,%d,bpp%d,rec%d,%d,%d,%d,hor%dver%d,ofmt%d\n",
++	p->sc_des_rect.x, p->sc_des_rect.y, p->sc_des_rect.w,
++	p->sc_des_rect.h, p->bp_des_pitch, p->bp_des_rect.x,
++	p->bp_des_rect.y, p->bp_des_rect.w, p->bp_des_rect.h,
++	p->hor_deci, p->ver_deci, p->sc_output_fmt);
 +	if (p->src_pitch > SCALE_FRAME_WIDTH_MAX ||
 +		MOD(p->src_pitch, 8) != 0 ||
 +		CMP(p->src_pitch, p->src_rect.w, p->src_rect.x) ||
-+		OSIDE(p->src_pitch,
-+			SCALE_FRAME_WIDTH_MIN, SCALE_FRAME_WIDTH_MAX)) {
-+		pr_err("fail to checkpitch %d\n", p->src_pitch);
++		OSIDE(p->src_pitch, SCALE_FRAME_WIDTH_MIN,
++		SCALE_FRAME_WIDTH_MAX)) {
++		pr_err("fail to get valid src pitch %d\n",
++			p->src_pitch);
 +		return -1;
 +	}
 +	if (MOD(p->sc_des_pitch, 8) != 0 ||
 +		OSIDE(p->sc_des_pitch, SCALE_FRAME_WIDTH_MIN,
-+			SCALE_FRAME_HEIGHT_MAX) ||
++		SCALE_FRAME_HEIGHT_MAX) ||
 +		CMP(p->sc_des_pitch, p->sc_des_rect.w, p->sc_des_rect.x)) {
-+		pr_err("fail to check sc des pitch %d\n", p->sc_des_pitch);
++		pr_err("fail to get valid sc des pitch %d\n",
++			p->sc_des_pitch);
 +		return -1;
 +	}
 +	if ((p->bp_en == 1) && (MOD(p->bp_des_pitch, 8) != 0 ||
 +		OSIDE(p->bp_des_pitch, BP_TRIM_SIZE_MIN, BP_TRIM_SIZE_MAX) ||
 +		CMP(p->bp_des_pitch, p->bp_des_rect.w, p->bp_des_rect.x))) {
-+		pr_err("fail to check bp des pitch %d\n", p->bp_des_pitch);
++		pr_err("fail to get valid bp des pitch %d\n",
++			p->bp_des_pitch);
 +		return -1;
 +	}
++	/* input rect check */
 +	if (OSIDE(p->src_rect.w, SCALE_FRAME_WIDTH_MIN,
 +		SCALE_FRAME_WIDTH_MAX) ||
-+		OSIDE(p->src_rect.h,
-+			SCALE_FRAME_HEIGHT_MIN, SCALE_FRAME_HEIGHT_MAX)) {
-+		pr_err("fail to check src_rec.h %d\n", p->src_rect.h);
++		OSIDE(p->src_rect.h, SCALE_FRAME_HEIGHT_MIN,
++		SCALE_FRAME_HEIGHT_MAX)) {
++		pr_err("input rect.wh check failed\n");
 +		return -1;
 +	}
 +	if (p->src_rect.w % (2 << p->hor_deci) != 0) {
-+		pr_err("fail to check src_rect.w %d\n", p->src_rect.w);
++		pr_err("fail to get valid src_rect.w %d\n",
++			p->src_rect.w);
 +		return -1;
 +	}
 +	if ((p->input_fmt == SCALE_YUV420) &&
-+		(p->src_rect.h % (2 << 0) != 0)) {
-+		pr_err("fail to check src_rect.h %d\n", p->src_rect.h);
++		(p->src_rect.h % (2 << p->ver_deci) != 0)) {
++		pr_err("fail to get valid src_rect.h %d\n",
++			p->src_rect.h);
 +		return -1;
 +	}
 +	if ((p->input_fmt == SCALE_YUV422) &&
 +		(p->src_rect.h % (1 << p->ver_deci) != 0)) {
-+		pr_err("fail to check src_rect.h %d\n", p->src_rect.h);
++		pr_err("fail to get valid src_rect.h %d\n",
++			p->src_rect.h);
 +		return -1;
 +	}
 +	if (MOD2(p->src_rect.x) != 0) {
-+		pr_err("fail to check src offset x %d\n", p->src_rect.x);
++		pr_err("src_rect.x not align failed\n");
 +		return -1;
 +	}
-+	if (((p->input_fmt == SCALE_YUV420) && MOD2(p->src_rect.y) != 0) ||
++	if (((p->input_fmt == SCALE_YUV420) &&
++		MOD2(p->src_rect.y) != 0) ||
 +		((p->input_fmt == SCALE_YUV422) &&
 +		MOD(p->src_rect.y, 1) != 0)) {
-+		pr_err("fail to check src offset y %d\n", p->src_rect.y);
++		pr_err("src_rect.y align failed\n");
 +		return -1;
 +	}
++
++	/* output rect */
 +	if ((MOD2(p->sc_des_rect.w) != 0) ||
 +		OSIDE(p->sc_des_rect.w, SCALE_WIDTH_MIN,
-+			SCALE_SLICE_OUT_WIDTH_MAX) ||
++		SCALE_SLICE_OUT_WIDTH_MAX) ||
 +		OSIDE(p->sc_des_rect.h, SCALE_HEIGHT_MIN,
-+			SCALE_FRAME_WIDTH_MAX)) {
-+		pr_err("fail to check des width or height w:%d h:%d\n",
-+			p->sc_des_rect.w, p->sc_des_rect.h);
++		SCALE_FRAME_WIDTH_MAX)) {
++		pr_err("sc_des_rect.w out size failed\n");
 +		return -1;
 +	}
 +	if (((p->sc_output_fmt == SCALE_YUV420) &&
 +		MOD2(p->sc_des_rect.h) != 0) ||
 +		((p->input_fmt == SCALE_YUV422) &&
 +		MOD(p->sc_des_rect.h, 1) != 0)) {
-+		pr_err("fail to check sc_des height or align h:%d,format:%d\n",
-+			p->sc_des_rect.h, p->input_fmt);
++		pr_err("sc_des_rect.h align failed\n");
 +		return -1;
 +	}
++
 +	if (MOD2(p->sc_des_rect.x) != 0) {
-+		pr_err("fail to check sc_des align %d\n", p->sc_des_rect.x);
++		pr_err("sc_des_rect align failed\n");
 +		return -1;
 +	}
 +	if (((p->sc_output_fmt == SCALE_YUV420) &&
 +		MOD2(p->sc_des_rect.y) != 0) ||
 +		((p->sc_output_fmt == SCALE_YUV422) &&
 +		MOD(p->sc_des_rect.y, 1) != 0)) {
-+		pr_err("fail to check sc_des align h:%d,format:%d\n",
-+			p->sc_des_rect.y, p->input_fmt);
++		pr_err("sc_des_rect.y align failed\n");
 +		return -1;
 +	}
 +	if ((p->bp_en == 1) && (MOD2(p->bp_des_rect.w) != 0 ||
 +		OSIDE(p->bp_des_rect.w, BP_TRIM_SIZE_MIN,
-+			SCALE_FRAME_HEIGHT_MAX) ||
++		SCALE_FRAME_HEIGHT_MAX) ||
 +		OSIDE(p->bp_des_rect.h, BP_TRIM_SIZE_MIN,
-+			SCALE_FRAME_HEIGHT_MAX))) {
-+		pr_err("fail to check bp_des width or height %d %d\n",
-+			p->bp_des_rect.w, p->bp_des_rect.h);
++		SCALE_FRAME_HEIGHT_MAX))) {
++		pr_err("bp_des_rect.wh outsize failed\n");
 +		return -1;
 +	}
-+	if ((p->bp_en == 1) && (((p->input_fmt == SCALE_YUV420) &&
-+		MOD2(p->bp_des_rect.h) != 0) ||
-+		((p->input_fmt == SCALE_YUV422) &&
-+		MOD(p->bp_des_rect.h, 1) != 0))) {
-+		pr_err("fail to check bp_des height align h:%d,format:%d\n",
-+			p->bp_des_rect.h, p->input_fmt);
++	if ((p->bp_en == 1) &&
++			(((p->input_fmt == SCALE_YUV420) &&
++			  MOD2(p->bp_des_rect.h) != 0) ||
++			 ((p->input_fmt == SCALE_YUV422) &&
++			  MOD(p->bp_des_rect.h, 1) != 0))) {
++		pr_err("bp_des_rect.h align failed\n");
 +		return -1;
 +	}
 +	if ((p->bp_en == 1) && (MOD2(p->bp_des_rect.x) != 0 ||
-+		OSIDE(p->bp_des_rect.x, 0,
-+		SCALE_FRAME_HEIGHT_MAX) ||
-+		OSIDE(p->bp_des_rect.y, 0,
-+		SCALE_FRAME_HEIGHT_MAX))) {
-+		pr_err("fail to check bp_des offset x:%d,y:%d\n",
-+			p->bp_des_rect.x, p->bp_des_rect.y);
++				OSIDE(p->bp_des_rect.x, 0,
++					SCALE_FRAME_HEIGHT_MAX) ||
++				OSIDE(p->bp_des_rect.y, 0,
++					SCALE_FRAME_HEIGHT_MAX))) {
++		pr_err("bp_des_rect.xy outsize failed\n");
 +		return -1;
 +	}
 +	if ((p->bp_en == 1) && (((p->input_fmt == SCALE_YUV420) &&
-+		MOD2(p->bp_des_rect.y) != 0) ||
-+		((p->input_fmt == SCALE_YUV422) &&
-+		MOD(p->bp_des_rect.y, 1) != 0))) {
-+		pr_err("fail to check bp output offset_y align h:%d,format:%d\n",
-+			p->bp_des_rect.y, p->input_fmt);
++					MOD2(p->bp_des_rect.y) != 0) ||
++				((p->input_fmt == SCALE_YUV422) &&
++				 MOD(p->bp_des_rect.y, 1) != 0))) {
++		pr_err("bp_des_rect.y align failed\n");
 +		return -1;
 +	}
++	/* in trim */
 +	if (MOD2(p->sc_intrim_rect.w) != 0 ||
 +		p->sc_intrim_rect.w < SCALE_WIDTH_MIN ||
 +		p->sc_intrim_rect.h < SCALE_HEIGHT_MIN) {
-+		pr_err("fail to check sc in trim width:%d,height:%d\n",
-+			p->sc_intrim_rect.w, p->sc_intrim_rect.h);
++		pr_err("sc_intrim_rect.wh outsize failed\n");
 +		return -1;
 +	}
 +	if (CMP((p->src_rect.w >> p->hor_deci), p->sc_intrim_rect.w,
 +		p->sc_intrim_rect.x) ||
 +		CMP((p->src_rect.h >> p->ver_deci), p->sc_intrim_rect.h,
 +		p->sc_intrim_rect.y)) {
-+		pr_err("fail to check sc_trim in size.\n");
-+		pr_err("[src.w:%d >= intrim.w:%d + intrim.x:%d]\n",
-+			p->src_rect.w >> p->hor_deci,
-+			p->sc_intrim_rect.w, p->sc_intrim_rect.x);
-+		pr_err("[src.h:%d >= intrim.h:%d + intrim.y:%d]\n",
-+			p->src_rect.h >> p->ver_deci,
-+			p->sc_intrim_rect.h, p->sc_intrim_rect.y);
++		pr_err("sc_intrim_rect.wh outsize with deci failed\n");
 +		return -1;
 +	}
 +	if (((p->input_fmt == SCALE_YUV420) &&
 +		MOD2(p->sc_intrim_rect.h) != 0) ||
 +		((p->input_fmt == SCALE_YUV422) &&
 +		MOD(p->sc_intrim_rect.h, 1) != 0)) {
-+		pr_err("fail to check sc in trim align h:%d format:%d\n",
-+			p->sc_intrim_rect.h, p->input_fmt);
++		pr_err("sc_intrim_rect.h align failed\n");
 +		return -1;
 +	}
 +	if (MOD2(p->sc_intrim_rect.x) != 0) {
-+		pr_err("fail to check sc in trim offset_x:%d\n",
-+			p->sc_intrim_rect.x);
++		pr_err("sc_intrim_rect.x align failed\n");
 +		return -1;
 +	}
 +	if (((p->input_fmt == SCALE_YUV420) &&
 +		MOD2(p->sc_intrim_rect.y) != 0) ||
 +		((p->input_fmt == SCALE_YUV422) &&
 +		MOD(p->sc_intrim_rect.y, 1) != 0)) {
-+		pr_err("fail to check sc in trim align offset_y:%d format:%d\n",
-+			p->sc_intrim_rect.y, p->input_fmt);
++		pr_err("sc_intrim_rect.y align failed\n");
 +		return -1;
 +	}
++	/* slice in */
 +	if (MOD2(p->sc_slice_in_size.w) != 0) {
-+		pr_err("fail to check slice in width:%d\n",
-+			p->sc_slice_in_size.w);
++		pr_err("sc_slice_in_size.w align failed\n");
 +		return -1;
 +	}
 +	if (((p->input_fmt == SCALE_YUV420) &&
 +		MOD2(p->sc_slice_in_size.h) != 0) ||
 +		((p->input_fmt == SCALE_YUV422) &&
 +		MOD(p->sc_slice_in_size.h, 1) != 0)) {
-+		pr_err("fail to check slice in height:%d format:%d\n",
-+			p->sc_slice_in_size.h, p->input_fmt);
++		pr_err("sc_slice_in_size.h align failed\n");
 +		return -1;
 +	}
++	/* slice out */
 +	if (MOD2(p->sc_slice_out_size.w) != 0) {
-+		pr_err("fail to check slice out width:%d\n",
-+			p->sc_slice_out_size.w);
++		pr_err("sc_slice_out_size.w align failed\n");
 +		return -1;
 +	}
 +	if (((p->input_fmt == SCALE_YUV420) &&
 +		MOD2(p->sc_slice_out_size.h) != 0) ||
 +		((p->input_fmt == SCALE_YUV422) &&
 +		MOD(p->sc_slice_out_size.h, 1) != 0)) {
-+		pr_err("fail to check slice out height:%d format:%d\n",
-+			p->sc_slice_out_size.h, p->input_fmt);
++		pr_err("sc_slice_out_size.h align failed\n");
 +		return -1;
 +	}
++	/* sc out trim */
 +	if (MOD2(p->sc_outtrim_rect.w) != 0) {
-+		pr_err("fail to check out trim width:%d\n",
-+			p->sc_outtrim_rect.w);
++		pr_err("sc_outtrim_rect.w align failed\n");
 +		return -1;
 +	}
 +	if (((p->sc_output_fmt == SCALE_YUV420) &&
 +		MOD2(p->sc_outtrim_rect.h) != 0) ||
 +		((p->sc_output_fmt == SCALE_YUV422) &&
 +		MOD(p->sc_outtrim_rect.h, 1) != 0)) {
-+		pr_err("fail to check sc out trim h:%d align,format:%d\n",
-+			p->sc_outtrim_rect.h, p->sc_output_fmt);
++		pr_err("sc_outtrim_rect.h align failed\n");
 +		return -1;
 +	}
 +	if (MOD2(p->sc_intrim_rect.x) != 0) {
-+		pr_err("fail to check sc in trim offset_x:%d align\n",
-+			p->sc_intrim_rect.x);
++		pr_err("sc_intrim_rect.x align failed\n");
 +		return -1;
 +	}
 +	if (((p->sc_output_fmt == SCALE_YUV420) &&
 +		MOD2(p->sc_outtrim_rect.y) != 0) ||
 +		((p->sc_output_fmt == SCALE_YUV422) &&
 +		MOD(p->sc_outtrim_rect.y, 1) != 0)) {
-+		pr_err("fail to check sc out trim offset_y:%d format:%d\n",
-+			p->sc_outtrim_rect.y, p->sc_output_fmt);
++		pr_err("sc_outtrim_rect.y align failed\n");
 +		return -1;
 +	}
-+	if (MOD2(p->bp_trim_rect.w) != 0) {
-+		pr_err("fail to check bp trim width:%d align\n",
-+			p->bp_trim_rect.w);
++	/* bp trim */
++	if ((p->bp_en == 1) && (MOD2(p->bp_trim_rect.w) != 0)) {
++		pr_err("bp_trim_rect.w align failed\n");
 +		return -1;
 +	}
-+	if (((p->input_fmt == SCALE_YUV420) &&
++	if ((p->bp_en == 1) && (((p->input_fmt == SCALE_YUV420) &&
 +		MOD2(p->bp_trim_rect.h) != 0) ||
 +		((p->input_fmt == SCALE_YUV422) &&
-+		MOD(p->bp_trim_rect.h, 1) != 0)) {
-+		pr_err("fail to check bp trim height:%d format:%d\n",
-+			p->bp_trim_rect.h, p->input_fmt);
++		MOD(p->bp_trim_rect.h, 1) != 0))) {
++		pr_err("bp_trim_rect.h align failed\n");
 +		return -1;
 +	}
-+	if (MOD2(p->bp_trim_rect.x) != 0) {
-+		pr_err("fail to check bp_trim align x:%d\n",
-+			p->bp_trim_rect.x);
++	if ((p->bp_en == 1) && (MOD2(p->bp_trim_rect.x) != 0)) {
++		pr_err("bp_trim_rect.x align failed\n");
 +		return -1;
 +	}
-+	if (((p->input_fmt == SCALE_YUV420) &&
++	if ((p->bp_en == 1) && (((p->input_fmt == SCALE_YUV420) &&
 +		MOD2(p->bp_trim_rect.y) != 0) ||
 +		((p->input_fmt == SCALE_YUV422) &&
-+		MOD(p->bp_trim_rect.y, 1) != 0)) {
-+		pr_err("fail to check bp_trim align y:%d format:%d\n",
-+			p->bp_trim_rect.y, p->input_fmt);
++		MOD(p->bp_trim_rect.y, 1) != 0))) {
++		pr_err("bp_trim_rect.y align failed\n");
 +		return -1;
 +	}
 +
 +	return 0;
 +}
-+
-+static void sprd_scaledrv_coeff_set(struct scale_drv_private *p,
++static void scale_scaledrv_coeff_set(struct scale_drv_private *p,
 +		struct sprd_cpp_scale_cfg_parm *sc_cfg)
 +{
-+	struct sprd_cpp_scaler_coef *drv_scaler_coef = NULL;
++	slice_drv_scaler_coef_t *drv_scaler_coef = NULL;
 +	int i = 0;
 +	int j = 0;
 +	unsigned long reg_addr = CPP_BASE;
@@ -127025,29 +127917,31 @@ index 000000000..d4f960ad6
 +	int luma_hor[64] __aligned(16);
 +	int chroma_hor[32] __aligned(16);
 +
-+	drv_scaler_coef = &sc_cfg->slice_param_1.output.scaler_path_coef;
++	drv_scaler_coef = &sc_cfg->slice_param.output.scaler_path_coef;
 +
-+	reg_luma_h_coeff += PATH0_LUMA_H_COEFF_BASE_ADDR;
-+	reg_chrima_h_coeff += PATH0_CHROMA_H_COEFF_BASE_ADDR;
-+	reg_v_coeff += PATH0_V_COEFF_BASE_ADDR;
++	pr_debug("%s entry\n", __func__);
++	 reg_luma_h_coeff	+= PATH0_LUMA_H_COEFF_BASE_ADDR;
++	 reg_chrima_h_coeff += PATH0_CHROMA_H_COEFF_BASE_ADDR;
++	 reg_v_coeff		+= PATH0_V_COEFF_BASE_ADDR;
 +
 +	memset(&luma_hcoeff, 0, sizeof(luma_hcoeff));
 +	memset(&chroma_hcoeff, 0, sizeof(chroma_hcoeff));
 +	memset(&vcoeff, 0, sizeof(vcoeff));
 +	memset(&vcoef_reorder, 0, sizeof(vcoef_reorder));
 +
-+	CPP_REG_MWR(CPP_PATH0_CFG0, CPP_PATH0_CLK_SWITCH, CPP_PATH0_CLK_SWITCH);
++	CPP_REG_MWR(CPP_PATH0_CFG0, CPP_PATH0_CLK_SWITCH,
++			CPP_PATH0_CLK_SWITCH);
 +
 +	/*  handle luma her coeff */
 +	for (i = 0; i < 8; i++) {
 +		for (j = 0; j < 8; j++)
-+			luma_hor[i * 8 + j] = drv_scaler_coef->y_hor_coef[i][j];
++			luma_hor[i * 8 + j] =
++				drv_scaler_coef->y_hor_coef[i][j];
 +	}
 +	for (i = 0; i < 32; i++)
 +		luma_hcoeff[i] =
 +			((luma_hor[2 * i] & 0x000001ff) << 9) |
-+			(luma_hor[2 * i + 1] & 0x000001ff);
-+
++			(luma_hor[2*i+1]&0x000001ff);
 +	for (i = 0; i < 8; i++) {
 +		for (j = 0; j < 4; j++) {
 +			reg_addr = reg_luma_h_coeff + 4 * (4 * i + j);
@@ -127061,8 +127955,8 @@ index 000000000..d4f960ad6
 +				drv_scaler_coef->c_hor_coef[i][j];
 +	}
 +	for (i = 0; i < 16; i++) {
-+		chroma_hcoeff[i] = ((chroma_hor[2 * i] & 0x000001ff) << 9) |
-+			(chroma_hor[2 * i + 1] & 0x000001ff);
++		chroma_hcoeff[i] = ((chroma_hor[2*i]&0x000001ff)<<9) |
++			(chroma_hor[2*i+1]&0x000001ff);
 +	}
 +	for (i = 0; i < 8; i++) {
 +		for (j = 0; j < 2; j++) {
@@ -127088,35 +127982,38 @@ index 000000000..d4f960ad6
 +	for (i = 0; i < 9; i++) {
 +		for (j = 0; j < 16; j++) {
 +			tmp = drv_scaler_coef->c_ver_coef[i][j];
-+			vcoeff[i * 16 + j] = ((tmp & 0x000001ff) << 9) |
-+			(drv_scaler_coef->y_ver_coef[i][j] & 0x000001ff);
++			vcoeff[i * 16 + j] = ((tmp&0x000001ff)<<9) |
++				(drv_scaler_coef->y_ver_coef[i][j]&0x000001ff);
 +		}
 +	}
++
 +	for (i = 0; i < 8; i++) {
-+		if (sc_slice_out_height_y * 2 > sc_slice_in_height_y) {
++		if (sc_slice_out_height_y*2 > sc_slice_in_height_y) {
 +			for (j = 0; j < 4; j++)
-+				vcoef_reorder[i * 4 + j] =
-+					vcoeff[i * 16 + j] & 0x000001ff;
++				vcoef_reorder[i*4+j] =
++					vcoeff[i*16+j]&0x000001ff;
 +		} else {
 +			for (j = 0; j < 16; j++)
-+				vcoef_reorder[i * 16 + j] =
-+					vcoeff[i * 16 + j] & 0x000001ff;
++				vcoef_reorder[i*16+j] =
++					vcoeff[i*16+j]&0x000001ff;
 +		}
 +	}
++
 +	for (i = 0; i < 8; i++) {
 +		if (sc_slice_out_height_uv * 2 > sc_slice_in_height_uv) {
 +			for (j = 0; j < 4; j++) {
 +				vcoef_reorder[i * 4 + j] |=
-+					(vcoeff[i * 16 + j] & 0x0003fe00);
++					(vcoeff[i*16+j]&0x0003fe00);
 +			}
 +		} else {
 +			for (j = 0; j < 16; j++)
 +				vcoef_reorder[i * 16 + j] |=
-+					(vcoeff[i * 16 + j] & 0x0003fe00);
++					(vcoeff[i*16+j]&0x0003fe00);
 +		}
 +	}
++
 +	for (i = 0; i < 16; i++)
-+		vcoef_reorder[128 + i] = vcoeff[128 + i];
++		vcoef_reorder[128 + i] = vcoeff[128+i];
 +
 +	for (i = 0; i < 132; i++) {
 +		reg_addr = reg_v_coeff + 4 * i;
@@ -127124,35 +128021,42 @@ index 000000000..d4f960ad6
 +	}
 +
 +	CPP_REG_AWR(CPP_PATH0_CFG0, ~CPP_PATH0_CLK_SWITCH);
++	pr_debug("set scale coeff over\n");
 +}
 +
-+static int sprd_scaledrv_src_pitch_set(struct scale_drv_private *p)
++
++static int sprd_scaledrv_src_pitch_set(
++	struct scale_drv_private *p)
 +{
 +	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
 +		return -1;
 +	}
 +
-+	CPP_REG_MWR(CPP_PATH0_CFG4, CPP_PATH0_SRC_PITCH, p->src_pitch);
++	CPP_REG_MWR(CPP_PATH0_CFG4, CPP_PATH0_SRC_PITCH,
++		p->src_pitch);
 +
 +	return 0;
 +}
 +
-+static int sprd_scaledrv_des_pitch_set(struct scale_drv_private *p)
++static int sprd_scaledrv_des_pitch_set(
++	struct scale_drv_private *p)
 +{
 +	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
 +		return -1;
 +	}
 +
-+	CPP_REG_MWR(CPP_PATH0_CFG5,
-+		CPP_PATH0_BP_DES_PITCH, p->bp_des_pitch << 16);
-+	CPP_REG_MWR(CPP_PATH0_CFG5, CPP_PATH0_SC_DES_PITCH, p->sc_des_pitch);
++	CPP_REG_MWR(CPP_PATH0_CFG5, CPP_PATH0_BP_DES_PITCH,
++		p->bp_des_pitch << 16);
++	CPP_REG_MWR(CPP_PATH0_CFG5, CPP_PATH0_SC_DES_PITCH,
++		p->sc_des_pitch);
 +
 +	return 0;
 +}
 +
-+static int sprd_scaledrv_input_rect_set(struct scale_drv_private *p)
++static int sprd_scaledrv_input_rect_set(
++	struct scale_drv_private *p)
 +{
 +	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
@@ -127171,25 +128075,29 @@ index 000000000..d4f960ad6
 +	return 0;
 +}
 +
-+static int sprd_scaledrv_output_rect_set(struct scale_drv_private *p)
++static int sprd_scaledrv_output_rect_set(
++	struct scale_drv_private *p)
 +{
 +	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
-+
++	/* SC_DES_SIZE */
 +	CPP_REG_MWR(CPP_PATH0_CFG2, CPP_PATH0_SC_DES_WIDTH_MASK,
 +			p->sc_des_rect.w);
 +	CPP_REG_MWR(CPP_PATH0_CFG2, CPP_PATH0_SC_DES_HEIGHT_MASK,
 +			p->sc_des_rect.h << 16);
++	/*SC_DES_OFFSET */
 +	CPP_REG_MWR(CPP_PATH0_CFG7, CPP_PATH0_SC_DES_OFFSET_X_MASK,
 +			p->sc_des_rect.x << 16);
 +	CPP_REG_MWR(CPP_PATH0_CFG7, CPP_PATH0_SC_DES_OFFSET_Y_MASK,
 +			p->sc_des_rect.y);
++	/* BP_DES_SIZE */
 +	CPP_REG_MWR(CPP_PATH0_CFG3, CPP_PATH0_BP_DES_WIDTH_MASK,
 +			p->bp_des_rect.w);
 +	CPP_REG_MWR(CPP_PATH0_CFG3, CPP_PATH0_BP_DES_HEIGHT_MASK,
 +			p->bp_des_rect.h << 16);
++	/* BP_DES_OFFSET */
 +	CPP_REG_MWR(CPP_PATH0_CFG8, CPP_PATH0_BP_DES_OFFSET_X_MASK,
 +			p->bp_des_rect.x << 16);
 +	CPP_REG_MWR(CPP_PATH0_CFG8, CPP_PATH0_BP_DES_OFFSET_Y_MASK,
@@ -127197,20 +128105,23 @@ index 000000000..d4f960ad6
 +
 +	return 0;
 +}
-+
-+static int sprd_scaledrv_input_format_set(struct scale_drv_private *p)
++static int sprd_scaledrv_input_format_set(
++	struct scale_drv_private *p)
 +{
++
 +	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
 +
-+	CPP_REG_MWR(CPP_PATH0_CFG0, CPP_PATH0_INPUT_FORMAT, p->input_fmt);
++	CPP_REG_MWR(CPP_PATH0_CFG0, CPP_PATH0_INPUT_FORMAT,
++		p->input_fmt);
 +
 +	return 0;
 +}
 +
-+static int sprd_scaledrv_output_format_set(struct scale_drv_private *p)
++static int sprd_scaledrv_output_format_set(
++	struct scale_drv_private *p)
 +{
 +	if (!p) {
 +		pr_err("fail to get valid output format ptr\n");
@@ -127223,34 +128134,40 @@ index 000000000..d4f960ad6
 +	return 0;
 +}
 +
-+static int sprd_scaledrv_deci_set(struct scale_drv_private *p)
++static int sprd_scaledrv_deci_set(
++	struct scale_drv_private *p)
 +{
 +	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
 +
-+	CPP_REG_MWR(CPP_PATH0_CFG0, CPP_PATH0_HOR_DECI, (p->hor_deci << 4));
-+	CPP_REG_MWR(CPP_PATH0_CFG0, CPP_PATH0_VER_DECI, (p->ver_deci << 6));
++	CPP_REG_MWR(CPP_PATH0_CFG0, CPP_PATH0_HOR_DECI,
++		(p->hor_deci << 4));
++	CPP_REG_MWR(CPP_PATH0_CFG0, CPP_PATH0_VER_DECI,
++		(p->ver_deci << 6));
 +
 +	return 0;
 +}
 +
-+static int sprd_scaledrv_input_endian_set(struct scale_drv_private *p)
++static int sprd_scaledrv_input_endian_set(
++	struct scale_drv_private *p)
 +{
 +	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
 +
-+	CPP_REG_MWR(CPP_AXIM_CHN_SET, CPP_PATH0_IN_ENDIAN, p->input_endian);
++	CPP_REG_MWR(CPP_AXIM_CHN_SET, CPP_PATH0_IN_ENDIAN,
++		p->input_endian);
 +	CPP_REG_MWR(CPP_AXIM_CHN_SET, CPP_PATH0_IN_UV_ENDIAN,
 +		p->input_uv_endian << 3);
 +
 +	return 0;
 +}
 +
-+static int sprd_scaledrv_output_endian_set(struct scale_drv_private *p)
++static int sprd_scaledrv_output_endian_set(
++	struct scale_drv_private *p)
 +{
 +	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
@@ -127265,7 +128182,8 @@ index 000000000..d4f960ad6
 +	return 0;
 +}
 +
-+static int sprd_scaledrv_burst_gap_set(struct scale_drv_private *p)
++static int sprd_scaledrv_burst_gap_set(
++	struct scale_drv_private *p)
 +{
 +	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
@@ -127280,19 +128198,22 @@ index 000000000..d4f960ad6
 +	return 0;
 +}
 +
-+static int sprd_scaledrv_bpen_set(struct scale_drv_private *p)
++static int sprd_scaledrv_bpen_set(
++	struct scale_drv_private *p)
 +{
 +	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
 +
-+	CPP_REG_MWR(CPP_PATH0_CFG0, CPP_PATH0_BP_EB, p->bp_en << 8);
++	CPP_REG_MWR(CPP_PATH0_CFG0, CPP_PATH0_BP_EB,
++		p->bp_en << 8);
 +
 +	return 0;
 +}
 +
-+static int sprd_scaledrv_ini_phase_set(struct scale_drv_private *p)
++static int sprd_scaledrv_ini_phase_set(
++	struct scale_drv_private *p)
 +{
 +	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
@@ -127327,68 +128248,97 @@ index 000000000..d4f960ad6
 +	return 0;
 +}
 +
-+static int sprd_scaledrv_tap_set(struct scale_drv_private *p)
++static int sprd_scaledrv_tap_set(
++	struct scale_drv_private *p)
 +{
 +	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
 +
-+	CPP_REG_MWR(CPP_PATH0_SC_TAP, CPP_PATH0_Y_VER_TAP, p->y_ver_tap << 5);
-+	CPP_REG_MWR(CPP_PATH0_SC_TAP, CPP_PATH0_UV_VER_TAP, p->uv_ver_tap);
++	CPP_REG_MWR(CPP_PATH0_SC_TAP, CPP_PATH0_Y_VER_TAP,
++		p->y_ver_tap << 5);
++	CPP_REG_MWR(CPP_PATH0_SC_TAP, CPP_PATH0_UV_VER_TAP,
++		p->uv_ver_tap);
 +
 +	return 0;
 +}
 +
-+static int sprd_scaledrv_offset_size_set(struct scale_drv_private *p)
++static int sprd_scaledrv_offset_size_set(
++	struct scale_drv_private *p)
 +{
 +	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
 +
++	/* sc_in_trim */
 +	CPP_REG_MWR(CPP_PATH0_SC_IN_TRIM_OFFSET,
-+		CPP_PATH0_SC_IN_TRIM_OFFSET_X_MASK, p->sc_intrim_rect.x << 16);
++		CPP_PATH0_SC_IN_TRIM_OFFSET_X_MASK,
++			p->sc_intrim_rect.x << 16);
 +	CPP_REG_MWR(CPP_PATH0_SC_IN_TRIM_OFFSET,
-+		CPP_PATH0_SC_IN_TRIM_OFFSET_Y_MASK, p->sc_intrim_rect.y);
++		CPP_PATH0_SC_IN_TRIM_OFFSET_Y_MASK,
++			p->sc_intrim_rect.y);
 +	CPP_REG_MWR(CPP_PATH0_SC_IN_TRIM_SIZE,
-+		CPP_PATH0_SC_IN_TRIM_HEIGHT_MASK, p->sc_intrim_rect.h << 16);
++		CPP_PATH0_SC_IN_TRIM_HEIGHT_MASK,
++			p->sc_intrim_rect.h << 16);
 +	CPP_REG_MWR(CPP_PATH0_SC_IN_TRIM_SIZE,
-+		CPP_PATH0_SC_IN_TRIM_WIDTH_MASK, p->sc_intrim_rect.w);
++		CPP_PATH0_SC_IN_TRIM_WIDTH_MASK,
++			p->sc_intrim_rect.w);
++	/* sc_out_trim */
 +	CPP_REG_MWR(CPP_PATH0_SC_OUT_TRIM_OFFSET,
 +		CPP_PATH0_SC_OUT_TRIM_OFFSET_X_MASK,
-+		p->sc_outtrim_rect.x << 16);
++			p->sc_outtrim_rect.x << 16);
 +	CPP_REG_MWR(CPP_PATH0_SC_OUT_TRIM_OFFSET,
-+		CPP_PATH0_SC_OUT_TRIM_OFFSET_Y_MASK, p->sc_outtrim_rect.y);
++		CPP_PATH0_SC_OUT_TRIM_OFFSET_Y_MASK,
++			p->sc_outtrim_rect.y);
 +	CPP_REG_MWR(CPP_PATH0_SC_OUT_TRIM_SIZE,
-+		CPP_PATH0_SC_OUT_TRIM_HEIGHT_MASK, p->sc_outtrim_rect.h << 16);
++		CPP_PATH0_SC_OUT_TRIM_HEIGHT_MASK,
++			p->sc_outtrim_rect.h << 16);
 +	CPP_REG_MWR(CPP_PATH0_SC_OUT_TRIM_SIZE,
-+		CPP_PATH0_SC_OUT_TRIM_WIDTH_MASK, p->sc_outtrim_rect.w);
++		CPP_PATH0_SC_OUT_TRIM_WIDTH_MASK,
++			p->sc_outtrim_rect.w);
++	/* bp_trim */
 +	CPP_REG_MWR(CPP_PATH0_BP_TRIM_OFFSET,
-+		CPP_PATH0_BP_TRIM_OFFSET_X_MASK, p->bp_trim_rect.x << 16);
++		CPP_PATH0_BP_TRIM_OFFSET_X_MASK,
++			p->bp_trim_rect.x << 16);
 +	CPP_REG_MWR(CPP_PATH0_BP_TRIM_OFFSET,
-+		CPP_PATH0_BP_TRIM_OFFSET_Y_MASK, p->bp_trim_rect.y);
++		CPP_PATH0_BP_TRIM_OFFSET_Y_MASK,
++			p->bp_trim_rect.y);
 +	CPP_REG_MWR(CPP_PATH0_BP_TRIM_SIZE,
-+		CPP_PATH0_BP_TRIM_HEIGHT_MASK, p->bp_trim_rect.h << 16);
++		CPP_PATH0_BP_TRIM_HEIGHT_MASK,
++			p->bp_trim_rect.h << 16);
 +	CPP_REG_MWR(CPP_PATH0_BP_TRIM_SIZE,
-+		CPP_PATH0_BP_TRIM_WIDTH_MASK, p->bp_trim_rect.w);
++		CPP_PATH0_BP_TRIM_WIDTH_MASK,
++			p->bp_trim_rect.w);
++	/* sc_full_in */
 +	CPP_REG_MWR(CPP_PATH0_SC_FULL_IN_SIZE,
-+		CPP_PATH0_SC_FULL_IN_HEIGHT_MASK, p->sc_full_in_size.h << 16);
++		CPP_PATH0_SC_FULL_IN_HEIGHT_MASK,
++			p->sc_full_in_size.h << 16);
 +	CPP_REG_MWR(CPP_PATH0_SC_FULL_IN_SIZE,
-+		CPP_PATH0_SC_FULL_IN_WIDTH_MASK, p->sc_full_in_size.w);
++		CPP_PATH0_SC_FULL_IN_WIDTH_MASK,
++			p->sc_full_in_size.w);
++	/* sc_full_out */
 +	CPP_REG_MWR(CPP_PATH0_SC_FULL_OUT_SIZE,
-+		CPP_PATH0_SC_FULL_OUT_HEIGHT_MASK, p->sc_full_out_size.h << 16);
++		CPP_PATH0_SC_FULL_OUT_HEIGHT_MASK,
++			p->sc_full_out_size.h << 16);
 +	CPP_REG_MWR(CPP_PATH0_SC_FULL_OUT_SIZE,
-+		CPP_PATH0_SC_FULL_OUT_WIDTH_MASK, p->sc_full_out_size.w);
++		CPP_PATH0_SC_FULL_OUT_WIDTH_MASK,
++			p->sc_full_out_size.w);
++	/* sc_slice_in */
 +	CPP_REG_MWR(CPP_PATH0_SC_SLICE_IN_SIZE,
-+		CPP_PATH0_SC_SLICE_IN_HEIGHT_MASK, p->sc_slice_in_size.h << 16);
++		CPP_PATH0_SC_SLICE_IN_HEIGHT_MASK,
++			p->sc_slice_in_size.h << 16);
 +	CPP_REG_MWR(CPP_PATH0_SC_SLICE_IN_SIZE,
-+		CPP_PATH0_SC_SLICE_IN_WIDTH_MASK, p->sc_slice_in_size.w);
++		CPP_PATH0_SC_SLICE_IN_WIDTH_MASK,
++			p->sc_slice_in_size.w);
++	/* sc_slice_out */
 +	CPP_REG_MWR(CPP_PATH0_SC_SLICE_OUT_SIZE,
 +		CPP_PATH0_SC_SLICE_OUT_HEIGHT_MASK,
-+		p->sc_slice_out_size.h << 16);
++			p->sc_slice_out_size.h << 16);
 +	CPP_REG_MWR(CPP_PATH0_SC_SLICE_OUT_SIZE,
-+		CPP_PATH0_SC_SLICE_OUT_WIDTH_MASK, p->sc_slice_out_size.w);
++		CPP_PATH0_SC_SLICE_OUT_WIDTH_MASK,
++			p->sc_slice_out_size.w);
 +
 +	return 0;
 +}
@@ -127399,10 +128349,11 @@ index 000000000..d4f960ad6
 +{
 +	int ret = 0;
 +
-+	if (!p || !cfg_parm) {
++	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
 +		return -EINVAL;
 +	}
++#ifndef HAPS_TEST
 +	if (cfg_parm->input_addr.mfd[0] == 0 ||
 +		cfg_parm->input_addr.mfd[1] == 0 ||
 +		cfg_parm->output_addr.mfd[0] == 0 ||
@@ -127410,90 +128361,108 @@ index 000000000..d4f960ad6
 +		pr_err("fail to get valid in or out mfd\n");
 +		return -1;
 +	}
-+
 +	if ((p->bp_en == 1) &&
-+		(cfg_parm->bp_output_addr.mfd[0] == 0 ||
-+		cfg_parm->bp_output_addr.mfd[1] == 0)) {
-+		pr_err("fail to get valid bypass mfd\n");
++			(cfg_parm->bp_output_addr.mfd[0] == 0 ||
++			 cfg_parm->bp_output_addr.mfd[1] == 0)) {
++		pr_err("fail to get valid bp mfd\n");
++		return -1;
++	}
++	memcpy(p->iommu_src.mfd, cfg_parm->input_addr.mfd,
++		sizeof(cfg_parm->input_addr.mfd));
++	memcpy(p->iommu_dst.mfd, cfg_parm->output_addr.mfd,
++		sizeof(cfg_parm->output_addr.mfd));
++	if (p->bp_en == 1)
++		memcpy(p->iommu_dst_bp.mfd, cfg_parm->bp_output_addr.mfd,
++				sizeof(cfg_parm->bp_output_addr.mfd));
++
++	ret = sprd_cpp_core_get_sg_table(&p->iommu_src);
++	if (ret) {
++		pr_err("fail to get cpp src sg table\n");
++		return -1;
++	}
++	p->iommu_src.offset[0] = cfg_parm->input_addr.y;
++	p->iommu_src.offset[1] = cfg_parm->input_addr.u;
++	p->iommu_src.offset[2] = cfg_parm->input_addr.v;
++	ret = sprd_cpp_core_get_addr(&p->iommu_src);
++	if (ret) {
++		pr_err("fail to get cpp src addr\n");
 +		return -1;
 +	}
 +
-+	if (cfg_parm->slice_param.output.slice_count == cfg_parm->slice_param_1.output.slice_count) {
-+		memcpy(p->iommu_src.mfd, cfg_parm->input_addr.mfd,
-+			sizeof(cfg_parm->input_addr.mfd));
-+		memcpy(p->iommu_dst.mfd, cfg_parm->output_addr.mfd,
-+			sizeof(cfg_parm->output_addr.mfd));
++	ret = sprd_cpp_core_get_sg_table(&p->iommu_dst);
++	if (ret) {
++		pr_err("fail to get cpp dst sg table\n");
++		sprd_cpp_core_free_addr(&p->iommu_src);
++		return ret;
++	}
++	p->iommu_dst.offset[0] = cfg_parm->output_addr.y;
++	p->iommu_dst.offset[1] = cfg_parm->output_addr.u;
++	p->iommu_dst.offset[2] = cfg_parm->output_addr.v;
++	ret = sprd_cpp_core_get_addr(&p->iommu_dst);
++	if (ret) {
++		pr_err("fail to get cpp dst addr\n");
++		sprd_cpp_core_free_addr(&p->iommu_src);
++		return ret;
++	}
 +
-+		if (p->bp_en == 1)
-+			memcpy(p->iommu_dst_bp.mfd, cfg_parm->bp_output_addr.mfd,
-+				sizeof(cfg_parm->bp_output_addr.mfd));
-+
-+		ret = sprd_cpp_core_get_sg_table(&p->iommu_src);
-+		if (ret) {
-+			pr_err("fail to get cpp src sg table\n");
-+			return -1;
-+		}
-+		p->iommu_src.offset[0] = cfg_parm->input_addr.y;
-+		p->iommu_src.offset[1] = cfg_parm->input_addr.u;
-+		p->iommu_src.offset[2] = cfg_parm->input_addr.v;
-+		ret = sprd_cpp_core_get_addr(&p->iommu_src);
-+		if (ret) {
-+			pr_err("fail to get cpp src addr\n");
-+			return -1;
-+		}
-+
-+		ret = sprd_cpp_core_get_sg_table(&p->iommu_dst);
++	if (p->bp_en == 1) {
++		ret = sprd_cpp_core_get_sg_table(&p->iommu_dst_bp);
 +		if (ret) {
 +			pr_err("fail to get cpp dst sg table\n");
 +			sprd_cpp_core_free_addr(&p->iommu_src);
++			sprd_cpp_core_free_addr(&p->iommu_dst);
 +			return ret;
 +		}
-+		p->iommu_dst.offset[0] = cfg_parm->output_addr.y;
-+		p->iommu_dst.offset[1] = cfg_parm->output_addr.u;
-+		p->iommu_dst.offset[2] = cfg_parm->output_addr.v;
-+		ret = sprd_cpp_core_get_addr(&p->iommu_dst);
++
++		p->iommu_dst_bp.offset[0] = cfg_parm->bp_output_addr.y;
++		p->iommu_dst_bp.offset[1] = cfg_parm->bp_output_addr.u;
++		p->iommu_dst_bp.offset[2] = cfg_parm->bp_output_addr.v;
++		ret = sprd_cpp_core_get_addr(&p->iommu_dst_bp);
 +		if (ret) {
 +			pr_err("fail to get cpp dst addr\n");
 +			sprd_cpp_core_free_addr(&p->iommu_src);
++			sprd_cpp_core_free_addr(&p->iommu_dst);
 +			return ret;
 +		}
-+		if (p->bp_en == 1) {
-+			ret = sprd_cpp_core_get_sg_table(&p->iommu_dst_bp);
-+			if (ret) {
-+				pr_err("fail to get cpp dst sg table\n");
-+				sprd_cpp_core_free_addr(&p->iommu_src);
-+				sprd_cpp_core_free_addr(&p->iommu_dst);
-+				return ret;
-+			}
-+			p->iommu_dst_bp.offset[0] = cfg_parm->bp_output_addr.y;
-+			p->iommu_dst_bp.offset[1] = cfg_parm->bp_output_addr.u;
-+			p->iommu_dst_bp.offset[2] = cfg_parm->bp_output_addr.v;
-+			ret = sprd_cpp_core_get_addr(&p->iommu_dst_bp);
-+			if (ret) {
-+				pr_err("fail to get cpp dst addr\n");
-+				sprd_cpp_core_free_addr(&p->iommu_src);
-+				sprd_cpp_core_free_addr(&p->iommu_dst);
-+				return ret;
-+			}
-+		}
 +	}
-+	CPP_REG_WR(CPP_PATH0_SRC_ADDR_Y, p->iommu_src.iova[0]);
-+	CPP_REG_WR(CPP_PATH0_SRC_ADDR_UV, p->iommu_src.iova[1]);
-+	CPP_REG_WR(CPP_PATH0_SC_DES_ADDR_Y, p->iommu_dst.iova[0]);
-+	CPP_REG_WR(CPP_PATH0_SC_DES_ADDR_UV, p->iommu_dst.iova[1]);
-+	CPP_REG_WR(CPP_PATH0_BP_DES_ADDR_Y, p->iommu_dst_bp.iova[0]);
-+	CPP_REG_WR(CPP_PATH0_BP_DES_ADDR_UV, p->iommu_dst_bp.iova[1]);
-+	CPP_TRACE("iommu_src y:0x%lx, uv:0x%lx\n",
-+		p->iommu_src.iova[0], p->iommu_src.iova[1]);
-+	CPP_TRACE("iommu_dst y:0x%lx, uv:0x%lx\n",
-+		p->iommu_dst.iova[0], p->iommu_dst.iova[1]);
-+	CPP_TRACE("iommu_dst_bp y:0x%lx, uv:0x%lx\n",
-+		p->iommu_dst_bp.iova[0], p->iommu_dst_bp.iova[1]);
 +
++	CPP_REG_WR(CPP_PATH0_SRC_ADDR_Y,
++		p->iommu_src.iova[0]);
++	CPP_REG_WR(CPP_PATH0_SRC_ADDR_UV,
++		p->iommu_src.iova[1]);
++	CPP_REG_WR(CPP_PATH0_SC_DES_ADDR_Y,
++		p->iommu_dst.iova[0]);
++	CPP_REG_WR(CPP_PATH0_SC_DES_ADDR_UV,
++		p->iommu_dst.iova[1]);
++	CPP_REG_WR(CPP_PATH0_BP_DES_ADDR_Y,
++		p->iommu_dst_bp.iova[0]);
++	CPP_REG_WR(CPP_PATH0_BP_DES_ADDR_UV,
++		p->iommu_dst_bp.iova[1]);
++	pr_debug("iommu_src y:0x%lx, uv:0x%lx\n",
++		p->iommu_src.iova[0], p->iommu_src.iova[1]);
++	pr_debug("iommu_dst y:0x%lx, uv:0x%lx\n",
++		p->iommu_dst.iova[0], p->iommu_dst.iova[1]);
++	pr_debug("iommu_dst_bp y:0x%lx, uv:0x%lx\n",
++		p->iommu_dst_bp.iova[0], p->iommu_dst_bp.iova[1]);
++#else
++	CPP_REG_WR(CPP_PATH0_SRC_ADDR_Y,
++		cfg_parm->input_addr.y);
++	CPP_REG_WR(CPP_PATH0_SRC_ADDR_UV,
++		cfg_parm->input_addr.u);
++	CPP_REG_WR(CPP_PATH0_SC_DES_ADDR_Y,
++		cfg_parm->output_addr.y);
++	CPP_REG_WR(CPP_PATH0_SC_DES_ADDR_UV,
++		cfg_parm->output_addr.u);
++	CPP_REG_WR(CPP_PATH0_BP_DES_ADDR_Y,
++		cfg_parm->bp_output_addr.y);
++	CPP_REG_WR(CPP_PATH0_BP_DES_ADDR_UV,
++		cfg_parm->bp_output_addr.u);
++#endif
 +	return ret;
 +}
 +
-+void sprd_scale_drv_dev_enable(struct scale_drv_private *p)
++void sprd_scaledrv_dev_enable(
++	struct scale_drv_private *p)
 +{
 +	unsigned long flags;
 +
@@ -127526,15 +128495,79 @@ index 000000000..d4f960ad6
 +	*max_height = SCALE_FRAME_HEIGHT_MAX;
 +}
 +
-+static int sprd_scaledrv_set_regs(struct scale_drv_private *p,
++void convert_param_to_drv(struct scale_drv_private *p,
++		struct sprd_cpp_scale_cfg_parm *sc_cfg,
++		slice_drv_slice_param_t *convert_param)
++{
++	p->input_endian = sc_cfg->input_endian.y_endian;
++	p->input_uv_endian = sc_cfg->input_endian.uv_endian;
++	p->output_endian = sc_cfg->output_endian.y_endian;
++	p->output_uv_endian = sc_cfg->output_endian.uv_endian;
++	p->rch_burst_gap = 0;
++	p->wch_burst_gap = 0;
++	p->src_pitch = convert_param->Path0_src_pitch;
++	p->src_rect.x = convert_param->Path0_src_offset_x;
++	p->src_rect.y = convert_param->Path0_src_offset_y;
++	p->src_rect.w = convert_param->Path0_src_width;
++	p->src_rect.h = convert_param->Path0_src_height;
++	p->ver_deci = convert_param->ver_deci;
++	p->hor_deci = convert_param->hor_deci;
++	p->input_fmt = convert_param->Input_format;
++	p->sc_intrim_src_size.w = convert_param->Sc_in_trim_src_width;
++	p->sc_intrim_src_size.h = convert_param->Sc_in_trim_src_height;
++	p->sc_intrim_rect.x = convert_param->Sc_in_trim_offset_x;
++	p->sc_intrim_rect.y = convert_param->Sc_in_trim_offset_y;
++	p->sc_intrim_rect.w = convert_param->Sc_in_trim_width;
++	p->sc_intrim_rect.h = convert_param->Sc_in_trim_height;
++	p->sc_slice_in_size.w = convert_param->Sc_slice_in_width;
++	p->sc_slice_in_size.h = convert_param->Sc_slice_in_height;
++	p->sc_slice_out_size.w = convert_param->Sc_slice_out_width;
++	p->sc_slice_out_size.h = convert_param->Sc_slice_out_height;
++	p->sc_full_in_size.w = convert_param->Sc_full_in_width;
++	p->sc_full_in_size.h = convert_param->Sc_full_in_height;
++	p->sc_full_out_size.w = convert_param->Sc_full_out_width;
++	p->sc_full_out_size.h = convert_param->Sc_full_out_height;
++	p->y_hor_ini_phase_int = convert_param->y_hor_ini_phase_int;
++	p->y_hor_ini_phase_frac = convert_param->y_hor_ini_phase_frac;
++	p->y_ver_ini_phase_int = convert_param->y_ver_ini_phase_int;
++	p->y_ver_ini_phase_frac = convert_param->y_ver_ini_phase_frac;
++	p->uv_hor_ini_phase_int = convert_param->uv_hor_ini_phase_int;
++	p->uv_hor_ini_phase_frac = convert_param->uv_hor_ini_phase_frac;
++	p->uv_ver_ini_phase_int = convert_param->uv_ver_ini_phase_int;
++	p->uv_ver_ini_phase_frac = convert_param->uv_ver_ini_phase_frac;
++	p->y_ver_tap = convert_param->y_ver_tap;
++	p->uv_ver_tap = convert_param->uv_ver_tap;
++	p->Sc_out_trim_src_size.w = convert_param->Sc_out_trim_src_width;
++	p->Sc_out_trim_src_size.h = convert_param->Sc_out_trim_src_height;
++	p->sc_outtrim_rect.x = convert_param->Sc_out_trim_offset_x;
++	p->sc_outtrim_rect.y = convert_param->Sc_out_trim_offset_y;
++	p->sc_outtrim_rect.w = convert_param->Sc_out_trim_width;
++	p->sc_outtrim_rect.h = convert_param->Sc_out_trim_height;
++	p->sc_des_pitch = convert_param->Path0_sc_des_pitch;
++	p->sc_des_rect.w = convert_param->Path0_sc_des_width;
++	p->sc_des_rect.h = convert_param->Path0_sc_des_height;
++	p->sc_des_rect.x = convert_param->Path0_sc_des_offset_x;
++	p->sc_des_rect.y = convert_param->Path0_sc_des_offset_y;
++	p->sc_output_fmt = convert_param->Path0_sc_output_format;
++	p->bp_en = convert_param->path0_bypass_path_en;
++	p->bp_trim_src_size.w = convert_param->bypass_trim_src_width;
++	p->bp_trim_src_size.h = convert_param->bypass_trim_src_height;
++	p->bp_trim_rect.x = convert_param->bypass_trim_offset_x;
++	p->bp_trim_rect.y = convert_param->bypass_trim_offset_y;
++	p->bp_trim_rect.w = convert_param->bypass_trim_width;
++	p->bp_trim_rect.h = convert_param->bypass_trim_height;
++	p->bp_des_rect.x = convert_param->Path0_bypass_des_offset_x;
++	p->bp_des_rect.y = convert_param->Path0_bypass_des_offset_y;
++	p->bp_des_rect.w = convert_param->Path0_bypass_des_width;
++	p->bp_des_rect.h = convert_param->Path0_bypass_des_height;
++	p->bp_des_pitch = convert_param->Path0_bypass_des_pitch;
++}
++
++int sprd_scale_slice_parm_set(struct scale_drv_private *p,
 +		struct sprd_cpp_scale_cfg_parm *sc_cfg)
 +{
 +	int ret = 0;
-+
-+	if (!p || !sc_cfg) {
-+		pr_err("fail to get valid input ptr\n");
-+		return -1;
-+	}
++	/* common */
 +	ret = sprd_scaledrv_input_format_set(p);
 +	if (ret) {
 +		pr_err("fail to get valid input format\n");
@@ -127571,6 +128604,7 @@ index 000000000..d4f960ad6
 +		pr_err("fail to set bp en\n");
 +		goto exit;
 +	}
++	/* pitch */
 +	ret = sprd_scaledrv_src_pitch_set(p);
 +	if (ret) {
 +		pr_err("fail to set valid src pitch\n");
@@ -127581,6 +128615,7 @@ index 000000000..d4f960ad6
 +		pr_err("fail to set valid des pitch\n");
 +		goto exit;
 +	}
++	/* rect offset size */
 +	ret = sprd_scaledrv_input_rect_set(p);
 +	if (ret) {
 +		pr_err("fail to set valid input rect\n");
@@ -127588,7 +128623,7 @@ index 000000000..d4f960ad6
 +	}
 +	ret = sprd_scaledrv_output_rect_set(p);
 +	if (ret) {
-+		pr_err("fail to set output rect\n");
++		pr_err("fail to set ouput rect\n");
 +		goto exit;
 +	}
 +	ret = sprd_scaledrv_offset_size_set(p);
@@ -127596,12 +128631,13 @@ index 000000000..d4f960ad6
 +		pr_err("fail to set offset size\n");
 +		goto exit;
 +	}
++	/* addr */
 +	ret = sprd_scaledrv_addr_set(p, sc_cfg);
 +	if (ret) {
 +		pr_err("fail to get valid output addr\n");
 +		goto exit;
 +	}
-+	sprd_scaledrv_coeff_set(p, sc_cfg);
++	scale_scaledrv_coeff_set(p, sc_cfg);
 +	ret = sprd_scaledrv_ini_phase_set(p);
 +	if (ret) {
 +		pr_err("fail to get valid ini phase\n");
@@ -127614,94 +128650,21 @@ index 000000000..d4f960ad6
 +	}
 +
 +exit:
-+
 +	return ret;
 +}
 +
-+int sprd_scale_drv_slice_param_set(struct scale_drv_private *p,
-+		struct sprd_cpp_scale_cfg_parm *sc_cfg,
-+		struct sprd_cpp_hw_slice_parm *convert_param)
++void sprd_scale_drv_free_mem(struct scale_drv_private *p)
 +{
-+	int ret = 0;
-+
-+	if (!p || !sc_cfg || !convert_param) {
++	if (!p) {
 +		pr_err("fail to get valid input ptr\n");
-+		return -1;
++		return;
 +	}
-+	p->input_endian = sc_cfg->input_endian.y_endian;
-+	p->input_uv_endian = sc_cfg->input_endian.uv_endian;
-+	p->output_endian = sc_cfg->output_endian.y_endian;
-+	p->output_uv_endian = sc_cfg->output_endian.uv_endian;
-+	p->rch_burst_gap = 0;
-+	p->wch_burst_gap = 0;
-+	p->src_pitch = convert_param->path0_src_pitch;
-+	p->src_rect.x = convert_param->path0_src_offset_x;
-+	p->src_rect.y = convert_param->path0_src_offset_y;
-+	p->src_rect.w = convert_param->path0_src_width;
-+	p->src_rect.h = convert_param->path0_src_height;
-+	p->ver_deci = convert_param->deci_param.ver;
-+	p->hor_deci = convert_param->deci_param.hor;
-+	p->input_fmt = convert_param->input_format;
-+	p->sc_intrim_src_size.w = convert_param->sc_in_trim_src.w;
-+	p->sc_intrim_src_size.h = convert_param->sc_in_trim_src.h;
-+	p->sc_intrim_rect.x = convert_param->sc_in_trim.x;
-+	p->sc_intrim_rect.y = convert_param->sc_in_trim.y;
-+	p->sc_intrim_rect.w = convert_param->sc_in_trim.w;
-+	p->sc_intrim_rect.h = convert_param->sc_in_trim.h;
-+	p->sc_slice_in_size.w = convert_param->sc_slice_in_width;
-+	p->sc_slice_in_size.h = convert_param->sc_slice_in_height;
-+	p->sc_slice_out_size.w = convert_param->sc_slice_out_width;
-+	p->sc_slice_out_size.h = convert_param->sc_slice_out_height;
-+	p->sc_full_in_size.w = convert_param->sc_full_in_width;
-+	p->sc_full_in_size.h = convert_param->sc_full_in_height;
-+	p->sc_full_out_size.w = convert_param->sc_full_out_width;
-+	p->sc_full_out_size.h = convert_param->sc_full_out_height;
-+	p->y_hor_ini_phase_int = convert_param->y_hor_ini_phase_int;
-+	p->y_hor_ini_phase_frac = convert_param->y_hor_ini_phase_frac;
-+	p->y_ver_ini_phase_int = convert_param->y_ver_ini_phase_int;
-+	p->y_ver_ini_phase_frac = convert_param->y_ver_ini_phase_frac;
-+	p->uv_hor_ini_phase_int = convert_param->uv_hor_ini_phase_int;
-+	p->uv_hor_ini_phase_frac = convert_param->uv_hor_ini_phase_frac;
-+	p->uv_ver_ini_phase_int = convert_param->uv_ver_ini_phase_int;
-+	p->uv_ver_ini_phase_frac = convert_param->uv_ver_ini_phase_frac;
-+	p->y_ver_tap = convert_param->y_ver_tap;
-+	p->uv_ver_tap = convert_param->uv_ver_tap;
-+	p->sc_out_trim_src_size.w = convert_param->sc_out_trim_src.w;
-+	p->sc_out_trim_src_size.h = convert_param->sc_out_trim_src.h;
-+	p->sc_outtrim_rect.x = convert_param->sc_out_trim.x;
-+	p->sc_outtrim_rect.y = convert_param->sc_out_trim.y;
-+	p->sc_outtrim_rect.w = convert_param->sc_out_trim.w;
-+	p->sc_outtrim_rect.h = convert_param->sc_out_trim.h;
-+	p->sc_des_pitch = convert_param->path0_sc_des_pitch;
-+	p->sc_des_rect.w = convert_param->path0_sc_des_width;
-+	p->sc_des_rect.h = convert_param->path0_sc_des_height;
-+	p->sc_des_rect.x = convert_param->path0_sc_des_offset_x;
-+	p->sc_des_rect.y = convert_param->path0_sc_des_offset_y;
-+	p->sc_output_fmt = convert_param->path0_sc_output_format;
-+	p->bp_en = convert_param->path0_bypass_path_en;
-+	p->bp_trim_src_size.w = convert_param->bypass_trim_src.w;
-+	p->bp_trim_src_size.h = convert_param->bypass_trim_src.h;
-+	p->bp_trim_rect.x = convert_param->bypass_trim.x;
-+	p->bp_trim_rect.y = convert_param->bypass_trim.y;
-+	p->bp_trim_rect.w = convert_param->bypass_trim.w;
-+	p->bp_trim_rect.h = convert_param->bypass_trim.h;
-+	p->bp_des_rect.x = convert_param->path0_bypass_des_offset_x;
-+	p->bp_des_rect.y = convert_param->path0_bypass_des_offset_y;
-+	p->bp_des_rect.w = convert_param->path0_bypass_des_width;
-+	p->bp_des_rect.h = convert_param->path0_bypass_des_height;
-+	p->bp_des_pitch = convert_param->path0_bypass_des_pitch;
-+	ret = sprd_scaledrv_slice_param_check(p);
-+	if (ret) {
-+		pr_err("fail to check slice param\n");
-+		return ret;
-+	}
-+	ret = sprd_scaledrv_set_regs(p, sc_cfg);
-+	if (ret) {
-+		pr_err("fail to write scaler registers.\n");
-+		return ret;
-+	}
-+
-+	return 0;
++#ifndef HAPS_TEST
++	sprd_cpp_core_free_addr(&p->iommu_src);
++	sprd_cpp_core_free_addr(&p->iommu_dst);
++	if (p->bp_en == 1)
++		sprd_cpp_core_free_addr(&p->iommu_dst_bp);
++#endif
 +}
 +
 +void sprd_scale_drv_start(struct scale_drv_private *p)
@@ -127711,7 +128674,7 @@ index 000000000..d4f960ad6
 +		return;
 +	}
 +
-+	sprd_scale_drv_dev_start(p);
++	sprd_scaledrv_start(p);
 +}
 +
 +void sprd_scale_drv_stop(struct scale_drv_private *p)
@@ -127720,55 +128683,78 @@ index 000000000..d4f960ad6
 +		pr_err("fail to get valid input ptr\n");
 +		return;
 +	}
-+
-+	sprd_scale_drv_dev_stop(p);
++	sprd_scaledrv_stop(p);
 +	sprd_scaledrv_dev_disable(p);
-+	sprd_cpp_core_free_addr(&p->iommu_src);
-+	sprd_cpp_core_free_addr(&p->iommu_dst);
-+	if (p->bp_en == 1)
-+		sprd_cpp_core_free_addr(&p->iommu_dst_bp);
 +}
 +
-+int sprd_scale_drv_capability_get(struct sprd_cpp_scale_capability *scale_param)
++/*this function used to check parament from user space whether suitable*/
++int sprd_scale_drv_capability_get(
++	struct sprd_cpp_scale_capability *scale_param)
 +{
-+	if (!scale_param) {
-+		pr_err("fail to get valid input ptr\n");
-+		return -1;
-+	}
-+
++	int ret = 0;
++	/* input */
 +	if (scale_param->src_size.w > SCALE_FRAME_WIDTH_MAX ||
 +		scale_param->src_size.h > SCALE_FRAME_HEIGHT_MAX ||
 +		scale_param->src_size.w < SCALE_FRAME_WIDTH_MIN ||
 +		scale_param->src_size.h < SCALE_FRAME_HEIGHT_MIN ||
 +		scale_param->dst_size.w < SCALE_FRAME_WIDTH_MIN ||
 +		scale_param->dst_size.h < SCALE_FRAME_HEIGHT_MIN) {
++		pr_err("invalid input size %d %d\n",
++				scale_param->src_size.w,
++				scale_param->src_size.h);
 +		return -1;
 +	}
 +
-+	if (MOD(scale_param->src_size.w, 8) != 0)
++	if (MOD(scale_param->src_size.w, 8) != 0) {
++		pr_err("scale pitch size is error\n");
 +		return -1;
-+
-+	if (MOD2(scale_param->dst_size.w) != 0)
++	}
++	/* sc des */
++	if (MOD2(scale_param->dst_size.w) != 0) {
++		pr_err("scale pitch size is error\n");
 +		return -1;
++	}
 +
 +	if ((scale_param->dst_format == SCALE_YUV420)
-+		&& (MOD(scale_param->dst_size.h, 4) != 0))
++		&& (MOD(scale_param->dst_size.h, 4) != 0)) {
++		pr_err("scale output height is invalid:%u\n",
++			scale_param->dst_size.h);
 +		return -1;
-+
++	}
 +	if ((scale_param->dst_format == SCALE_YUV422)
-+		&& (MOD(scale_param->dst_size.h, 2) != 0))
++		&& (MOD(scale_param->dst_size.h, 2) != 0)) {
++		pr_err("scale output height is invalid:%u\n",
++			scale_param->dst_size.h);
 +		return -1;
++	}
++	/* bp des */
++#if 0
++	if (MOD2(scale_param->dst_bp_size.w) != 0) {
++		pr_err("scale pitch size is error\n");
++		return -1;
++	}
 +
-+	scale_param->is_supported = 1;
-+
-+	return 0;
++	if ((scale_param->dst_format == SCALE_YUV420)
++		&& (MOD(scale_param->dst_bp_size.h, 4) != 0)) {
++		pr_err("scale output height is invalid:%u\n",
++			scale_param->dst_size.h);
++		return -1;
++	}
++	if ((scale_param->dst_format == SCALE_YUV422)
++		&& (MOD(scale_param->dst_bp_size.h, 2) != 0)) {
++		pr_err("scale output height is invalid:%u\n",
++			scale_param->dst_size.h);
++		return -1;
++	}
++#endif
++	return ret;
 +}
 diff --git a/drivers/misc/sprd_camera/cpp/scale_drv.h b/drivers/misc/sprd_camera/cpp/scale_drv.h
 new file mode 100644
-index 000000000..32be04348
+index 000000000..a7d1685ad
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/cpp/scale_drv.h
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,86 @@
 +/*
 + * Copyright (C) 2020-2021 UNISOC Communications Inc.
 + *
@@ -127799,14 +128785,14 @@ index 000000000..32be04348
 +	struct sprd_cpp_rect src_rect;
 +	unsigned int ver_deci;
 +	unsigned int hor_deci;
-+
++	/* scaler path */
 +	struct sprd_cpp_size sc_intrim_src_size;
 +	struct sprd_cpp_rect sc_intrim_rect;
 +	struct sprd_cpp_size sc_slice_in_size;
 +	struct sprd_cpp_size sc_slice_out_size;
 +	struct sprd_cpp_size sc_full_in_size;
 +	struct sprd_cpp_size sc_full_out_size;
-+	struct sprd_cpp_size sc_out_trim_src_size;
++	struct sprd_cpp_size Sc_out_trim_src_size;
 +	struct sprd_cpp_rect sc_outtrim_rect;
 +	unsigned int y_hor_ini_phase_int;
 +	unsigned int y_hor_ini_phase_frac;
@@ -127821,35 +128807,38 @@ index 000000000..32be04348
 +	unsigned int sc_des_pitch;
 +	struct sprd_cpp_rect sc_des_rect;
 +	unsigned int sc_output_fmt;
-+
++	/* bypass path */
 +	unsigned int bp_en;
 +	struct sprd_cpp_size bp_trim_src_size;
 +	struct sprd_cpp_rect bp_trim_rect;
 +	unsigned int bp_des_pitch;
 +	struct sprd_cpp_rect bp_des_rect;
-+
++	unsigned int bp_output_fmt;
 +	spinlock_t *hw_lock;
 +	void *priv;
 +	struct cpp_iommu_info iommu_src;
-+	struct cpp_iommu_info iommu_dst;
++	struct cpp_iommu_info iommu_dst;	/* sc des*/
 +	struct cpp_iommu_info iommu_dst_bp;
 +	void __iomem *io_base;
 +	struct platform_device *pdev;
 +};
-+
 +void sprd_scale_drv_max_size_get(unsigned int *max_width,
-+		unsigned int *max_height);
++	unsigned int *max_height);
 +
-+void sprd_scale_drv_start(struct scale_drv_private *p);
-+void sprd_scale_drv_stop(struct scale_drv_private *p);
-+int sprd_scale_drv_capability_get(
-+		struct sprd_cpp_scale_capability *scale_param);
-+void sprd_scale_drv_dev_enable(struct scale_drv_private *p);
-+int sprd_scale_drv_slice_param_set(struct scale_drv_private *p,
-+		struct sprd_cpp_scale_cfg_parm *sc_cfg,
-+		struct sprd_cpp_hw_slice_parm *convert_param);
-+void sprd_scale_drv_dev_start(struct scale_drv_private *p);
-+void sprd_scale_drv_dev_stop(struct scale_drv_private *p);
++	void sprd_scale_drv_start(struct scale_drv_private *p);
++	void sprd_scale_drv_stop(struct scale_drv_private *p);
++	int sprd_scale_drv_capability_get(
++			struct sprd_cpp_scale_capability *scale_param);
++	void sprd_scaledrv_dev_enable(struct scale_drv_private *p);
++	void convert_param_to_drv(struct scale_drv_private *p,
++			struct sprd_cpp_scale_cfg_parm *sc_cfg,
++			slice_drv_slice_param_t *convert_param);
++	int sprd_scaledrv_slice_param_check(struct scale_drv_private *p);
++	int sprd_scale_slice_parm_set(struct scale_drv_private *p,
++			struct sprd_cpp_scale_cfg_parm *sc_cfg);
++	void sprd_scaledrv_start(struct scale_drv_private *p);
++	void sprd_scaledrv_stop(struct scale_drv_private *p);
++	void sprd_scale_drv_free_mem(struct scale_drv_private *p);
 +
 +#endif
 diff --git a/drivers/misc/sprd_camera/csi2/receiver_r2p1/csi_api.c b/drivers/misc/sprd_camera/csi2/receiver_r2p1/csi_api.c
@@ -129981,10 +130970,10 @@ index 000000000..2d3edb729
 +
 diff --git a/drivers/misc/sprd_camera/fd/fd_core.c b/drivers/misc/sprd_camera/fd/fd_core.c
 new file mode 100644
-index 000000000..19bc0bf05
+index 000000000..07b1d91a0
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/fd/fd_core.c
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,373 @@
 +/*
 + * Copyright (C) 2020-2021 UNISOC Communications Inc.
 + *
@@ -130025,11 +131014,7 @@ index 000000000..19bc0bf05
 +#include "fd_core.h"
 +
 +#define FD_DEVICE_NAME "sprd_fd"
-+#ifdef pr_fmt
-+#undef pr_fmt
-+#endif
-+#define pr_fmt(fmt) "fd_core: %d %d %s : "\
-+	fmt, current->pid, __LINE__, __func__
++
 +
 +static int fd_ioctl_write(struct fd_module *module, unsigned long arg)
 +{
@@ -130203,12 +131188,6 @@ index 000000000..19bc0bf05
 +		return -EINVAL;
 +	}
 +
-+	if (atomic_inc_return(&module->fd_open) != 1) {
-+		pr_info("hw fd device node has been opened %d\n",
-+			atomic_read(&module->fd_open));
-+		return 0;
-+	}
-+
 +	mutex_lock(&module->mod_lock);
 +	ret = sprd_fd_drv_open(module->drv_handle);
 +	mutex_unlock(&module->mod_lock);
@@ -130225,11 +131204,6 @@ index 000000000..19bc0bf05
 +
 +	pr_info("%s start\n", __func__);
 +	module  = md->this_device->platform_data;
-+
-+	if (atomic_dec_return(&module->fd_open) != 0) {
-+		pr_info("fd is used\n");
-+		return ret;
-+	}
 +	mutex_lock(&module->mod_lock);
 +	ret = sprd_fd_drv_close(module->drv_handle);
 +	mutex_unlock(&module->mod_lock);
@@ -130262,12 +131236,10 @@ index 000000000..19bc0bf05
 +	pr_debug("%s start %d\n", __func__, ioctl_nr);
 +	module  = md->this_device->platform_data;
 +
-+	/* If fd already released then don't handle ioctl for another camera */
 +	if (unlikely(!(ioctl_nr >= 0 && ioctl_nr < ARRAY_SIZE(fd_ioctl_cmds_table)))) {
 +		pr_info("invalid cmd: 0x%xn", cmd);
 +		return -EINVAL;
 +	}
-+
 +	p_ioctl = &fd_ioctl_cmds_table[ioctl_nr];
 +	if (!p_ioctl->cmd_proc) {
 +		pr_err("SPRD_FD cmd function not defined %d", ioctl_nr);
@@ -130318,7 +131290,6 @@ index 000000000..19bc0bf05
 +	fd_dev.this_device->platform_data = (void *)module;
 +	module->md = &fd_dev;
 +	module->pdev = pdev;
-+	atomic_set(&module->fd_open, 0);
 +	ret = sprd_fd_drv_init(&module->drv_handle, pdev->dev.of_node);
 +	if (ret) {
 +		pr_err("FD_CORE err, driver init failed ret %d\n", ret);
@@ -130378,10 +131349,10 @@ index 000000000..19bc0bf05
 +
 diff --git a/drivers/misc/sprd_camera/fd/fd_core.h b/drivers/misc/sprd_camera/fd/fd_core.h
 new file mode 100644
-index 000000000..b99d64439
+index 000000000..202cc257b
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/fd/fd_core.h
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,22 @@
 +#ifndef __FD_CORE_H__
 +#define __FD_CORE_H__
 +
@@ -130391,7 +131362,6 @@ index 000000000..b99d64439
 +
 +struct fd_module {
 +	atomic_t pw_users;
-+	atomic_t fd_open;
 +	struct miscdevice *md;
 +	struct platform_device *pdev;
 +	void *drv_handle;
@@ -130407,10 +131377,10 @@ index 000000000..b99d64439
 +#endif
 diff --git a/drivers/misc/sprd_camera/fd/fd_drv.c b/drivers/misc/sprd_camera/fd/fd_drv.c
 new file mode 100644
-index 000000000..ac7c97ba0
+index 000000000..1e1d95193
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/fd/fd_drv.c
-@@ -0,0 +1,1034 @@
+@@ -0,0 +1,992 @@
 +/*
 + * Copyright (C) 2020-2021 UNISOC Communications Inc.
 + *
@@ -130452,17 +131422,13 @@ index 000000000..ac7c97ba0
 +
 +#include "cam_types.h"
 +#include "cam_buf.h"
++#include "mm_ahb.h"
 +#include "fd_core.h"
 +#include "fd_drv.h"
 +#include "fd_reg.h"
 +
-+#ifdef pr_fmt
-+#undef pr_fmt
-+#endif
-+#define pr_fmt(fmt) "fd_drv: %d %d %s : "\
-+	fmt, current->pid, __LINE__, __func__
-+
 +#define FD_IRQ_MASK ((FD_MASK_INT_ERR) | (FD_MASK_INT_RAW))
++#define FD_MMU_INT_MASK_ERR (FD_MASK_MMU_INT)
 +#define FD_AXI_STOP_TIMEOUT			2000
 +#define FD_INT_TIMEOUT			2000
 +
@@ -130723,7 +131689,7 @@ index 000000000..ac7c97ba0
 +	int ret = 0;
 +
 +	for (i = 0; i <  FD_BUF_INDEX_MAX; i++) {
-+		if(hw_handle->fd_buf_info[i].mfd != 0 && FD_BUF_CFG_INDEX != i) {
++		if(hw_handle->fd_buf_info[i].mfd != 0) {
 +			ret = cam_buf_iommu_unmap(&hw_handle->fd_buf_info[i].buf_info);
 +			if (ret)
 +				pr_err("FD_DRV unmap err %d index\n", i);
@@ -130740,6 +131706,10 @@ index 000000000..ac7c97ba0
 +
 +	FD_REG_MWR(hw_handle->io_base, FD_INT_EN, mask,
 +			mask);
++
++	/*Enable FD IOMMU Interrupt */
++	FD_REG_MWR(hw_handle->io_base, FD_MMU_INT_EN, FD_MMU_INT_MASK_ERR,
++			FD_MMU_INT_MASK_ERR);
 +}
 +
 +static void sprd_fd_irq_disable(struct fd_drv *hw_handle)
@@ -130748,27 +131718,29 @@ index 000000000..ac7c97ba0
 +
 +	FD_REG_MWR(hw_handle->io_base, FD_INT_EN, mask,
 +			0);
++	FD_REG_MWR(hw_handle->io_base, FD_MMU_INT_EN, FD_MMU_INT_MASK_ERR,
++			0);
 +}
 +
-+static void  fd_reg_dump(struct fd_drv *handle)
++static void fd_dump_iommu_regs(struct fd_drv *hw_handle)
 +{
-+	int i = 0;
++	uint32_t reg = 0;
++	uint32_t val[4];
 +
++	for (reg = FD_MMU_EN; reg <= FD_MMU_PAGE_WR_CH; reg += 16) {
++		val[0] = FD_REG_RD(hw_handle->io_base, reg);
++		val[1] = FD_REG_RD(hw_handle->io_base, reg + 4);
++		val[2] = FD_REG_RD(hw_handle->io_base, reg + 8);
++		val[3] = FD_REG_RD(hw_handle->io_base, reg + 12);
++		pr_err("offset=0x%04x: %08x %08x %08x %08x\n",
++				reg, val[0], val[1], val[2], val[3]);
++	}
++	pr_err("cmd %08x image %08x out buff %08x dim buff %08x \n",
++			FD_REG_RD(hw_handle->io_base, FD_CMD_BADDR),
++			FD_REG_RD(hw_handle->io_base, FD_IMAGE_BADDR),
++			FD_REG_RD(hw_handle->io_base, FD_OUT_BUF_ADDR),
++			FD_REG_RD(hw_handle->io_base, FD_DIM_BUF_ADDR));
 +
-+	for (i = 0; i < FD_SPARE_GATE; i += 4)
-+		pr_info("0x%x   0x%x\n", i, FD_REG_RD(handle->io_base, i));
-+
-+	for (i = FD_MODEL_CFG_EN; i < FD_MODEL67_FINE_NUM; i += 4)
-+		pr_info("0x%x   0x%x\n", i, FD_REG_RD(handle->io_base, i));
-+
-+	for (i = FD_INT_EN; i < FD_MMU_READ_PAGE_CMD_CNT; i += 4)
-+		pr_info("0x%x   0x%x\n", i, FD_REG_RD(handle->io_base, i));
-+
-+	for (i = FD_MMU_INT_EN; i < FD_MMU_INT_RAW; i += 4)
-+		pr_info("0x%x   0x%x\n", i, FD_REG_RD(handle->io_base, i));
-+
-+	for (i = FD_MMU_VERSION; i <= FD_MMU_INT_RAW; i += 4)
-+		pr_info("0x%x   0x%x\n", i, FD_REG_RD(handle->io_base, i));
 +}
 +
 +static irqreturn_t fd_isr_root(int irq, void *priv)
@@ -130787,14 +131759,20 @@ index 000000000..ac7c97ba0
 +	if ((status & err_mask) != 0) {
 +		pr_err("FD_ERR int error 0x%x\n", status);
 +		hw_handle->state = SPRD_FD_STATE_ERROR;
-+		fd_reg_dump(hw_handle);
-+
 +		/*print_reg_trace*/
 +	}
++
++	status = FD_REG_RD(hw_handle->io_base, FD_MMU_INT_RAW);
++	/*clear the interrupt*/
++	FD_REG_MWR(hw_handle->io_base, FD_MMU_INT_CLEAR, FD_MMU_INT_MASK_ERR, status);
++
++	if (status & FD_MMU_INT_MASK_ERR)
++		fd_dump_iommu_regs(hw_handle);
++
 +	if (hw_handle->state != SPRD_FD_STATE_ERROR &&
 +			hw_handle->state == SPRD_FD_STATE_RUNNING)
 +		hw_handle->state = SPRD_FD_STATE_IDLE;
-+	fd_unmap_buf(hw_handle);
++
 +	complete(&hw_handle->fd_wait_com);
 +	return IRQ_HANDLED;
 +}
@@ -130889,7 +131867,6 @@ index 000000000..ac7c97ba0
 +								ret);
 +			return ret;
 +		}
-+		sprd_iommu_restore(&hw_handle->pdev->dev);
 +		FD_REG_MWR(hw_handle->io_base, FD_INT_CLR, FD_IRQ_MASK,
 +				FD_IRQ_MASK);
 +		fd_dvfs_map_cfg(hw_handle);
@@ -130928,20 +131905,8 @@ index 000000000..ac7c97ba0
 +{
 +	struct fd_drv *hw_handle = NULL;
 +	int ret = 0;
-+	int i = 0;
 +
 +	hw_handle  = (struct fd_drv *)drv_handle;
-+
-+	for (i = 0; i <  FD_BUF_INDEX_MAX; i++) {
-+		if(hw_handle->fd_buf_info[i].mfd != 0 && (hw_handle->fd_buf_info[i].buf_info.mapping_state & CAM_BUF_MAPPING_DEV)) {
-+			ret = cam_buf_iommu_unmap(&hw_handle->fd_buf_info[i].buf_info);
-+			if (ret)
-+				pr_err("fail to unmap FD_BUF_CFG_INDEX %d\n", i);
-+
-+			cam_buf_ionbuf_put(&hw_handle->fd_buf_info[i].buf_info);
-+			hw_handle->fd_buf_info[i].mfd = 0;
-+		}
-+	}
 +
 +	devm_free_irq(&hw_handle->pdev->dev, hw_handle->irq_no,
 +			(void *)hw_handle);
@@ -130952,6 +131917,7 @@ index 000000000..ac7c97ba0
 +		ret = sprd_fd_drv_reset(hw_handle);
 +		if (ret)
 +			pr_err("FD_ERR: close reset failed\n");
++
 +
 +		/*TODO sync with dvfs implementation*/
 +#if FD_DVFS_ENABLED
@@ -130977,6 +131943,7 @@ index 000000000..ac7c97ba0
 +	}
 +	if (hw_handle->state == SPRD_FD_STATE_IDLE)
 +		hw_handle->state = SPRD_FD_STATE_CLOSED;
++
 +	complete(&hw_handle->fd_wait_com);
 +	return ret;
 +}
@@ -131020,41 +131987,17 @@ index 000000000..ac7c97ba0
 +			unsigned int reg_addr,
 +			unsigned int val)
 +{
++
 +	val &= FD_MASK_RUN;
-+	/*fd_reg_dump(hw_handle);*/
-+	FD_REG_WR(hw_handle->io_base, reg_addr, val);
-+	/*fd_reg_dump(hw_handle);*/
-+
-+	if (hw_handle->state == SPRD_FD_STATE_IDLE)
-+		hw_handle->state = SPRD_FD_STATE_RUNNING;
-+	return 0;
-+}
-+
-+static int fd_int_eb(struct fd_drv *hw_handle,
-+			unsigned int reg_addr,
-+			unsigned int val)
-+{
-+	val &= FD_MASK_EB;
 +
 +	FD_REG_WR(hw_handle->io_base, reg_addr, val);
 +
 +	if (hw_handle->state == SPRD_FD_STATE_IDLE)
 +		hw_handle->state = SPRD_FD_STATE_RUNNING;
 +	return 0;
++
 +}
 +
-+static int fd_int_clr(struct fd_drv *hw_handle,
-+			unsigned int reg_addr,
-+			unsigned int val)
-+{
-+	val &= FD_MASK_CLR;
-+
-+	FD_REG_WR(hw_handle->io_base, reg_addr, val);
-+
-+	if (hw_handle->state == SPRD_FD_STATE_IDLE)
-+		hw_handle->state = SPRD_FD_STATE_RUNNING;
-+	return 0;
-+}
 +
 +static int fd_get_buf(unsigned int val,
 +		struct camera_buf *buf_info)
@@ -131111,9 +132054,6 @@ index 000000000..ac7c97ba0
 +		break;
 +	case FD_DIM_BUF_ADDR:
 +		index =  FD_BUF_DIM_INDEX;
-+		break;
-+	case FD_MODEL_CFG_BADDR:
-+		index = FD_BUF_CFG_INDEX;
 +		break;
 +	default:
 +		pr_err("fd_drv write address error 0x%x\n", reg_addr);
@@ -131173,25 +132113,6 @@ index 000000000..ac7c97ba0
 +	return 0;
 +}
 +
-+static int fd_write_model_cfg_en(struct fd_drv *hw_handle,
-+			unsigned int reg_addr,
-+			unsigned int val)
-+{
-+	unsigned int mask = 0;
-+	mask = FD_MASK_MODEL_CFG_EN;
-+	FD_REG_MWR(hw_handle->io_base, reg_addr, mask, val);
-+	return 0;
-+}
-+static int fd_write_model_fine(struct fd_drv *hw_handle,
-+			unsigned int reg_addr,
-+			unsigned int val)
-+{
-+	unsigned int mask = 0;
-+	mask = FD_MASK_MODEL_0_FINE | FD_MASK_MODEL_1_FINE;
-+	FD_REG_MWR(hw_handle->io_base, reg_addr, mask, val);
-+	return 0;
-+}
-+
 +static struct fd_reg_info fd_reg_info_table[SPRD_FD_REG_PARAM_MAX] = {
 +	[SPRD_FD_REG_PARAM_RUN] = {FD_RUN, fd_write_run},
 +	[SPRD_FD_REG_PARAM_INFO] = {FD_INFO, NULL},
@@ -131200,7 +132121,7 @@ index 000000000..ac7c97ba0
 +	[SPRD_FD_REG_PARAM_CMD_NUM] = {FD_CMD_NUM, fd_write_cmd_num},
 +	[SPRD_FD_REG_PARAM_IMAGE_BADDR] = {FD_IMAGE_BADDR, fd_write_baddr},
 +	[SPRD_FD_REG_PARAM_IMAGE_LINENUM] = {FD_IMAGE_LINENUM,
-+					fd_write_image_linenum},
++				    fd_write_image_linenum},
 +	[SPRD_FD_REG_PARAM_FACE_NUM] = {FD_FACE_NUM, fd_write_face_num},
 +	[SPRD_FD_REG_PARAM_OUT_BUF_ADDR] = {FD_OUT_BUF_ADDR, fd_write_baddr},
 +	[SPRD_FD_REG_PARAM_DIM_BUF_ADDR] = {FD_DIM_BUF_ADDR, fd_write_baddr},
@@ -131232,21 +132153,27 @@ index 000000000..ac7c97ba0
 +	[SPRD_FD_REG_PARAM_FEAT_DEBUG0] = {FD_FEAT_DEBUG0, NULL},
 +	[SPRD_FD_REG_PARAM_FEAT_DEBUG1] = {FD_FEAT_DEBUG1, NULL},
 +	[SPRD_FD_REG_PARAM_SPARE_GATE] = {FD_SPARE_GATE, NULL},
-+	[SPRD_FD_REG_PARAM_CFG_EN] = {FD_MODEL_CFG_EN, fd_write_model_cfg_en},
-+	[SPRD_FD_REG_PARAM_CFG_BADDR] = {FD_MODEL_CFG_BADDR, fd_write_baddr},
-+	[SPRD_FD_REG_PARAM_MODEL_01_FINE] = {FD_MODEL01_FINE_NUM,
-+					fd_write_model_fine},
-+	[SPRD_FD_REG_PARAM_MODEL_23_FINE] = {FD_MODEL23_FINE_NUM,
-+					fd_write_model_fine},
-+	[SPRD_FD_REG_PARAM_MODEL_45_FINE] = {FD_MODEL45_FINE_NUM,
-+					fd_write_model_fine},
-+	[SPRD_FD_REG_PARAM_MODEL_67_FINE] = {FD_MODEL67_FINE_NUM,
-+					fd_write_model_fine},
-+	[SPRD_FD_REG_PARAM_INT_EN] = {FD_INT_EN, fd_int_eb},
-+	[SPRD_FD_REG_PARAM_INT_CLR] = {FD_INT_CLR, fd_int_clr},
++	[SPRD_FD_REG_PARAM_INT_EN] = {FD_INT_EN, NULL},
++	[SPRD_FD_REG_PARAM_INT_CLR] = {FD_INT_CLR, NULL},
 +	[SPRD_FD_REG_PARAM_INT_RAW] = {FD_INT_RAW, NULL},
 +	[SPRD_FD_REG_PARAM_INT_MASK] = {FD_INT_MASK, NULL},
 +};
++
++
++static void  fd_reg_dump(struct fd_drv *handle)
++{
++	int i = 0;
++
++
++	for (i = 0; i < FD_SPARE_GATE; i += 4)
++		pr_debug("0x%x   0x%x\n", i, FD_REG_RD(handle->io_base, i));
++
++	for (i = FD_INT_EN; i < FD_MMU_READ_PAGE_CMD_CNT; i += 4)
++		pr_debug("0x%x   0x%x\n", i, FD_REG_RD(handle->io_base, i));
++
++	for (i = FD_MMU_INT_EN; i < FD_MMU_INT_RAW; i += 4)
++		pr_debug("0x%x   0x%x\n", i, FD_REG_RD(handle->io_base, i));
++}
 +
 +static int fd_post_write_proc(struct fd_drv *hw_handle, unsigned int reg_param)
 +{
@@ -131259,9 +132186,10 @@ index 000000000..ac7c97ba0
 +				&hw_handle->fd_wait_com, msecs_to_jiffies(FD_INT_TIMEOUT));
 +		if(left_time == 0){
 +			ret = -EBUSY;
-+			fd_reg_dump(hw_handle);
 +			pr_err("FD INT timeout reached\n");
 +		}
++		fd_unmap_buf(hw_handle);
++		fd_reg_dump(hw_handle);
 +		break;
 +	default:
 +		break;
@@ -131447,10 +132375,10 @@ index 000000000..ac7c97ba0
 +}
 diff --git a/drivers/misc/sprd_camera/fd/fd_drv.h b/drivers/misc/sprd_camera/fd/fd_drv.h
 new file mode 100644
-index 000000000..917946e52
+index 000000000..3a2371065
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/fd/fd_drv.h
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,100 @@
 +#ifndef __FD_DRV_H__
 +#define __FD_DRV_H__
 +
@@ -131464,7 +132392,6 @@ index 000000000..917946e52
 +	FD_BUF_IMG_INDEX,
 +	FD_BUF_DIM_INDEX,
 +	FD_BUF_OUT_INDEX,
-+	FD_BUF_CFG_INDEX,
 +	FD_BUF_INDEX_MAX
 +};
 +
@@ -131554,10 +132481,10 @@ index 000000000..917946e52
 +#endif
 diff --git a/drivers/misc/sprd_camera/fd/fd_reg.h b/drivers/misc/sprd_camera/fd/fd_reg.h
 new file mode 100644
-index 000000000..33d4c4033
+index 000000000..3f6955536
 --- /dev/null
 +++ b/drivers/misc/sprd_camera/fd/fd_reg.h
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,209 @@
 +#ifndef __FD_REG_H__
 +#define __FD_REG_H__
 +
@@ -131607,62 +132534,50 @@ index 000000000..33d4c4033
 +#define FD_FEAT_DEBUG0			(0x098)
 +#define FD_FEAT_DEBUG1			(0x09C)
 +#define FD_SPARE_GATE			(0x0A0)
-+#define FD_MODEL_CFG_EN			(0x0B0)
-+#define FD_MODEL_CFG_BADDR		(0x0B4)
-+#define FD_MODEL01_FINE_NUM		(0x0B8)
-+#define FD_MODEL23_FINE_NUM		(0x0BC)
-+#define FD_MODEL45_FINE_NUM		(0x0C0)
-+#define FD_MODEL67_FINE_NUM		(0x0C4)
 +#define FD_INT_EN			(0x100UL)
 +#define FD_INT_CLR			(0x104UL)
 +#define FD_INT_RAW			(0x108)
 +#define FD_INT_MASK			(0x10C)
-+#define FD_MMU_VERSION			(0x110)
-+#define FD_MMU_EN			(0x114)
-+#define FD_MMU_UPDATE			(0x118)
-+#define FD_MMU_REG_AU_MANAGE		(0x11C)
-+#define FD_MMU_PT_ADDR			(0x120)
-+#define FD_MMU_DEFAULT_PAGE_RD		(0x124)
-+#define FD_MMU_DEFAULT_PAGE_WR		(0x128)
-+#define FD_MMU_MIN_VPN			(0x12C)
-+#define FD_MMU_VPN_RANGE		(0x130)
-+#define FD_MMU_MIN_PPN1			(0x134)
-+#define FD_MMU_PPN_RANGE1		(0x138)
-+#define FD_MMU_MIN_PPN2			(0x13C)
-+#define FD_MMU_PPN_RANGE2		(0x140)
-+#define FD_MMU_MIN_PPN3			(0x144)
-+#define FD_MMU_PPN_RANGE3		(0x148)
-+#define FD_MMU_MIN_PPN4			(0x14C)
-+#define FD_MMU_PPN_RANGE4		(0x150)
-+#define FD_MMU_VPN_PAOR_RD		(0x154)
-+#define FD_MMU_VPN_PAOR_WR		(0x158)
-+#define FD_MMU_PPN_PAOR_RD		(0x15C)
-+#define FD_MMU_PPN_PAOR_WR		(0x160)
-+#define FD_MMU_OR_ADDR_RD		(0x164)
-+#define FD_MMU_OR_ADDR_WR		(0x168)
-+#define FD_MMU_INV_ADDR_RD		(0x16C)
-+#define FD_MMU_INV_ADDR_WR		(0x170)
-+#define FD_MMU_UNS_ADDR_RD		(0x174)
-+#define FD_MMU_UNS_ADDR_WR		(0x178)
-+#define FD_MMU_PAGE_RD_CH		(0x17C)
-+#define FD_MMU_PAGE_WR_CH		(0x180)
-+#define FD_MMU_DEBUG_USER		(0x184)
-+#define FD_MMU_MISS_CNT			(0x188)
-+#define FD_MMU_READ_PAGE_LATENCY_CNT	(0x18C)
-+#define FD_MMU_PAGE_MAX_LATENCY		(0x190)
-+#define FD_MMU_READ_PAGE_CMD_CNT	(0x194)
-+#define FD_MMU_INT_EN			(0x1B0)
-+#define FD_MMU_INT_CLR			(0x1B4)
-+#define FD_MMU_INT_STS			(0x1B8)
-+#define FD_MMU_INT_RAW			(0x1BC)
++#define FD_MMU_INT_EN		(0x110)
++#define FD_MMU_INT_CLEAR	(0x114)
++#define FD_MMU_INT_RAW		(0x118)
++#define FD_MMU_INT_MASK	(0x11c)
++
++
++/* FD IOMMU Registers*/
++#define FD_MMU_EN			(0x0200)
++#define FD_MMU_UPDATE			(0x0204)
++#define FD_MMU_MIN_VPN			(0x0208)
++#define FD_MMU_RANGE_VPN		(0x020c)
++#define FD_MMU_PT_ADDR			(0x0210)
++#define FD_MMU_DEFAULT_PAGE		(0x0214)
++#define FD_MMU_VAOR_ADDR_RD		(0x0218)
++#define FD_MMU_VAOR_ADDR_WR		(0x021c)
++#define FD_MMU_INV_ADDR_RD		(0x0220)
++#define FD_MMU_INV_ADDR_WR		(0x0224)
++#define FD_MMU_UNS_ADDR_RD		(0x0228)
++#define FD_MMU_UNS_ADDR_WR		(0x022c)
++#define FD_MMU_MISS_CNT		(0x0230)
++#define FD_MMU_PT_UPDATE_QOS		(0x0234)
++#define FD_MMU_VERSION			(0x0238)
++#define FD_MMU_MIN_PPN1		(0x023c)
++#define FD_MMU_PPN_RANGE1		(0x0240)
++#define FD_MMU_MIN_PPN2		(0x0244)
++#define FD_MMU_PPN_RANGE2		(0x0248)
++#define FD_MMU_VPN_PAOR_RD		(0x024c)
++#define FD_MMU_VPN_PAOR_WR		(0x0250)
++#define FD_MMU_PPN_PAOR_RD		(0x0254)
++#define FD_MMU_PPN_PAOR_WR		(0x0258)
++#define FD_MMU_REG_AU_MANAGE		(0x025c)
++#define FD_MMU_PAGE_RD_CH		(0x0260)
++#define FD_MMU_PAGE_WR_CH		(0x0264)
++#define FD_MMU_READ_PAGE_CMD_CNT	(0x0268)
++#define FD_MMU_PAGE_MAX_LATENCY	(0x026c)
++#define FD_MMU_READ_PAGE_LATENCY_CNT	(0x0270)
++
++
 +
 +#define FD_MASK_RUN			(0x1<<0)
-+#define FD_MASK_EB			(0x3<<0)
-+#define FD_MASK_CLR			(0x3<<0)
-+
-+#define FD_MASK_MODEL_CFG_EN	(0x1<<0)
-+#define FD_MASK_MODEL_0_FINE	(0x3ff << 0)
-+#define FD_MASK_MODEL_1_FINE	(0x3ff << 16)
 +
 +#define FD_MASK_INFO_BUSY		    BIT_16
 +#define FD_MASK_INFO_ERR_CODE		    (0x3f << 1)
@@ -131690,6 +132605,9 @@ index 000000000..33d4c4033
 +#define FD_MASK_OUT_BADDR		    (0xfffffff << 4)
 +
 +#define FD_MASK_DIM_BADDR		    (0xfffffff << 4)
++
++
++
 +
 +#define FD_MASK_DET_DEBUG0_W_BLOCK	(0xff << 24)
 +#define FD_MASK_DET_DEBUG0_X_LOCK	(0x3ff << 14)
@@ -131720,9 +132638,31 @@ index 000000000..33d4c4033
 +#define FD_MASK_INT_ERR_MASK (0x1 << 1)
 +#define FD_MASK_INT_RAW_MASK  (0x1 << 0)
 +
++
++#define FD_MASK_MMU_INT_VAOR_RD		(0x1 << 0)
++#define FD_MASK_MMU_INT_VAOR_WR		(0x1 << 1)
++#define FD_MASK_MMU_INT_INVALID_RD		(0x1 << 2)
++#define FD_MASK_MMU_INT_INVALID_WR		(0x1 << 3)
++#define FD_MASK_MMU_INT_UNSECURE_RD		(0x1 << 4)
++#define FD_MASK_MMU_INT_UNSECURE_WR		(0x1 << 5)
++#define FD_MASK_MMU_INT_PAOR_RD		(0x1 << 6)
++#define FD_MASK_MMU_INT_PAOR_WR		(0x1 << 7)
++
++
++
++#define FD_MASK_MMU_INT  (FD_MASK_MMU_INT_VAOR_RD | \
++				FD_MASK_MMU_INT_VAOR_WR | \
++				FD_MASK_MMU_INT_INVALID_RD | \
++				FD_MASK_MMU_INT_INVALID_WR | \
++				FD_MASK_MMU_INT_UNSECURE_RD | \
++				FD_MASK_MMU_INT_UNSECURE_RD | \
++				FD_MASK_MMU_INT_PAOR_RD | \
++				FD_MASK_MMU_INT_PAOR_WR)
++
 +#define FD_MASK_DVFS_CGM_SEL_START_BIT (0)
 +#define FD_MASK_DVFS_VOTE_MTX_SEL_START_BIT (2)
 +#define FD_MASK_DVFS_VOL_SEL_START_BIT (5)
++
 +
 +#define FD_REG_DVFS_DFS_EN_CTRL	(0x0008)
 +#define FD_REG_DVFS_DFS_SW_TRIG_CFG (0x000C)
@@ -214919,31 +215859,350 @@ index 000000000..2c11a47ce
 +#endif
 diff --git a/drivers/misc/sprdwcn/platform/wcn_ca_trusty.c b/drivers/misc/sprdwcn/platform/wcn_ca_trusty.c
 new file mode 100755
-index 000000000..37e5bc9d3
+index 000000000..310f09b5e
 --- /dev/null
 +++ b/drivers/misc/sprdwcn/platform/wcn_ca_trusty.c
-@@ -0,0 +1,22 @@
-+// SPDX-License-Identifier: GPL-2.0
+@@ -0,0 +1,341 @@
 +/*
-+ * WCN 固件安全启动校验（Trusty TEE TIPC 通道）
++ * Copyright (C) 2015 Spreadtrum Communications Inc.
 + *
-+ * 4.14 原实现通过 /dev/trusty 的 TIPC 通道把 WCN/GNSS 固件校验请求转发给
-+ * 安全 OS（KERNELBOOTCP_VERIFY_WCN/GPS）。TIPC 连接失败（非安全启动模式）
-+ * 时原实现返回 0 放行。5.10 暂未移植展讯 Trusty 驱动，这里保留放行语义。
++ * This software is licensed under the terms of the GNU General Public
++ * License version 2, as published by the Free Software Foundation, and
++ * may be copied, distributed, and modified under those terms.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
 + */
-+#include <linux/kernel.h>
-+#include <linux/types.h>
-+#include <linux/mutex.h>
-+#include <linux/wait.h>
 +
++#include <linux/module.h>
++#include <linux/kernel.h>
++#include <linux/init.h>
++#include <linux/err.h>
++#include <linux/slab.h>
++#include <linux/wait.h>
++#include <linux/sched.h>
++#include <linux/device.h>
++#include <linux/trusty/trusty_ipc.h>
++#include "../include/wcn_dbg.h"
 +#include "wcn_ca_trusty.h"
 +
-+int wcn_firmware_sec_verify(uint32_t wcn_or_gnss_bin,
-+			    phys_addr_t bin_base_addr, uint32_t bin_length)
++#define WCN_TEE_PORT_NAME "com.android.trusty.kernelbootcp"
++#define GNSS_TEE_PORT_NAME "com.android.trusty.kernelbootcp"
++
++static struct wcn_ca_tipc_ctx wcn_tee_tipc = {TIPC_CHANNEL_DISCONNECTED, };
++static struct wcn_ca_tipc_ctx gnss_tee_tipc = {TIPC_CHANNEL_DISCONNECTED, };
++
++static struct tipc_msg_buf *wcn_ca_handle_msg(void *data,
++					struct tipc_msg_buf *rxbuf, u16 flags)
 +{
-+	pr_info("wcn_ca: trusty unavailable, skip sec verify (type %u len %u)\n",
-+		wcn_or_gnss_bin, bin_length);
-+	return 0;
++	struct wcn_ca_tipc_ctx *dn = data;
++	struct tipc_msg_buf *newbuf = rxbuf;
++
++	mutex_lock(&dn->lock);
++	if (dn->state == TIPC_CHANNEL_CONNECTED) {
++		/* get new buffer */
++		newbuf = tipc_chan_get_rxbuf(dn->chan);
++		if (newbuf) {
++			WCN_INFO("received new data, rxbuf %p, newbuf %p\n",
++						  rxbuf, newbuf);
++			/* queue an old buffer and return a new one */
++			list_add_tail(&rxbuf->node, &dn->rx_msg_queue);
++			wake_up_interruptible(&dn->readq);
++		} else {
++			/*
++			 * return an old buffer effectively discarding
++			 * incoming message
++			 */
++			WCN_INFO("discard incoming message\n");
++			newbuf = rxbuf;
++		}
++	}
++	mutex_unlock(&dn->lock);
++
++	return newbuf;
++}
++
++static void wcn_ca_handle_event(void *data, int event)
++{
++	struct wcn_ca_tipc_ctx *dn = data;
++
++	switch (event) {
++	case TIPC_CHANNEL_SHUTDOWN:
++		WCN_INFO("wcn_ca channel shutdown\n");
++		break;
++
++	case TIPC_CHANNEL_DISCONNECTED:
++		WCN_INFO("wcn_ca channel disconnected\n");
++		break;
++
++	case TIPC_CHANNEL_CONNECTED:
++		WCN_INFO("wcn_ca channel connected\n");
++		dn->state = TIPC_CHANNEL_CONNECTED;
++		wake_up_interruptible(&dn->readq);
++		break;
++
++	default:
++		WCN_ERR("%s: wcn_ca unhandled event %d\n", __func__, event);
++		break;
++	}
++}
++
++static struct tipc_chan_ops wcn_ca_chan_ops = {
++	.handle_msg = wcn_ca_handle_msg,
++	.handle_event = wcn_ca_handle_event,
++};
++
++static bool wcn_ca_tipc_connect(struct wcn_ca_tipc_ctx *tipc, const char *port)
++{
++	struct tipc_chan *chan;
++	bool ret = false;
++	int chan_conn_ret = 0;
++	long timeout;
++
++	if (tipc->state == TIPC_CHANNEL_CONNECTED) {
++		WCN_ERR("channel already connected\n");
++		return true;
++	}
++
++	chan = tipc_create_channel(NULL, &wcn_ca_chan_ops, tipc);
++	if (IS_ERR(chan)) {
++		WCN_ERR("wcn_ca create channel failed\n");
++		return PTR_ERR(chan);
++	}
++
++	tipc->chan = chan;
++	mutex_init(&tipc->lock);
++	init_waitqueue_head(&tipc->readq);
++	INIT_LIST_HEAD(&tipc->rx_msg_queue);
++
++	chan_conn_ret = tipc_chan_connect(tipc->chan, port);
++	if (chan_conn_ret) {
++		WCN_ERR("fail to connect channel\n");
++		ret = false;
++		return ret;
++	}
++	ret = true;
++
++	timeout = wait_event_interruptible_timeout(tipc->readq,
++		(tipc->state == TIPC_CHANNEL_CONNECTED),
++		msecs_to_jiffies(2000));
++	if (timeout <= 0) {
++		WCN_ERR("fail to %s, waiting exit %ld!\n", __func__, timeout);
++		ret = false;
++		return ret;
++	}
++
++	WCN_INFO("wcn_ca connect channel done\n");
++
++	return ret;
++}
++
++static void wcn_ca_tipc_free_msg_buf_list(struct list_head *list)
++{
++	struct tipc_msg_buf *mb = NULL;
++
++	mb = list_first_entry_or_null(list, struct tipc_msg_buf, node);
++	while (mb) {
++		list_del(&mb->node);
++
++		free_pages_exact(mb->buf_va, mb->buf_sz);
++		kfree(mb);
++
++		mb = list_first_entry_or_null(list, struct tipc_msg_buf, node);
++	}
++}
++
++static void wcn_ca_tipc_disconnect(struct wcn_ca_tipc_ctx *tipc)
++{
++	wake_up_interruptible_all(&tipc->readq);
++
++	wcn_ca_tipc_free_msg_buf_list(&tipc->rx_msg_queue);
++
++	/* shutdown channel  */
++	tipc_chan_shutdown(tipc->chan);
++
++	tipc->state = TIPC_CHANNEL_DISCONNECTED;
++
++	/* and destroy it */
++	tipc_chan_destroy(tipc->chan);
++
++	WCN_INFO("wcn_ca tipc disconnect\n");
++}
++
++static ssize_t wcn_ca_tipc_read(struct wcn_ca_tipc_ctx *tipc,
++					void *data_ptr, size_t max_len)
++{
++	struct tipc_msg_buf *mb;
++	ssize_t len;
++	long timeout;
++
++	timeout = wait_event_interruptible_timeout(tipc->readq,
++		!list_empty(&tipc->rx_msg_queue),
++		msecs_to_jiffies(2000));
++	if (timeout <= 0) {
++		WCN_ERR("fail to %s, waiting exit %ld!\n", __func__, timeout);
++		return -ETIMEDOUT;
++	}
++
++	mb = list_first_entry(&tipc->rx_msg_queue, struct tipc_msg_buf, node);
++
++	len = mb_avail_data(mb);
++	if (len > max_len)
++		len = max_len;
++
++	memcpy(data_ptr, mb_get_data(mb, len), len);
++
++	list_del(&mb->node);
++	tipc_chan_put_rxbuf(tipc->chan, mb);
++
++	return len;
++}
++
++static ssize_t wcn_ca_tipc_write(struct wcn_ca_tipc_ctx *tipc,
++					void *data_ptr, size_t len)
++{
++	int ret = -1;
++	int avail;
++	struct tipc_msg_buf *txbuf = NULL;
++	long timeout = 2000;
++
++	if (!tipc) {
++		WCN_ERR("wcn_ca tipc context null!\n");
++		return ret;
++	}
++
++	txbuf = tipc_chan_get_txbuf_timeout(tipc->chan, timeout);
++	if (IS_ERR(txbuf))
++		return  PTR_ERR(txbuf);
++
++	avail = mb_avail_space(txbuf);
++	if (len > avail) {
++		WCN_ERR("write no buffer space, len = %d, avail = %d\n",
++			(int)len, (int)avail);
++		ret = -EMSGSIZE;
++		goto err;
++	}
++
++	memcpy(mb_put_data(txbuf, len), data_ptr, len);
++
++	ret = tipc_chan_queue_msg(tipc->chan, txbuf);
++	if (ret) {
++		WCN_ERR("tipc_chan_queue_msg error :%d\n", ret);
++		goto err;
++	}
++
++	return ret;
++
++err:
++	tipc_chan_put_txbuf(tipc->chan, txbuf);
++	return ret;
++}
++
++static int do_wcn_firmware_sec_verify(struct firmware_verify_ctrl *verify_ctrl)
++{
++	struct kernelbootcp_message *verify_request = NULL;
++	struct kernelbootcp_message *verify_result = NULL;
++	struct KBC_IMAGE_S *kbc_image_sptr = NULL;
++	int rc = -1;
++	size_t len = sizeof(struct kernelbootcp_message), event_data_len;
++	uint32_t cmd = 0;
++
++	if (verify_ctrl->wcn_or_gnss_bin == 1) {
++		event_data_len = sizeof(struct KBC_LOAD_TABLE_W);
++		cmd = KERNEL_BOOTCP_VERIFY_WCN;
++	} else if (verify_ctrl->wcn_or_gnss_bin == 2) {
++		event_data_len = sizeof(struct KBC_LOAD_TABLE_G);
++		cmd = KERNEL_BOOTCP_VERIFY_GPS;
++	} else {
++		goto ret;
++	}
++
++	if (wcn_ca_tipc_connect(verify_ctrl->ca_tipc_ctx,
++			verify_ctrl->tipc_chan_name) != true) {
++		WCN_ERR("wcn_ca tipc init fail, Or we are in Nsec Mode.\n");
++		rc = 0;
++		goto ret;
++	}
++
++	len += event_data_len;
++	verify_request = kmalloc(len, GFP_KERNEL);
++	if (!verify_request)
++		goto ret;
++	verify_result = kmalloc(len, GFP_KERNEL);
++	if (!verify_result)
++		goto free_request_buff;
++
++	memset(verify_request, 0, len);
++	memset(verify_result, 0, len);
++
++	verify_request->cmd = cmd;
++	kbc_image_sptr = (struct KBC_IMAGE_S *)verify_request->payload;
++	kbc_image_sptr->img_addr = verify_ctrl->bin_base_addr;
++	kbc_image_sptr->img_len = verify_ctrl->bin_length;
++	kbc_image_sptr->map_len = verify_ctrl->bin_length;
++
++	WCN_INFO("wcn_ca verify request cmd = %u, payload = %u, len = %zu\n",
++		verify_request->cmd, verify_request->payload[0], len);
++	rc = wcn_ca_tipc_write(verify_ctrl->ca_tipc_ctx,
++			verify_request, len);
++	if (rc != 0) {
++		WCN_ERR("wcn_ca, tipc write rc = %d\n", rc);
++		rc = -2;
++		goto tpic_disconnect;
++	}
++
++	/* align with TOS QieGang, the system will assert after Tos
++	 * validate bin failed, so we may not need the response.
++	 */
++	WCN_INFO("wcn_ca tipc read\n");
++	rc = wcn_ca_tipc_read(verify_ctrl->ca_tipc_ctx,
++			verify_result, len);
++	if (rc <= 0) {
++		WCN_ERR("wcn_ca, tipc read rc = %d\n", rc);
++		rc = -3;
++		goto tpic_disconnect;
++	}
++
++	WCN_INFO("wcn_ca tipc read, cmd = %d, payload = %d\n",
++		(int)verify_result->cmd, (int)verify_result->payload[0]);
++	if (verify_result->cmd !=
++		(verify_request->cmd | KERNELBOOTCP_BIT)) {
++		WCN_ERR("verify_result failed.\n");
++		rc = -4;
++	}
++
++tpic_disconnect:
++	wcn_ca_tipc_disconnect(verify_ctrl->ca_tipc_ctx);
++	kfree(verify_result);
++free_request_buff:
++	kfree(verify_request);
++ret:
++	return rc;
++}
++
++int wcn_firmware_sec_verify(uint32_t wcn_or_gnss_bin,
++		phys_addr_t bin_base_addr, uint32_t bin_length)
++{
++	struct firmware_verify_ctrl verify_ctrl;
++	int ret = -1;
++
++	verify_ctrl.wcn_or_gnss_bin = wcn_or_gnss_bin;
++	verify_ctrl.bin_base_addr = bin_base_addr;
++	verify_ctrl.bin_length = bin_length;
++
++	if (verify_ctrl.wcn_or_gnss_bin == 1) {
++		verify_ctrl.ca_tipc_ctx = &wcn_tee_tipc;
++		verify_ctrl.tipc_chan_name = WCN_TEE_PORT_NAME;
++	} else if (verify_ctrl.wcn_or_gnss_bin == 2) {
++		verify_ctrl.ca_tipc_ctx = &gnss_tee_tipc;
++		verify_ctrl.tipc_chan_name = GNSS_TEE_PORT_NAME;
++	} else {
++		return ret;
++	}
++
++	return do_wcn_firmware_sec_verify(&verify_ctrl);
 +}
 diff --git a/drivers/misc/sprdwcn/platform/wcn_ca_trusty.h b/drivers/misc/sprdwcn/platform/wcn_ca_trusty.h
 new file mode 100755
@@ -233482,25 +234741,118 @@ index 69544a3cd..b396bf4ee 100644
  void sprd_pinctrl_shutdown(struct platform_device *pdev);
  
 diff --git a/drivers/power/reset/sc27xx-poweroff.c b/drivers/power/reset/sc27xx-poweroff.c
-index 90287c319..855719ebe 100644
+index 90287c319..bbef4ee18 100644
 --- a/drivers/power/reset/sc27xx-poweroff.c
 +++ b/drivers/power/reset/sc27xx-poweroff.c
-@@ -1,3 +1,5 @@
-+#include <linux/mod_devicetable.h>
+@@ -6,19 +6,32 @@
+ 
+ #include <linux/cpu.h>
+ #include <linux/kernel.h>
+-#include <linux/module.h>
++#include <linux/of.h>
 +#include <linux/of_device.h>
- // SPDX-License-Identifier: GPL-2.0
+ #include <linux/platform_device.h>
+ #include <linux/pm.h>
+ #include <linux/regmap.h>
+ #include <linux/syscore_ops.h>
+ 
+-#define SC27XX_PWR_PD_HW	0xc2c
++#define SC2721_PWR_PD_HW	0xc20
++#define SC2721_SLP_CTRL		0xd98
++#define SC2730_PWR_PD_HW	0x1820
++#define SC2730_SLP_CTRL		0x1a48
++#define SC2731_PWR_PD_HW	0xc2c
++#define SC2731_SLP_CTRL		0xdf0
++#define SC2721_LDO_XTL_EN	BIT(2)
++#define SC2730_LDO_XTL_EN	BIT(2)
++#define SC2731_LDO_XTL_EN	BIT(3)
+ #define SC27XX_PWR_OFF_EN	BIT(0)
+-#define SC27XX_SLP_CTRL		0xdf0
+-#define SC27XX_LDO_XTL_EN	BIT(3)
+ 
+-static struct regmap *regmap;
++struct sc27xx_poweroff_data {
++	u32 sc27xx_poweroff_reg;
++	u32 sc27xx_slp_ctrl_reg;
++	u32 sc27xx_ldo_xtl_en;
++};
+ 
++static struct regmap *regmap;
++const struct sc27xx_poweroff_data *pdata;
  /*
-  * Copyright (C) 2018 Spreadtrum Communications Inc.
-@@ -66,10 +68,18 @@ static int sc27xx_poweroff_probe(struct platform_device *pdev)
+  * On Spreadtrum platform, we need power off system through external SC27xx
+  * series PMICs, and it is one similar SPI bus mapped by regmap to access PMIC,
+@@ -28,15 +41,12 @@ static struct regmap *regmap;
+  * taking cpus down to avoid racing regmap or spi mutex lock when poweroff
+  * system through PMIC.
+  */
+-static void sc27xx_poweroff_shutdown(void)
++void sc27xx_poweroff_shutdown(void)
+ {
+-#ifdef CONFIG_HOTPLUG_CPU
+-	int cpu;
++#ifdef CONFIG_PM_SLEEP_SMP
++	int cpu = smp_processor_id();
+ 
+-	for_each_online_cpu(cpu) {
+-		if (cpu != smp_processor_id())
+-			remove_cpu(cpu);
+-	}
++	freeze_secondary_cpus(cpu);
+ #endif
+ }
+ 
+@@ -46,14 +56,36 @@ static struct syscore_ops poweroff_syscore_ops = {
+ 
+ static void sc27xx_poweroff_do_poweroff(void)
+ {
+-	/* Disable the external subsys connection's power firstly */
+-	regmap_write(regmap, SC27XX_SLP_CTRL, SC27XX_LDO_XTL_EN);
+-
+-	regmap_write(regmap, SC27XX_PWR_PD_HW, SC27XX_PWR_OFF_EN);
++	regmap_write(regmap, pdata->sc27xx_slp_ctrl_reg, pdata->sc27xx_ldo_xtl_en);
++	regmap_write(regmap, pdata->sc27xx_poweroff_reg, SC27XX_PWR_OFF_EN);
+ }
+ 
++static const struct sc27xx_poweroff_data sc2721_data = {
++	.sc27xx_poweroff_reg = SC2721_PWR_PD_HW,
++	.sc27xx_slp_ctrl_reg = SC2721_SLP_CTRL,
++	.sc27xx_ldo_xtl_en = SC2721_LDO_XTL_EN,
++};
++
++static const struct sc27xx_poweroff_data sc2730_data = {
++	.sc27xx_poweroff_reg = SC2730_PWR_PD_HW,
++	.sc27xx_slp_ctrl_reg = SC2730_SLP_CTRL,
++	.sc27xx_ldo_xtl_en = SC2730_LDO_XTL_EN,
++};
++
++static const struct sc27xx_poweroff_data sc2731_data = {
++	.sc27xx_poweroff_reg = SC2731_PWR_PD_HW,
++	.sc27xx_slp_ctrl_reg = SC2731_SLP_CTRL,
++	.sc27xx_ldo_xtl_en = SC2731_LDO_XTL_EN,
++};
++
+ static int sc27xx_poweroff_probe(struct platform_device *pdev)
+ {
++	pdata = of_device_get_match_data(&pdev->dev);
++	if (!pdata) {
++		dev_err(&pdev->dev, "No matching driver data found\n");
++		return -EINVAL;
++	}
++
+ 	if (regmap)
+ 		return -EINVAL;
+ 
+@@ -66,14 +98,18 @@ static int sc27xx_poweroff_probe(struct platform_device *pdev)
  	return 0;
  }
  
 +static const struct of_device_id sc27xx_poweroff_of_match[] = {
-+	{ .compatible = "sprd,sc27xx-poweroff" },
-+	{ .compatible = "sprd,sc2730-poweroff" },
-+	{},
++	{ .compatible = "sprd,sc2721-poweroff", .data = &sc2721_data},
++	{ .compatible = "sprd,sc2730-poweroff", .data = &sc2730_data},
++	{ .compatible = "sprd,sc2731-poweroff", .data = &sc2731_data},
++	{ }
 +};
-+MODULE_DEVICE_TABLE(of, sc27xx_poweroff_of_match);
 +
  static struct platform_driver sc27xx_poweroff_driver = {
  	.probe = sc27xx_poweroff_probe,
@@ -233509,7 +234861,12 @@ index 90287c319..855719ebe 100644
 +		.of_match_table = sc27xx_poweroff_of_match,
  	},
  };
- module_platform_driver(sc27xx_poweroff_driver);
+-module_platform_driver(sc27xx_poweroff_driver);
+-
+-MODULE_DESCRIPTION("Power off driver for SC27XX PMIC Device");
+-MODULE_AUTHOR("Baolin Wang <baolin.wang@unisoc.com>");
+-MODULE_LICENSE("GPL v2");
++builtin_platform_driver(sc27xx_poweroff_driver);
 diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
 index 602d968c4..d62f29a18 100644
 --- a/drivers/power/supply/Kconfig
@@ -239316,10 +240673,28 @@ index 3bf4b2639..28d7e537c 100644
  static struct platform_driver sc27xx_fgu_driver = {
  	.probe = sc27xx_fgu_probe,
 diff --git a/drivers/pwm/pwm-sprd.c b/drivers/pwm/pwm-sprd.c
-index b23456d38..5b5c089e2 100644
+index b23456d38..55223766b 100644
 --- a/drivers/pwm/pwm-sprd.c
 +++ b/drivers/pwm/pwm-sprd.c
-@@ -285,6 +285,7 @@ static int sprd_pwm_remove(struct platform_device *pdev)
+@@ -14,6 +14,8 @@
+ #define SPRD_PWM_PRESCALE	0x0
+ #define SPRD_PWM_MOD		0x4
+ #define SPRD_PWM_DUTY		0x8
++#define SPRD_PWM_PAT_LOW	0x10
++#define SPRD_PWM_PAT_HIGH	0x14
+ #define SPRD_PWM_ENABLE		0x18
+ 
+ #define SPRD_PWM_MOD_MAX	GENMASK(7, 0)
+@@ -151,6 +153,8 @@ static int sprd_pwm_config(struct sprd_pwm_chip *spc, struct pwm_device *pwm,
+ 	 */
+ 	sprd_pwm_write(spc, pwm->hwpwm, SPRD_PWM_PRESCALE, prescale);
+ 	sprd_pwm_write(spc, pwm->hwpwm, SPRD_PWM_MOD, SPRD_PWM_MOD_MAX);
++	sprd_pwm_write(spc, pwm->hwpwm, SPRD_PWM_PAT_LOW, SPRD_PWM_DUTY_MSK);
++	sprd_pwm_write(spc, pwm->hwpwm, SPRD_PWM_PAT_HIGH, SPRD_PWM_DUTY_MSK);
+ 	sprd_pwm_write(spc, pwm->hwpwm, SPRD_PWM_DUTY, duty);
+ 
+ 	return 0;
+@@ -285,6 +289,7 @@ static int sprd_pwm_remove(struct platform_device *pdev)
  
  static const struct of_device_id sprd_pwm_of_match[] = {
  	{ .compatible = "sprd,ums512-pwm", },
@@ -258772,19 +260147,275 @@ index 000000000..7ba987d68
 +MODULE_DESCRIPTION("Unisoc sc27xx 7SReset Driver");
 +MODULE_AUTHOR("Erick Chen <erick.chen@unisoc.com>");
 diff --git a/drivers/spi/spi-sprd-adi.c b/drivers/spi/spi-sprd-adi.c
-index 307c079b9..2c9441b0c 100644
+index 307c079b9..0904e836e 100644
 --- a/drivers/spi/spi-sprd-adi.c
 +++ b/drivers/spi/spi-sprd-adi.c
-@@ -553,6 +553,9 @@ static const struct of_device_id sprd_adi_of_match[] = {
+@@ -54,7 +54,8 @@
+  * ADI slave devices include RTC, ADC, regulator, charger, thermal and so on.
+  * The slave devices address offset is always 0x8000 and size is 4K.
+  */
+-#define ADI_SLAVE_ADDR_SIZE		SZ_4K
++#define ADI_SLAVE_ADDR_SIZE		SZ_8K
++#define ADI_15BIT_SLAVE_OFFSET		0x20000
+ #define ADI_SLAVE_OFFSET		0x8000
+ 
+ /* Timeout (ms) for the trylock of hardware spinlocks */
+@@ -67,27 +68,35 @@
+ 
+ #define ADI_FIFO_DRAIN_TIMEOUT		1000
+ #define ADI_READ_TIMEOUT		2000
+-#define REG_ADDR_LOW_MASK		GENMASK(11, 0)
++#define REG_ADDR_LOW_MASK		GENMASK(16, 0)
++#define RDBACK_ADDR_OFFSET		2
+ 
+ /* Registers definitions for PMIC watchdog controller */
+-#define REG_WDG_LOAD_LOW		0x80
+-#define REG_WDG_LOAD_HIGH		0x84
+-#define REG_WDG_CTRL			0x88
+-#define REG_WDG_LOCK			0xa0
++#define REG_WDG_LOAD_LOW		0x0
++#define REG_WDG_LOAD_HIGH		0x4
++#define REG_WDG_CTRL			0x8
++#define REG_WDG_LOCK			0x20
+ 
+ /* Bits definitions for register REG_WDG_CTRL */
+ #define BIT_WDG_RUN			BIT(1)
+-#define BIT_WDG_NEW			BIT(2)
+ #define BIT_WDG_RST			BIT(3)
+ 
+ /* Registers definitions for PMIC */
+ #define PMIC_RST_STATUS			0xee8
+ #define PMIC_MODULE_EN			0xc08
+ #define PMIC_CLK_EN			0xc18
++#define PMIC_WDT_BASE			0x80
++#define SC2730_RST_STATUS		0x1bac
++#define SC2730_MODULE_EN		0x1808
++#define SC2730_CLK_EN			0x1810
++#define SC2730_WDT_BASE			0x40
++#define SC2721_RST_STATUS		0xed8
++#define SC2721_MODULE_EN		0xc08
++#define SC2721_CLK_EN			0xc10
++#define SC2721_WDT_BASE			0x40
+ #define BIT_WDG_EN			BIT(2)
+ 
+ /* Definition of PMIC reset status register */
+-#define HWRST_STATUS_SECURITY		0x02
+ #define HWRST_STATUS_RECOVERY		0x20
+ #define HWRST_STATUS_NORMAL		0x40
+ #define HWRST_STATUS_ALARM		0x50
+@@ -100,13 +109,22 @@
+ #define HWRST_STATUS_IQMODE		0xb0
+ #define HWRST_STATUS_SPRDISK		0xc0
+ #define HWRST_STATUS_FACTORYTEST	0xe0
++#define HWRST_STATUS_SECURITY	  	0x02
+ #define HWRST_STATUS_WATCHDOG		0xf0
+ 
+ /* Use default timeout 50 ms that converts to watchdog values */
+-#define WDG_LOAD_VAL			((50 * 32768) / 1000)
++#define WDG_LOAD_VAL			((50 * 1000) / 32768)
+ #define WDG_LOAD_MASK			GENMASK(15, 0)
+ #define WDG_UNLOCK_KEY			0xe551
+ 
++struct sprd_adi_variant_data {
++	u32 slave_offset;
++	u32 rst_sts;
++	u32 wdt_base;
++	u32 wdt_en;
++	u32 wdt_clk;
++};
++
+ struct sprd_adi {
+ 	struct spi_controller	*ctlr;
+ 	struct device		*dev;
+@@ -115,6 +133,31 @@ struct sprd_adi {
+ 	unsigned long		slave_vbase;
+ 	unsigned long		slave_pbase;
+ 	struct notifier_block	restart_handler;
++	const struct sprd_adi_variant_data *data;
++};
++
++struct sprd_adi_variant_data sc9860_data = {
++	.slave_offset = ADI_SLAVE_OFFSET,
++	.wdt_base = PMIC_WDT_BASE,
++	.rst_sts = PMIC_RST_STATUS,
++	.wdt_en = PMIC_MODULE_EN,
++	.wdt_clk = PMIC_CLK_EN,
++};
++
++struct sprd_adi_variant_data sharkl5_data = {
++	.slave_offset = ADI_15BIT_SLAVE_OFFSET,
++	.wdt_base = SC2730_WDT_BASE,
++	.rst_sts = SC2730_RST_STATUS,
++	.wdt_en = SC2730_MODULE_EN,
++	.wdt_clk = SC2730_CLK_EN,
++};
++
++struct sprd_adi_variant_data sharkl3_data = {
++	.slave_offset = ADI_SLAVE_OFFSET,
++	.wdt_base = SC2721_WDT_BASE,
++	.rst_sts = SC2721_RST_STATUS,
++	.wdt_en = SC2721_MODULE_EN,
++	.wdt_clk = SC2721_CLK_EN,
+ };
+ 
+ static int sprd_adi_check_paddr(struct sprd_adi *sadi, u32 paddr)
+@@ -212,7 +255,7 @@ static int sprd_adi_read(struct sprd_adi *sadi, u32 reg_paddr, u32 *read_val)
+ 	 */
+ 	rd_addr = (val & RD_ADDR_MASK ) >> RD_ADDR_SHIFT;
+ 
+-	if (rd_addr != (reg_paddr & REG_ADDR_LOW_MASK)) {
++	if (rd_addr != (reg_paddr & REG_ADDR_LOW_MASK) >> RDBACK_ADDR_OFFSET) {
+ 		dev_err(sadi->dev, "read error, reg addr = 0x%x, val = 0x%x\n",
+ 			reg_paddr, val);
+ 		ret = -EIO;
+@@ -319,13 +362,13 @@ static int sprd_adi_transfer_one(struct spi_controller *ctlr,
+ 
+ static void sprd_adi_set_wdt_rst_mode(struct sprd_adi *sadi)
+ {
+-#if IS_ENABLED(CONFIG_SPRD_WATCHDOG)
++#ifdef CONFIG_SPRD_WATCHDOG
+ 	u32 val;
+ 
+-	/* Set default watchdog reboot mode */
+-	sprd_adi_read(sadi, sadi->slave_pbase + PMIC_RST_STATUS, &val);
++	/* Init watchdog reset mode */
++	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->rst_sts, &val);
+ 	val |= HWRST_STATUS_WATCHDOG;
+-	sprd_adi_write(sadi, sadi->slave_pbase + PMIC_RST_STATUS, val);
++	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->rst_sts, val);
+ #endif
+ }
+ 
+@@ -334,7 +377,7 @@ static int sprd_adi_restart_handler(struct notifier_block *this,
+ {
+ 	struct sprd_adi *sadi = container_of(this, struct sprd_adi,
+ 					     restart_handler);
+-	u32 val, reboot_mode = 0;
++	u32 wdt_base, val, reboot_mode = 0;
+ 
+ 	if (!cmd)
+ 		reboot_mode = HWRST_STATUS_NORMAL;
+@@ -366,40 +409,35 @@ static int sprd_adi_restart_handler(struct notifier_block *this,
+ 		reboot_mode = HWRST_STATUS_NORMAL;
+ 
+ 	/* Record the reboot mode */
+-	sprd_adi_read(sadi, sadi->slave_pbase + PMIC_RST_STATUS, &val);
++	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->rst_sts, &val);
+ 	val &= ~HWRST_STATUS_WATCHDOG;
+ 	val |= reboot_mode;
+-	sprd_adi_write(sadi, sadi->slave_pbase + PMIC_RST_STATUS, val);
++	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->rst_sts, val);
+ 
+ 	/* Enable the interface clock of the watchdog */
+-	sprd_adi_read(sadi, sadi->slave_pbase + PMIC_MODULE_EN, &val);
++	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->wdt_en, &val);
+ 	val |= BIT_WDG_EN;
+-	sprd_adi_write(sadi, sadi->slave_pbase + PMIC_MODULE_EN, val);
++	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->wdt_en, val);
+ 
+ 	/* Enable the work clock of the watchdog */
+-	sprd_adi_read(sadi, sadi->slave_pbase + PMIC_CLK_EN, &val);
++	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->wdt_clk, &val);
+ 	val |= BIT_WDG_EN;
+-	sprd_adi_write(sadi, sadi->slave_pbase + PMIC_CLK_EN, val);
++	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->wdt_clk, val);
+ 
+-	/* Unlock the watchdog */
+-	sprd_adi_write(sadi, sadi->slave_pbase + REG_WDG_LOCK, WDG_UNLOCK_KEY);
++	wdt_base = sadi->slave_pbase + sadi->data->wdt_base;
+ 
+-	sprd_adi_read(sadi, sadi->slave_pbase + REG_WDG_CTRL, &val);
+-	val |= BIT_WDG_NEW;
+-	sprd_adi_write(sadi, sadi->slave_pbase + REG_WDG_CTRL, val);
++	/* Unlock the watchdog */
++	sprd_adi_write(sadi, wdt_base + REG_WDG_LOCK, WDG_UNLOCK_KEY);
+ 
+ 	/* Load the watchdog timeout value, 50ms is always enough. */
+-	sprd_adi_write(sadi, sadi->slave_pbase + REG_WDG_LOAD_HIGH, 0);
+-	sprd_adi_write(sadi, sadi->slave_pbase + REG_WDG_LOAD_LOW,
++	sprd_adi_write(sadi, wdt_base + REG_WDG_LOAD_LOW,
+ 		       WDG_LOAD_VAL & WDG_LOAD_MASK);
++	sprd_adi_write(sadi, wdt_base + REG_WDG_LOAD_HIGH, 0);
+ 
+ 	/* Start the watchdog to reset system */
+-	sprd_adi_read(sadi, sadi->slave_pbase + REG_WDG_CTRL, &val);
++	sprd_adi_read(sadi, wdt_base + REG_WDG_CTRL, &val);
+ 	val |= BIT_WDG_RUN | BIT_WDG_RST;
+-	sprd_adi_write(sadi, sadi->slave_pbase + REG_WDG_CTRL, val);
+-
+-	/* Lock the watchdog */
+-	sprd_adi_write(sadi, sadi->slave_pbase + REG_WDG_LOCK, ~WDG_UNLOCK_KEY);
++	sprd_adi_write(sadi, wdt_base + REG_WDG_CTRL, val);
+ 
+ 	mdelay(1000);
+ 
+@@ -458,6 +496,7 @@ static void sprd_adi_hw_init(struct sprd_adi *sadi)
+ static int sprd_adi_probe(struct platform_device *pdev)
+ {
+ 	struct device_node *np = pdev->dev.of_node;
++	const struct sprd_adi_variant_data *data;
+ 	struct spi_controller *ctlr;
+ 	struct sprd_adi *sadi;
+ 	struct resource *res;
+@@ -469,6 +508,12 @@ static int sprd_adi_probe(struct platform_device *pdev)
+ 		return -ENODEV;
+ 	}
+ 
++	data = of_device_get_match_data(&pdev->dev);
++	if (!data) {
++		dev_err(&pdev->dev, "no matching driver data found\n");
++		return -EINVAL;
++	}
++
+ 	pdev->id = of_alias_get_id(np, "spi");
+ 	num_chipselect = of_get_child_count(np);
+ 
+@@ -486,14 +531,14 @@ static int sprd_adi_probe(struct platform_device *pdev)
+ 		goto put_ctlr;
+ 	}
+ 
+-	sadi->slave_vbase = (unsigned long)sadi->base + ADI_SLAVE_OFFSET;
+-	sadi->slave_pbase = res->start + ADI_SLAVE_OFFSET;
++	sadi->slave_vbase = (unsigned long)sadi->base + data->slave_offset;
++	sadi->slave_pbase = res->start + data->slave_offset;
+ 	sadi->ctlr = ctlr;
+ 	sadi->dev = &pdev->dev;
++	sadi->data = data;
+ 	ret = of_hwspin_lock_get_id(np, 0);
+ 	if (ret > 0 || (IS_ENABLED(CONFIG_HWSPINLOCK) && ret == 0)) {
+-		sadi->hwlock =
+-			devm_hwspin_lock_request_specific(&pdev->dev, ret);
++		sadi->hwlock = devm_hwspin_lock_request_specific(&pdev->dev, ret);
+ 		if (!sadi->hwlock) {
+ 			ret = -ENXIO;
+ 			goto put_ctlr;
+@@ -504,7 +549,9 @@ static int sprd_adi_probe(struct platform_device *pdev)
+ 			dev_info(&pdev->dev, "no hardware spinlock supplied\n");
+ 			break;
+ 		default:
+-			dev_err_probe(&pdev->dev, ret, "failed to find hwlock id\n");
++			dev_err(&pdev->dev, "failed to find hwlock id, %d\n", ret);
++			/* fall-through */
++		case -EPROBE_DEFER:
+ 			goto put_ctlr;
+ 		}
+ 	}
+@@ -552,6 +599,15 @@ static int sprd_adi_remove(struct platform_device *pdev)
+ static const struct of_device_id sprd_adi_of_match[] = {
  	{
  		.compatible = "sprd,sc9860-adi",
- 	},
++		.data = &sc9860_data,
++	},
 +	{
 +		.compatible = "sprd,sharkl5-adi",
++		.data = &sharkl5_data,
 +	},
++	{
++		.compatible = "sprd,sharkl3-adi",
++		.data = &sharkl3_data,
+ 	},
  	{ },
  };
- MODULE_DEVICE_TABLE(of, sprd_adi_of_match);
 diff --git a/drivers/staging/Kconfig b/drivers/staging/Kconfig
 index 2d0310448..12e7484f0 100644
 --- a/drivers/staging/Kconfig

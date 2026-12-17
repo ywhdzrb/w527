@@ -11,17 +11,21 @@ init、console shell）、任何架构无关的内核改动。
 不能验证：展讯专有驱动（SharkL5 时钟、DPU/DSI、WCN、IOMMU、snd_soc/sprd、传感器），
 QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 
-> **当前状态（2026-12-17 full28，第二十五轮）**：
+> **当前状态（2026-12-18 full29，第二十六轮）**：
 >
-> - QEMU：`Image-5.10-qemu` sha256 `be2a780c…`，`./boot-auto.sh` 得
->   `BOOT_COUNT=1 UPTIME=101.62`，`pvrsrvkm`（`CONFIG_MODVERSIONS=y` 重编）正常加载，
->   无版本不匹配/未知符号/panic（SwiftShader 82s SIGABRT 重启 zygote 属已知噪音）。
-> - 真机镜像（本地生成，不入库）：`root/images/boot-5.10-full28.img`、
->   `5.10-dtb-p31-full28.img`（SPRD dt_table + AVB）、`vendor-5.10-full28.img`
->   （替换 pvrsrvkm/rgx 固件，FEC roots=2，vendor key 重签）；配置
->   `qemu/config-5.10-w527-full28`（sha256 `d1413c43…`）。
-> - 启动对账报告问题已全部在主机侧修复（详见第二十四/二十五轮与
->   `boot-5.10-audit.md` 顶部修复状态）；真机尚未刷入，设备离线。
+> - 驱动对账报告 `drivers-5.10-audit.md` 的 P0/P1（ADI sharkl5 变体、PMIC MFD
+>   sc2730_data、poweroff/vibra/LED sc2730 变体、PWM 时钟名/寄存器、CPP r5p0/FD fd1.0、
+>   WCN trusty）已修复并重出 full29（详见第二十六轮）。
+> - QEMU：`Image-5.10-qemu` sha256 `6ccf74b6…`；full29 日志 `sys.boot_completed=1`
+>   @106.45s，surfaceflinger/system_server/com.android.systemui 存活，`pvrsrvkm`
+>   正常加载，无版本不匹配/未知符号/panic（`BOOT_COUNT` 占位读取时刻早于置位，
+>   见 logs/boot-full29.out）。SwiftShader 偶发重启 zygote 属已知噪音。
+> - 真机镜像（本地生成，不入库）：`root/images/boot-5.10-full29.img`、
+>   `5.10-dtb-p31-full29.img`（SPRD dt_table + AVB）、`vendor-5.10-full29.img`
+>   （替换 5.10 pvrsrvkm/rgx 固件，FEC roots=2，vendor key 重签）；统一配置
+>   `qemu/config-5.10-qemu`（sha256 `d1413c43…`，历史 `config-5.10-w527-full*`
+>   快照已清理）。
+> - 真机尚未刷入，设备离线。
 
 ## 环境组成
 
@@ -1159,14 +1163,50 @@ u0_a90 799 com.android.systemui
   模块（除已替换的 pvrsrvkm 外都会因 vermagic 失败，但 5.10 已有内建替代）；
   所有真机路径仍未验证（设备离线）。
 
+## 第二十六轮：按 drivers-5.10-audit 修复 PMIC/ADI 变体数据、PWM、CPP/FD 版本与 WCN trusty，full29
+
+- **P0 `spi-sprd-adi.c`**：换回 4.14 完整驱动，含 `sharkl5_data` 变体
+  （slave offset 0x20000、窗口 8K、17-bit 地址掩码、WDT base 0x40 / rst 0x1bac /
+  en 0x1808 / clk 0x1810），`sprd,sharkl5-adi` 不再落到 sc9860 布局。
+- **P0 `sprd-sc27xx-spi.c`**：新增 `sc2730_data`（IRQ base 0x80、10 个 IRQ、
+  charger_det 0x1ba0）并绑定 `sprd,sc2730`；清除 EARLYLOG/kmsg_dump 调试打印。
+- **P1 sc2730 变体驱动**：`sc27xx-poweroff.c`、`sc27xx-vibra.c`、
+  `leds-sc27xx-bltc.c` 换回 4.14 变体数据版本（poweroff 0x1820/0x1a48/BIT(2)；
+  振动 BIT(14)/BIT(13)/0；LED 寄存器 0x1808/0x1810 与 BIT(12) 清 PD）。
+- **P1 PWM**：DTS 时钟名改为 5.10 驱动要求的 `enable0/pwm0/enable1/pwm1/...`，
+  并加 `assigned-clock-parents = <&ext_26m>`；驱动补 `PWM_PAT_LOW/HIGH=0xffff`
+  写入（保持 DUTY 最后写）；probe 不再 -ENODEV。eMMC 节点补回
+  `mmc-hs400-enhanced-strobe`、`mmc-sleep-awake`、`sprd,sdio-adma`、`voltage-ranges`。
+- **vendor 模块版本对齐**：CPP 从 `lite_r6p0` 换回 `lite_r5p0`、FD 从 `fd2.0`
+  换回 `fd1.0`（与 4.14 源码逐字节一致，5.10 编译链接通过）；`wcn_ca_trusty.c`
+  从 stub 换回 4.14 真实 Trusty TIPC 校验实现（编译通过）。
+- **工作区清理**：`qemu/config-5.10-w527-*` 历史配置快照与两个 `.bak` 备份从
+  工作区/仓库移除（保留唯一配置 `qemu/config-5.10-qemu`）；文档引用同步更新。
+- 未修复/遗留：`sprdwl_enable_miracast`/`sprdwl_set_miracast`/`sprdwl_defrag_recover`
+  与 `fm_rx_cback`/`fm_tx_cback` 在 4.14 源码树中无实现（原厂模块专有，保留）；
+  mmdvfs 71 个函数未移植；pvrsrvkm 函数数差异来自 DDK 构建配置/源码分支；
+  vendor init 仍尝试 insmod 原厂 4.14 模块；SPRD sysfrt/syst timer 无驱动；真机未验证。
+- 产物（full29）：
+  - `root/images/boot-5.10-full29.img` 36700160B，sha256 `c5ec4a7b…`
+    （内 Image 31913992B，sha256 `6ccf74b6…`）
+  - `root/images/5.10-sp9863a-1h10-full29.dtb` 100224B，sha256 `f950ad27…`
+  - `root/images/5.10-dtb-p31-full29.img` 8388608B，sha256 `49013707…`
+  - `root/images/vendor-5.10-full29.img` 419430400B，sha256 `6a59e9de…`
+    （FEC roots=2；pvrsrvkm ko 仍为 `a76ca405…`，vermagic 匹配）
+  - `qemu/config-5.10-qemu` = `.config`（sha256 `d1413c43…`，配置项与 full28 相同）
+- QEMU 回归：`Image-5.10-qemu` 更新为 `6ccf74b6…`；`./boot-auto.sh` 日志
+  logs/boot-full29.out 在 106.45s 出现 `sys.boot_completed=1`，surfaceflinger/
+  system_server/com.android.systemui 存活，`pvrsrvkm` 正常 insmod（probe 无 DT 节点
+  返回 INVALID_DEVICE），无 Call trace/BUG/panic；本次快照的 BOOT_COUNT 读取早于
+  置位时刻，属 QEMU 启动时长波动。
+
 ## 已知问题与下一步
 
 - bootanimation 切 GLES 引擎后启动约 2s 即 signal 11（同一 SwiftShader 4.1 JIT
   崩溃），oneshot 服务崩了不影响 `sys.boot_completed=1`。
-- 真机镜像：`boot-5.10-full28.img` + `5.10-dtb-p31-full28.img` +
-  `vendor-5.10-full28.img`（以及重签 GSI）已就绪，设备一直离线，尚未刷机验证；
-  full27/full26/full25/full24/full23/full22/full21/full20/full19/full18/full17/full16 保留作前几版。
-- 主机侧剩余小缺口：SPRD sysfrt/syst timer 无驱动、vendor init 仍尝试加载原厂
-  4.14 模块（会失败但不影响内建驱动）；其余为真机刷机与运行时验证（5.10 启动
-  到 Android 12 GSI、显示/触摸/传感器、USB ADB、相机/CPP/FD/flash、GPU 固件、
-  VSP/JPG、headset、cpufreq/hotplug/cooling、充电/电量计）。
+- 真机镜像：`boot-5.10-full29.img` + `5.10-dtb-p31-full29.img` +
+  `vendor-5.10-full29.img`（以及重签 GSI）已就绪，设备一直离线，尚未刷机验证；
+  full28/full27/.../full16 保留作前几版镜像。
+- 主机侧剩余小缺口：WCN 3 个专有函数/FM 2 个回调无源码实现、mmdvfs 未移植、
+  pvrsrvkm 与 stock 构建差异、SPRD sysfrt/syst timer 无驱动、vendor init 仍尝试加载
+  原厂 4.14 模块（会失败但不影响内建驱动）；其余为真机刷机与运行时验证。

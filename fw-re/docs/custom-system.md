@@ -8,7 +8,7 @@
 ## 当前路线（full28，2026-12-17）：5.10 + Android 12 GSI
 
 - 内核：`~/ldwj/w527/kernel-5.10`（AOSP common android13-5.10 + 展讯驱动移植 +
-  启动链修复，补丁 `patches/kernel-5.10.patch`，配置 `qemu/config-5.10-w527-full28`）。
+  启动链修复，补丁 `patches/kernel-5.10.patch`，配置 `qemu/config-5.10-qemu`）。
   关键配置：`CONFIG_MODVERSIONS=y`、`F2FS_FS`/`FS_ENCRYPTION`+`INLINE_CRYPT`、
   `BLK_INLINE_ENCRYPTION`、`CRYPTO_XTS`、`NR_CPUS=4`、展讯 MUSB/SETH/SIPX/CPROC、
   sprd_hotplug/cooling/charger-manager 等。
