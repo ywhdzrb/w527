@@ -1,6 +1,6 @@
 # 5.10 内核移植补丁
 
-`kernel-5.10.patch` 是相对 AOSP common `android13-5.10` 基线的完整改动补丁（约 14 MB，965 个文件；含 5.10 MUSB 展讯移植、boot-5.10-audit 修复与 full28 剩余驱动补齐），包含新增的展讯 BSP 驱动与 5.10 API 适配。
+`kernel-5.10.patch` 是相对 AOSP common `android13-5.10` 基线的完整改动补丁（约 15 MB，965 个文件；含 5.10 MUSB 展讯移植、boot-5.10-audit 修复、full28 驱动补齐与 full29 PMIC/ADI 等变体修复），包含新增的展讯 BSP 驱动与 5.10 API 适配。
 
 ## 基线
 
@@ -17,10 +17,10 @@ git checkout 9536d991bb596a507f46aafe6b5f64fe9e599e78
 git apply ../patches/kernel-5.10.patch
 ```
 
-配置文件使用 `qemu/config-5.10-w527-full28`（与 `qemu/config-5.10-qemu` 内容一致）：
+配置文件使用 `qemu/config-5.10-qemu`（唯一维护配置，历史 `config-5.10-w527-full*` 快照已清理）：
 
 ```bash
-cp ../qemu/config-5.10-w527-full28 .config
+cp ../qemu/config-5.10-qemu .config
 make ARCH=arm64 LLVM=1 olddefconfig
 make ARCH=arm64 LLVM=1 -j16 Image
 make ARCH=arm64 LLVM=1 -j16 sprd/sp9863a-1h10.dtb
@@ -30,9 +30,9 @@ make ARCH=arm64 LLVM=1 -j16 sprd/sp9863a-1h10.dtb
 
 ```bash
 # boot：原厂 boot 头 + Image + AVB（boot key）
-bash fw-re/tools/make_boot.sh kernel-5.10/arch/arm64/boot/Image root/images/boot-5.10-full28.img
+bash fw-re/tools/make_boot.sh kernel-5.10/arch/arm64/boot/Image root/images/boot-5.10-full29.img
 # p31 dtb：SPRD dt_table(FDT@0x800, 0x20000 区) + AVB hash footer（boot key，partition_name=dtb）
-bash fw-re/tools/make_dtb_p31.sh kernel-5.10/arch/arm64/boot/dts/sprd/sp9863a-1h10.dtb root/images/5.10-dtb-p31-full28.img
+bash fw-re/tools/make_dtb_p31.sh kernel-5.10/arch/arm64/boot/dts/sprd/sp9863a-1h10.dtb root/images/5.10-dtb-p31-full29.img
 # GPU ko：内核开启 CONFIG_MODVERSIONS 后需重新生成 Module.symvers 并重编 pvrsrvkm.ko
 cp kernel-5.10/vmlinux.symvers kernel-5.10/Module.symvers
 (cd gpu-rogue && bash build-pvrsrvkm.sh)
@@ -40,7 +40,7 @@ cp kernel-5.10/vmlinux.symvers kernel-5.10/Module.symvers
 PATH=/path/to/fec:$PATH bash fw-re/tools/make_vendor_510.sh
 ```
 
-- 现有 full28 产物哈希见 `qemu/README.md` 第二十五轮（镜像均为本地生成，不入库）。
+- 现有 full29 产物哈希见 `qemu/README.md` 第二十六轮（镜像均为本地生成，不入库）。
 - `fec` 工具可用 AOSP `external/fec` + `fw-re/tools/fec_tool.c` 构建（脚本注释有命令），
   编码结果已验证与 stock FEC 数据逐字节一致；宿主无 `fec` 时脚本会退化为
   `--do_not_generate_fec`。
