@@ -1,6 +1,10 @@
 # WebPFix：网易云音乐手表版封面修复
 
-给 W527 手表上的 `com.netease.cloudmusic.watch` 用的 LSPosed 模块。
+给 W527 手表上的 `com.netease.cloudmusic.watch` 用的 LSPosed 模块（当前日常系统通过
+**Vector 2.2**（LSPosed fork）加载；旧的 LSPosed Riru 1.9.2 已停用）。
+
+> 文档状态（2026-12-17）：W527 日常系统当前 root 为 ReSukiSU（KernelSU），模块管理与
+> 作用域在 Vector Manager 中操作；5.10 + Android 12 GSI 移植 full28 尚未刷真机。
 
 ## 问题
 

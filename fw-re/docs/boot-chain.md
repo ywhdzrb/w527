@@ -1,5 +1,12 @@
 # 引导链与 Android 用户态
 
+> **状态说明（2026-12-17）**：本文的 2026-11 试验（Magisk vendor-init、init wrapper、
+> GSI 合并等）是历史记录。当前日常系统为 4.14 自定义内核 + ReSukiSU（KernelSU）+
+> Vector 2.2（见 `root/README.md` 与 `root/PRINCIPLE.md` 第 11 节）；5.10 + Android 12 GSI
+> full28 走另一条启动链：U-Boot → p31 SPRD dt_table+AVB → 无 ramdisk boot Image →
+> DTB `/firmware/android/fstab` 首阶段挂载 system/vendor/product/data → GSI system-as-root。
+> 详见 `qemu/README.md` 第 24/25 轮与 `boot-5.10-audit.md` 顶部修复状态。
+
 ## 1. 从 BROM 到 system
 
 ```text
@@ -98,7 +105,7 @@ system 的服务（servicemanager、surfaceflinger、netd、installd、媒体等
   个人数据没有备份就会丢（2026-11-01 已发生过一次）。
 - `/mboot` 是 Unisoc 的私有分区（init 读 `/mboot/selinux`）。
 
-## 6. Magisk 的 vendor-init 方案
+## 6. 历史：Magisk 的 vendor-init 方案（现已被 ReSukiSU 取代）
 
 vendor rc 增加：
 
@@ -204,7 +211,12 @@ argv[0] 可能是 "init"），或者 magiskinit 破坏了 USB gadget。
 parentless rootfs 限制堵死。LSPosed v2（API 102）需要的 boot 级 Zygisk
 在这条引导链上无法建立，**API 100（Riru LSPosed 1.9.2）是天花板**。
 
-要继续接近 API 102，只剩两条重路线：
+要继续接近 API 102（2026-11 时点的结论），只剩两条重路线：
 
 1. 逆 vendor zygote / 移植 LSPosed v2 的 bridge（深）；
 2. 完整 AOSP/LineageOS 设备树 bring-up（用 vendor blobs + 自定义 init）。
+
+> **2026-12 更新**：上述两条都不再是当前路线——日常系统已用内核级 ReSukiSU（KernelSU）
+> 解决无 ramdisk 的 root 问题，并用 Vector 2.2（LSPosed fork，API 102 兼容层）+
+> Zygisk Next 1.5.3 在 Android 9 vendor zygote 上跑通模块注入；5.10 + Android 12 GSI
+> full28 也已通过 QEMU 启动验证（真机未刷）。
