@@ -217,8 +217,6 @@ IMG_UINT32 gPVRCurFreq = 0;
 #endif
 
 IMG_UINT32 gPVRPowerAlawysOn = 0;
-module_param(gPVRPowerAlawysOn, uint, S_IRUSR | S_IWUSR | S_IWGRP | S_IRGRP | S_IROTH); /* rw-rw-r-- */
-MODULE_PARM_DESC(gPVRPowerAlawysOn, "GPU power always on");
 
 #define	PVR_MAX_MSG_LEN PVR_MAX_DEBUG_MESSAGE_LEN
 

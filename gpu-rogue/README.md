@@ -36,11 +36,17 @@
   （空目录不会随仓库分发，构建前按需 `mkdir -p`）
 - 5.10 树上已生成 `Module.symvers`（开启 `CONFIG_MODVERSIONS=y` 后需重新拷贝
   `kernel-5.10/vmlinux.symvers` 到 `kernel-5.10/Module.symvers`）
-- 产物构建后需 `aarch64-linux-gnu-strip --strip-debug`；full30 产物：
-  `out/pvrsrvkm-1.11@5471373-5.10.245.ko` 1,856,328B，sha256 `4bab9b42…`，
+- 产物构建后需 `aarch64-linux-gnu-strip --strip-debug`；full31 产物：
+  `out/pvrsrvkm-1.11@5471373-5.10.245.ko` 1,964,760B，sha256 `6de12052…`，
   vermagic `5.10.245-g9536d991bb59-dirty SMP preempt mod_unload modversions aarch64`
-- `pvr_debug.c` 去掉 `gPVRCurFreq` 的 `module_param`（保留变量定义），保持
-  `gPVRDebugLevel` 与 `gPVRPowerAlawysOn` 两个 parm，与原厂 stock `pvrsrvkm.ko` 一致
+- `pvr_debug.c` 去掉 `gPVRCurFreq` 与 `gPVRPowerAlawysOn` 的 `module_param`（保留变量与
+  sysfs），modinfo 仅剩 `gPVRDebugLevel`，与原厂 stock `pvrsrvkm.ko` 一致
+- 构建启用 `FEATURE_PVR_DVFS=1`（`build-pvrsrvkm.sh`），编译 `pvr_dvfs_device.c` 的
+  PVR_DVFS devfreq/OPP 接口（`devfreq_target`/`devfreq_cur_freq`/`devfreq_get_dev_status`/
+  `InitDVFS`）；`pvr_dvfs_device.c` 按 5.10 改用 `scaling_min_freq/scaling_max_freq`
+- 依赖内核 5.10 tracing 配置（`FTRACE/TRACING/EVENT_TRACING/TRACEPOINTS/
+  ENABLE_DEFAULT_TRACERS=y`）才能生成原厂同名 `sprd_gpu_devfreq` tracepoint
+  （`sprd_init.c` 已有 `CREATE_TRACE_POINTS` + `sprd_trace.h`）
 
 ```bash
 cd kernel-5.10 && cp vmlinux.symvers Module.symvers
