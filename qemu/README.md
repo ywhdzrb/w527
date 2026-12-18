@@ -25,7 +25,7 @@ QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 > - 工作区整理（2026-12-18）：旧 full 镜像、`kernel-5.10`/`kernel` 构建产物、
 >   `qemu/dl/`、`qemu/vendor.img`、`qemu/userdata.img` 已清理；`vendor.img`/`userdata.img`
 >   由 `start.sh` 首次运行自动重建（`vendor-root/` 保留）；`kernel-5.10` 源码在本地分支
->   `w527-full32`（commit `bf0ce1d35`）。
+>   `w527-full32`（commit `d93a26be5`）。
 > - 真机尚未刷入，设备离线。
 
 ## 环境组成
@@ -1343,14 +1343,14 @@ u0_a90 799 com.android.systemui
 - **阶段产物（full32）**：
   - `root/images/boot-5.10-full32.img` 36700160B，sha256 `5d7f25f2…`
     （Image 35248136B `5b1968ec…`）
-  - `root/images/5.10-sp9863a-1h10-full32.dtb` 104316B，sha256 `3612e573…`
-  - `root/images/5.10-dtb-p31-full32.img` 8388608B，sha256 `ef250f63…`
+  - `root/images/5.10-sp9863a-1h10-full32.dtb` 104340B，sha256 `b9faa43a…`（fstab data 加 `formattable`，GSI 首启可自动格式化 userdata）
+  - `root/images/5.10-dtb-p31-full32.img` 8388608B，sha256 `dfe8c74a…`
   - `root/images/vendor-5.10-full32.img` 419430400B，sha256 `8b20d23b…`
     （FEC roots=2；pvrsrvkm ko 1888640B sha256 `e35d4fd8…`）
   - `qemu/config-5.10-qemu` sha256 `8476d4f9…`
   - `fw-re/tools/regulatory.db` 4492B sha256 `31b14900eb290e98…`
   - `patches/kernel-5.10.patch` 1101 文件 / 16MB（含二进制 regulatory.db，与本地分支
-    `w527-full32` commit `bf0ce1d35` 一致，干净基线 `git apply --check` 通过）
+    `w527-full32` commit `d93a26be5` 一致，干净基线 `git apply --check` 通过）
 - **QEMU 回归**：`Image-5.10-qemu` = `5b1968ec…`、`config-5.10-qemu` = `8476d4f9…`；
   `./boot-auto.sh logs/boot-full32-final2.out` 结果 `BOOT_COUNT=1 UPTIME=101.52`，
   `surfaceflinger`/`system_server`/`com.android.systemui` 三进程存活，0 Oops/panic；

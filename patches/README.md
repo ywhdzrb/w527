@@ -7,7 +7,7 @@
 - 仓库：AOSP common kernel（android13-5.10 分支）
 - 基线提交：`9536d991bb596a507f46aafe6b5f64fe9e599e78`
 - 未包含：`.orig` 备份文件、供应商 PDF 文档、编译产物与镜像
-- 本地 `kernel-5.10` 已在分支 `w527-full32`（commit `bf0ce1d35`，基于上述基线）提交同一组源码改动；重新导出：`git -C kernel-5.10 diff --binary 9536d991b w527-full32 > patches/kernel-5.10.patch`。工作区构建产物已清理，`.config` 与 `qemu/config-5.10-qemu` 保留，首次编译会自动重建中间目录。
+- 本地 `kernel-5.10` 已在分支 `w527-full32`（commit `d93a26be5`，基于上述基线）提交同一组源码改动；重新导出：`git -C kernel-5.10 diff --binary 9536d991b w527-full32 > patches/kernel-5.10.patch`。工作区构建产物已清理，`.config` 与 `qemu/config-5.10-qemu` 保留，首次编译会自动重建中间目录。
 
 ## 应用
 

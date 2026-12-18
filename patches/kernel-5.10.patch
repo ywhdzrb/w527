@@ -238,7 +238,7 @@ index 8cf4a6575..92c00dc38 100644
  		ap-ahb {
  			compatible = "simple-bus";
 diff --git a/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts b/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
-index 5c32c1596..0bcfe7bce 100644
+index 5c32c1596..d3ff58d6a 100644
 --- a/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
 +++ b/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
 @@ -8,15 +8,30 @@
@@ -3159,7 +3159,7 @@ index 5c32c1596..0bcfe7bce 100644
 +					dev = "/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/userdata";
 +					type = "f2fs";
 +					mnt_flags = "noatime,nosuid,nodev,discard,inline_xattr,inline_data,inlinecrypt";
-+					fsmgr_flags = "wait,check,fileencryption=aes-256-xts,reservedsize=128M,quota";
++					fsmgr_flags = "wait,check,formattable,fileencryption=aes-256-xts,reservedsize=128M,quota";
 +				};
 +
 +				data_ext4 {
@@ -3168,7 +3168,7 @@ index 5c32c1596..0bcfe7bce 100644
 +					mnt_point = "/data";
 +					type = "ext4";
 +					mnt_flags = "discard,noatime,nosuid,nodev,nomblk_io_submit,noauto_da_alloc,inlinecrypt";
-+					fsmgr_flags = "wait,check,fileencryption=aes-256-xts,quota";
++					fsmgr_flags = "wait,check,formattable,fileencryption=aes-256-xts,quota";
 +				};
 +			};
 +		};

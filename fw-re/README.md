@@ -79,7 +79,7 @@
 | 原厂 boot | `partitions/boot.bin`（35MiB，sha256 见备份记录） |
 | U-Boot | `partitions/uboot.bin`（1MiB，sha256 `52afcb6b...`） |
 | 内核源码（4.14） | `~/ldwj/w527/kernel`（4.14.98，含 ReSukiSU；`w527_defconfig`） |
-| 内核源码（5.10） | `~/ldwj/w527/kernel-5.10`（本地分支 `w527-full32` commit `bf0ce1d35`，AOSP common `9536d991b` + `patches/kernel-5.10.patch`；构建产物已清理，`.config` 保留） |
+| 内核源码（5.10） | `~/ldwj/w527/kernel-5.10`（本地分支 `w527-full32` commit `d93a26be5`，AOSP common `9536d991b` + `patches/kernel-5.10.patch`；构建产物已清理，`.config` 保留） |
 | 签名私钥 | `~/ldwj/w527/root/tools/keys/rsa4096_*.pem`（未入库） |
 | 5.10 镜像工具 | `tools/make_boot.sh`、`tools/make_dtb_p31.sh`、`tools/make_vendor_510.sh`、`tools/fec_tool.c` |
 | 5.10 产物（本地） | `root/images/boot-5.10-full32.img`、`5.10-dtb-p31-full32.img`、`vendor-5.10-full32.img` |
