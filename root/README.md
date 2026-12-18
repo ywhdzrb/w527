@@ -21,8 +21,8 @@
   （`CONFIG_KSU=y`，`su` 域 `u:r:ksu:s0`），GCC 4.9 工具链；内核名改为
   `4.14.98-ywhdzrb`（`EXTRAVERSION` 清空 + `CONFIG_LOCALVERSION="-ywhdzrb"`）。
   boot 用 `fw-re/tools/make_boot.sh` 重签（公钥仍 `rsa4096_boot.pem`）后刷入 `mmcblk0p30`；
-  本地镜像 `root/images/boot-ywhdzrb.img`，后续补齐触摸/传感器/指纹/亮度等驱动的
-  `boot-drv*.img`（最新 `boot-drv15.img`）。
+  本地镜像 `root/images/boot-ywhdzrb.img`（后续补齐触摸/传感器/指纹/亮度等驱动的
+  `boot-drv*.img` 历史迭代镜像已随工作区整理清理，当前内核备份保留 `boot-ywhdzrb.img`）。
 - **Magisk 停用**：从 vendor init 删除 `magisk_boot`/`magisk_late` 服务并删掉 `/sbin` 下
   magisk 软链；`/system/bin/su` 保留。下文 Magisk 26.4 路线不再使用。
 - **Xposed/模块框架**：**Vector 2.2**（包名 `org.matrix.vector.manager`，配置文件仍用
@@ -99,7 +99,7 @@ POC 临时 root 仍保留作应急（清后台不掉，重启失效），但不�
 | 位置 | 内容 |
 | --- | --- |
 | `/mnt/usb/data/W527-root/partitions/` | 41 个分区备份，约 5.9GB，含 boot、recovery、system、vendor、product、cache、校准与基带 |
-| `images/` | 原版 boot.img、4.14 boot（boot-ywhdzrb / boot-drv*）、Magisk 历史镜像、5.10 full* boot/DTB/vendor 产物（本地，不入库） |
+| `images/` | 原版/4.14 备份（`boot.img`、`boot-ywhdzrb.img`、`boot_backup_414.img`、`dtb_backup_414.img`、`logo.*`）、5.10 full32 四件套与 `tailscale.apk`（本地，不入库；旧 full*/boot-drv* 已清理） |
 | `tools/` | 改好的 spd_dump、fdl1/fdl2、splloader.img、SPRD 签名工具与私钥、Magisk APK、POC APK |
 | `logs/` | FDL2 分区表 XML、内核配置、完整操作日志 |
 | `notes/` | 解包出来的 dtb 与 kernel |
