@@ -27,7 +27,7 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 
 ## 工作区整理（2026-12-18）
 
-- `kernel-5.10`：移植源码提交到本地分支 `w527-full32`（`bf0ce1d35`，基线 `9536d991b`）；`make clean` 清理构建产物（3.9G→1.4G，仅保留 `.config`），`patches/kernel-5.10.patch` 与 commit 同步重导。
+- `kernel-5.10`：移植源码提交到本地分支 `w527-full32`（`d93a26be5`，基线 `9536d991b`）；`make clean` 清理构建产物（3.9G→1.4G，仅保留 `.config`），`patches/kernel-5.10.patch` 与 commit 同步重导。
 - `kernel/`（4.14 参考树）：`make clean` 清理目标文件与生成物（2.9G→1.2G，`.config` 保留，源码未改动）。
 - `root/images/`：只保留 full32 四件套与 4.14 原厂/当前内核备份（4.0G→651M）；旧 `full2..31`、实验 dtb、旧 `boot-drv*.img`/`new-boot-*.img` 已删。
 - `qemu/`：删除 `dl/` 下载缓存、`vendor.img`、`userdata.img`、`logs/*`（`start.sh` 首次运行自动重建分区镜像；`vendor-root/`、`Image-5.10-qemu`、`config-5.10-qemu` 保留）。
@@ -75,7 +75,7 @@ ksu-tuning/       KSU 调优配置
 
 ## 5.10 移植补丁与构建
 
-完整 5.10 内核源码树体积较大，未放入仓库；本项目的改动以补丁形式保存在 `patches/kernel-5.10.patch`（16 MB，1101 个文件，含二进制 `firmware/regulatory.db`），基于 AOSP common `android13-5.10` 提交 `9536d991bb596a507f46aafe6b5f64fe9e599e78`。本地 `kernel-5.10` 工作树已在分支 `w527-full32`（commit `bf0ce1d35`）提交全部移植源码，与补丁一致；构建产物已清理（仅保留 `.config`）。应用与构建命令见 [patches/README.md](patches/README.md)，打包 boot/p31 dtb/vendor 镜像见 `fw-re/tools/{make_boot,make_dtb_p31,make_vendor_510}.sh`，QEMU 回归见 [qemu/README.md](qemu/README.md)。
+完整 5.10 内核源码树体积较大，未放入仓库；本项目的改动以补丁形式保存在 `patches/kernel-5.10.patch`（16 MB，1101 个文件，含二进制 `firmware/regulatory.db`），基于 AOSP common `android13-5.10` 提交 `9536d991bb596a507f46aafe6b5f64fe9e599e78`。本地 `kernel-5.10` 工作树已在分支 `w527-full32`（commit `d93a26be5`）提交全部移植源码，与补丁一致；构建产物已清理（仅保留 `.config`）。应用与构建命令见 [patches/README.md](patches/README.md)，打包 boot/p31 dtb/vendor 镜像见 `fw-re/tools/{make_boot,make_dtb_p31,make_vendor_510}.sh`，QEMU 回归见 [qemu/README.md](qemu/README.md)。
 
 GPU 驱动源码位于 `gpu-rogue/driver/`，固件与预编译产物不入库，来源与构建方法见 [gpu-rogue/README.md](gpu-rogue/README.md)。
 
