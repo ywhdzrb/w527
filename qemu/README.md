@@ -11,20 +11,21 @@ init、console shell）、任何架构无关的内核改动。
 不能验证：展讯专有驱动（SharkL5 时钟、DPU/DSI、WCN、IOMMU、snd_soc/sprd、传感器），
 QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 
-> **当前状态（2026-12-18 full29，第二十六轮）**：
+> **当前状态（2026-12-18 full32，第二十九轮）**：
 >
-> - 驱动对账报告 `drivers-5.10-audit.md` 的 P0/P1（ADI sharkl5 变体、PMIC MFD
->   sc2730_data、poweroff/vibra/LED sc2730 变体、PWM 时钟名/寄存器、CPP r5p0/FD fd1.0、
->   WCN trusty）已修复并重出 full29（详见第二十六轮）。
-> - QEMU：`Image-5.10-qemu` sha256 `6ccf74b6…`；full29 日志 `sys.boot_completed=1`
->   @106.45s，surfaceflinger/system_server/com.android.systemui 存活，`pvrsrvkm`
->   正常加载，无版本不匹配/未知符号/panic（`BOOT_COUNT` 占位读取时刻早于置位，
->   见 logs/boot-full29.out）。SwiftShader 偶发重启 zygote 属已知噪音。
-> - 真机镜像（本地生成，不入库）：`root/images/boot-5.10-full29.img`、
->   `5.10-dtb-p31-full29.img`（SPRD dt_table + AVB）、`vendor-5.10-full29.img`
->   （替换 5.10 pvrsrvkm/rgx 固件，FEC roots=2，vendor key 重签）；统一配置
->   `qemu/config-5.10-qemu`（sha256 `d1413c43…`，历史 `config-5.10-w527-full*`
->   快照已清理）。
+> - 深度审计修复已完成（pinctrl 重复驱动与 `PINCTRL_SPRD` 依赖、内嵌 `regulatory.db`、
+>   `AUTOTEST_OTG`、ZRAM/策略路由/SW_SYNC 等配置补齐、`-Os` 对齐原厂），详见第二十九轮。
+> - QEMU：`Image-5.10-qemu` sha256 `5b1968ec…`；full32 回归 `BOOT_COUNT=1 UPTIME=101.52`，
+>   surfaceflinger/system_server/com.android.systemui 存活，`pvrsrvkm` 正常加载，
+>   0 Oops/panic；pinctrl 重复/regulatory.db 加载失败/otg 警告均为 0 条。
+> - 真机镜像（本地生成，不入库）：`root/images/boot-5.10-full32.img`、
+>   `5.10-dtb-p31-full32.img`（SPRD dt_table + AVB）、`5.10-sp9863a-1h10-full32.dtb`、
+>   `vendor-5.10-full32.img`（FEC roots=2）；统一配置 `qemu/config-5.10-qemu`
+>   （sha256 `8476d4f9…`）。
+> - 工作区整理（2026-12-18）：旧 full 镜像、`kernel-5.10`/`kernel` 构建产物、
+>   `qemu/dl/`、`qemu/vendor.img`、`qemu/userdata.img` 已清理；`vendor.img`/`userdata.img`
+>   由 `start.sh` 首次运行自动重建（`vendor-root/` 保留）；`kernel-5.10` 源码在本地分支
+>   `w527-full32`（commit `bf0ce1d35`）。
 > - 真机尚未刷入，设备离线。
 
 ## 环境组成
@@ -33,10 +34,9 @@ QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 | --- | --- |
 | `Image-5.10-qemu` | 5.10 内核 Image（当前 `kernel-5.10` 树编译，含 QEMU virt 所需选项） |
 | `config-5.10-qemu` | 对应内核 `.config` 副本（W527 + QEMU 通用） |
-| `config-5.10-w527-before-qemu` | 加入 QEMU 选项前的纯 W527 `.config` 备份 |
 | `virt-qemu.dts` / `virt-qemu.dtb` | QEMU `virt` 设备树 + 注入的 DT fstab（见下文） |
-| `vendor-root/` / `vendor.img` | 256MiB vendor 分区（只放 SELinux 必需文件，见下文） |
-| `userdata.img` | 1GB ext4 数据分区（vdb，挂 `/data`） |
+| `vendor-root/` / `vendor.img` | 256MiB vendor 分区；`vendor.img` 首次运行由 `start.sh` 从 `vendor-root/` 重建（当前已清理） |
+| `userdata.img` | 1GB ext4 数据分区（vdb，挂 `/data`）；首次运行由 `start.sh` 自动创建（当前已清理） |
 | `start.sh` | 前台启动 QEMU（串口到终端，`--graphic` 开 GTK 窗口，`--timeout` 限时） |
 | `console.py` | 用 pty 驱动串口 shell 自动执行命令并保存日志，如 `./console.py "uname -a"` |
 | `build-kernel.sh` | 重编 `kernel-5.10` 并同步 `Image-5.10-qemu` 与 `.config` |
@@ -1349,8 +1349,8 @@ u0_a90 799 com.android.systemui
     （FEC roots=2；pvrsrvkm ko 1888640B sha256 `e35d4fd8…`）
   - `qemu/config-5.10-qemu` sha256 `8476d4f9…`
   - `fw-re/tools/regulatory.db` 4492B sha256 `31b14900eb290e98…`
-  - `patches/kernel-5.10.patch` 1100 文件 / 15MB（含二进制 regulatory.db，干净基线
-    `git apply --check` 通过）
+  - `patches/kernel-5.10.patch` 1101 文件 / 16MB（含二进制 regulatory.db，与本地分支
+    `w527-full32` commit `bf0ce1d35` 一致，干净基线 `git apply --check` 通过）
 - **QEMU 回归**：`Image-5.10-qemu` = `5b1968ec…`、`config-5.10-qemu` = `8476d4f9…`；
   `./boot-auto.sh logs/boot-full32-final2.out` 结果 `BOOT_COUNT=1 UPTIME=101.52`，
   `surfaceflinger`/`system_server`/`com.android.systemui` 三进程存活，0 Oops/panic；
@@ -1364,7 +1364,8 @@ u0_a90 799 com.android.systemui
   崩溃），oneshot 服务崩了不影响 `sys.boot_completed=1`。
 - 真机镜像：`boot-5.10-full32.img` + `5.10-dtb-p31-full32.img` +
   `vendor-5.10-full32.img`（以及重签 GSI）已就绪，设备一直离线，尚未刷机验证；
-  full31/full30/.../full16 保留作前几版镜像。
+  旧 full 镜像与 4.14 历史 boot-drv 镜像已随工作区整理清理，仅保留 full32 与 4.14
+  原厂/当前内核备份。
 - 主机侧已完成深度审计修复（pinctrl 重复驱动、regulatory.db 内嵌、AUTOTEST_OTG、
   pinctrl/策略路由/ZRAM/SW_SYNC/AVCONFIG 对齐、-Os 对齐原厂、boot 分区容量、补丁覆盖）；
   剩余为 pvrsrvkm 原厂分支源码差异（不影响功能）与真机刷入后的硬件/DVFS/USB offload/

@@ -1,12 +1,13 @@
 # 5.10 内核移植补丁
 
-`kernel-5.10.patch` 是相对 AOSP common `android13-5.10` 基线的完整改动补丁（15 MB，1100 个文件（含二进制 firmware/regulatory.db）；含 5.10 MUSB 展讯移植、boot-5.10-audit 修复、full28 驱动补齐、full29 PMIC/ADI 等变体修复与 full30 剩余驱动/软件缺口补齐、full31 遗留清零与 full32 深度审计修复），包含新增的展讯 BSP 驱动与 5.10 API 适配。
+`kernel-5.10.patch` 是相对 AOSP common `android13-5.10` 基线的完整改动补丁（16 MB，1101 个文件（含二进制 firmware/regulatory.db）；含 5.10 MUSB 展讯移植、boot-5.10-audit 修复、full28 驱动补齐、full29 PMIC/ADI 等变体修复与 full30 剩余驱动/软件缺口补齐、full31 遗留清零与 full32 深度审计修复），包含新增的展讯 BSP 驱动与 5.10 API 适配。
 
 ## 基线
 
 - 仓库：AOSP common kernel（android13-5.10 分支）
 - 基线提交：`9536d991bb596a507f46aafe6b5f64fe9e599e78`
 - 未包含：`.orig` 备份文件、供应商 PDF 文档、编译产物与镜像
+- 本地 `kernel-5.10` 已在分支 `w527-full32`（commit `bf0ce1d35`，基于上述基线）提交同一组源码改动；重新导出：`git -C kernel-5.10 diff --binary 9536d991b w527-full32 > patches/kernel-5.10.patch`。工作区构建产物已清理，`.config` 与 `qemu/config-5.10-qemu` 保留，首次编译会自动重建中间目录。
 
 ## 应用
 

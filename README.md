@@ -25,6 +25,15 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 - 真机待办：刷入 full32 的 `boot-5.10-full32.img`、p31 dtb 容器 `5.10-dtb-p31-full32.img`、vendor 镜像 `vendor-5.10-full32.img`、重签 GSI，验证启动、PMIC/充电、PWM 背光/振动/LED、相机/CPP/FD/flash、GPU、VSP/JPG、USB（含 MTP/PTP/vserial/offload）、显示/触摸/传感器、音频、蓝牙/WiFi/FM、IMS/DVFS、cpufreq/hotplug/cooling。
 - 以上镜像均为本地构建产物（不入库，构建脚本见 `fw-re/tools/`）。详细进展、已适配项与已知问题见 [qemu/README.md](qemu/README.md)（最新一节为第二十九轮）、[PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md) 与 [drivers-inventory.md](drivers-inventory.md)。
 
+## 工作区整理（2026-12-18）
+
+- `kernel-5.10`：移植源码提交到本地分支 `w527-full32`（`bf0ce1d35`，基线 `9536d991b`）；`make clean` 清理构建产物（3.9G→1.4G，仅保留 `.config`），`patches/kernel-5.10.patch` 与 commit 同步重导。
+- `kernel/`（4.14 参考树）：`make clean` 清理目标文件与生成物（2.9G→1.2G，`.config` 保留，源码未改动）。
+- `root/images/`：只保留 full32 四件套与 4.14 原厂/当前内核备份（4.0G→651M）；旧 `full2..31`、实验 dtb、旧 `boot-drv*.img`/`new-boot-*.img` 已删。
+- `qemu/`：删除 `dl/` 下载缓存、`vendor.img`、`userdata.img`、`logs/*`（`start.sh` 首次运行自动重建分区镜像；`vendor-root/`、`Image-5.10-qemu`、`config-5.10-qemu` 保留）。
+- `gpu-rogue/driver/binary_sharkl5_android_release`（构建中间目录）、`watchface/work` 大体积反编译缓存、`remote-control` 重复 APK 与全仓 `__pycache__` 已清；保留 `gpu-rogue/out` 最终 ko、固件与 `fw-re/tools/regulatory.db`。总占用 8.1G→3.7G。
+- 重新编译 5.10 内核：`cp qemu/config-5.10-qemu kernel-5.10/.config && make -C kernel-5.10 ARCH=arm64 LLVM=1 olddefconfig Image`（或 `qemu/build-kernel.sh`），产物生成后按 `patches/README.md` 打包镜像。
+
 ## 从哪开始读
 
 | 想看什么 | 看哪里 |
@@ -66,7 +75,7 @@ ksu-tuning/       KSU 调优配置
 
 ## 5.10 移植补丁与构建
 
-完整 5.10 内核源码树体积较大，未放入仓库；本项目的改动以补丁形式保存在 `patches/kernel-5.10.patch`（965 个文件），基于 AOSP common `android13-5.10` 提交 `9536d991bb596a507f46aafe6b5f64fe9e599e78`。应用与构建命令见 [patches/README.md](patches/README.md)，打包 boot/p31 dtb/vendor 镜像见 `fw-re/tools/{make_boot,make_dtb_p31,make_vendor_510}.sh`，QEMU 回归见 [qemu/README.md](qemu/README.md)。
+完整 5.10 内核源码树体积较大，未放入仓库；本项目的改动以补丁形式保存在 `patches/kernel-5.10.patch`（16 MB，1101 个文件，含二进制 `firmware/regulatory.db`），基于 AOSP common `android13-5.10` 提交 `9536d991bb596a507f46aafe6b5f64fe9e599e78`。本地 `kernel-5.10` 工作树已在分支 `w527-full32`（commit `bf0ce1d35`）提交全部移植源码，与补丁一致；构建产物已清理（仅保留 `.config`）。应用与构建命令见 [patches/README.md](patches/README.md)，打包 boot/p31 dtb/vendor 镜像见 `fw-re/tools/{make_boot,make_dtb_p31,make_vendor_510}.sh`，QEMU 回归见 [qemu/README.md](qemu/README.md)。
 
 GPU 驱动源码位于 `gpu-rogue/driver/`，固件与预编译产物不入库，来源与构建方法见 [gpu-rogue/README.md](gpu-rogue/README.md)。
 
