@@ -28,11 +28,12 @@ drivers/wcn/bluetooth/driver/tty-sdio/tty.c factory 448，zdc 8
 
 所以“原厂树 vs 5.10”的文件差异里，大部分是 4.14 fork 差异或 4.14→5.10 内核 API 变化；真正需要核对的是**功能性的变体数据、模块版本和私有实现**。下面按这个口径对账。
 
-## 后续修复状态（2026-12-18，full29）
+## 后续修复状态（2026-12-18，full30）
 
 > 本文正文是 2026-12-18 对 **full28** 的静态对账记录，保留原貌；P0/P1 缺陷已在
-> full29 修复并完成整内核编译/QEMU 回归。历史配置快照 `qemu/config-5.10-w527-*`
-> 与 .bak 备份已从工作区清理，当前统一配置为 `qemu/config-5.10-qemu`。
+> full29 修复，剩余驱动/软件缺口已在 full30 全部移植或确认原厂未启用（见下方
+> full30 表）。历史配置快照 `qemu/config-5.10-w527-*` 与 .bak 备份已从工作区清理，
+> 当前统一配置为 `qemu/config-5.10-qemu`。
 
 | 审计项 | full28 问题 | 当前状态（full29） |
 | --- | --- | --- |
@@ -44,12 +45,38 @@ drivers/wcn/bluetooth/driver/tty-sdio/tty.c factory 448，zdc 8
 | 3.6 P1 PWM | DTS 时钟名与 5.10 驱动不匹配导致 -ENODEV | DTS 改为 `enable0/pwm0...` 4 组时钟并指定 parent `ext_26m`；驱动补 `PWM_PAT_LOW/HIGH=0xffff` 写；probe 可通过 |
 | 四 vendor 模块 | CPP 用 r6p0、FD 用 fd2.0、WCN trusty stub | CPP 换回 `lite_r5p0`、FD 换回 `fd1.0`（与 4.14 源码逐字节一致，编进 5.10 栈）；恢复 4.14 真实 `wcn_ca_trusty.c`（Trusty TIPC 校验） |
 | 其他 | eMMC 缺原厂 HS400ES/ADMA 属性 | sdio@71400000 补 `mmc-hs400-enhanced-strobe`、`mmc-sleep-awake`、`sprd,sdio-adma`、`voltage-ranges` |
-| 遗留 | WCN 3 函数/FM 2 回调、mmdvfs、pvrsrvkm 构建差异 | `sprdwl_enable_miracast`/`sprdwl_set_miracast`/`sprdwl_defrag_recover` 与 `fm_rx_cback`/`fm_tx_cback` 在 4.14 源码树中也没有实现（原厂模块专有）；mmdvfs 71 函数未移植；pvrsrvkm 与 stock 的函数数差异来自 DDK 构建配置/源码分支，未逐函数对齐；所有真机路径仍未验证 |
+| 遗留（full29） | WCN 3 函数/FM 2 回调、mmdvfs、pvrsrvkm 构建差异 | full29 时 WCN 3 函数与 FM 2 回调在 4.14 源码树中没有实现（原厂模块专有）、mmdvfs 71 函数未移植；**ful30 已从原厂 `.ko` 反汇编还原/完成移植，见下一表** |
 
 full29 产物：`boot-5.10-full29.img` sha256 `c5ec4a7b…`（Image `6ccf74b6…`）、
 `5.10-sp9863a-1h10-full29.dtb` `f950ad27…`、`5.10-dtb-p31-full29.img` `49013707…`、
 `vendor-5.10-full29.img` `6a59e9de…`（FEC roots=2）、`qemu/config-5.10-qemu`
 sha256 `d1413c43…`。QEMU 回归见 `qemu/README.md` 第二十六轮。
+
+### full30 补齐（2026-12-18）
+
+| full30 审计项 | full29 状态 | 当前状态（full30） |
+| --- | --- | --- |
+| WCN 缺失函数 | 原厂模块专有，4.14/5.10 源码无实现 | 从 `sprdwl_ng.ko` 反汇编还原 `sprdwl_enable_miracast`（`WIFI_CMD_MIRACAST=82`，命令 0x52，1 字节负载）、`sprdwl_set_miracast`（16 字节 `android_wifi_priv_cmd`，type==5 取 +4 u32）、`sprdwl_defrag_recover`（按 `sta_lut_index` 清 skb 队列）；`sprdwl_ioctl` 的 0x89f2（`SPRDWLGETSSID`）分支接 `sprdwl_set_miracast`，`sprdwl_cfg80211_set_rekey` 与 `sprdwl_report_disconnection` 调 `sprdwl_defrag_recover`（新增 spinlock） |
+| FM 回调 | 缺 `fm_rx_cback`/`fm_tx_cback` | 从 `sprd_fm.ko` 反汇编还原并 `EXPORT_SYMBOL_GPL`（原厂在 `__ksymtab_gpl`）；5.10 `wake_lock_timeout` 等价为 wakelock 接口，CRC `75ce25ed`/`f948aec6` 与原厂逐位一致 |
+| mmdvfs | 71 函数未移植 | 4.14 `r1p0` 21 个源文件移植到 `drivers/misc/sprd_camera/mmdvfs/`，`CONFIG_SPRD_MMDVFS=y`；适配 5.10 `scaling_min/max_freq`、OPP 必需（mmsys 无 OPP 时动态占位）、`get_cur_freq` 输出；原厂 DTB/DTBO 无 `sprd,hwdvfs-*` 节点，真机不会 probe |
+| devfreq/APSYS | 未移植 | `drivers/devfreq/apsys`（DPU/VSP/VDSP/sys 共 10 对象）、`sprd_scene_governor`、`sprd_dfs_auto_drv`、`SPRD_HW_DEVICE_DVFS_CP` 移植并启用（`DEVFREQ_GOV_SPRD_SCENE`/`DEVFREQ_SPRD_AUTO_DFS`/`SPRD_APSYS_DVFS_DEVFREQ`/`SPRD_HW_DEVICE_DVFS_CP=y`）；DFS 改动态 OPP 后注册；DTS 补 `apsys-dvfs`/`scene-frequency`/`dvfs_pubcp`/`dvfs_wtlcp` |
+| DMC / Modem / PMIC | 未移植 | `SPRD_DMC_DRV`（proc_ops 适配、去重复 iounmap）、`SPRD_IQ`（修 `sprd_iq_remove` vbase 判空反向并停 `iq_thread`）、`SPRD_SIP_FW`、`SPRD_PMIC_SYSCON` 移植并启用；DTS 补 `dmc-mpu`（原始数组）/`dmc-controller`/`sprd-iq`；`sprd_sip_svc_init` 仅根 compatible 含 `sprd,` 前缀时执行 SMC（避免 QEMU 无 EL3 触发未定义指令 panic） |
+| 调试/产测 | 未移植 | `SPRD_AUTOTEST`（core/gpio/pinctrl/otg）、`SPRD_SYSDUMP`+`SPRD_MINI_SYSDUMP`（`ns_to_kernel_old_timeval`/`ktime_get_real_ts64`/`rtc_time64_to_tm`/`proc_ops`/`shash_desc` 适配，`sprd_crash_notes` 改名避开 5.10 kexec 全局 `crash_notes`）、`SPRD_MODEM_DEBUG`+`SPRD_MIPI_LOG_R5P0`（debug_log core/sysfs/serdes/sharkl5）移植并启用 |
+| USB / MUSB | `USB_SPRD_OFFLOAD` 关闭 | `musb_host.c` 的 `musb_offload_*`、urb_enqueue offload 判定、`hc_driver` offload_config/set_offload_mode 与 `hcd.h` 字段移植；`sound/usb` 展讯 offload 定制（card.c kcontrols、endpoint start/stop `offload_config`、pcm find_format sync 过滤、usbaudio.h 字段）移植；`USB_SPRD_OFFLOAD=y`、`SND_USB_AUDIO=y` |
+| USB gadget | MTP/PTP/vser/gser 缺失 | `f_mtp`/`f_ptp`/`f_vserial` 与 `f_serial` gser 定制、configfs `bcdDevice=0xffff`/`acc_disconnect` 修复、`composite.c` OS string 回退移植；`USB_CONFIGFS(+UEVENT/SERIAL/F_FS/RNDIS/MASS_STORAGE/F_ACC/AUDIO_SRC/MIDI/MTP/PTP/VSERIAL)=y`；`make_vendor_510.sh` 清理 vendor rc 中原厂 4.14 ko 的 insmod 行（保留 pvrsrvkm.ko）；`f_vserial` 的 `CONFIG_SPRD_IQ` 分支未启用（5.10 无 `in_iqmode` 提供者） |
+| IMS bridge | 未移植 | `net/ims_bridge/` 7 对象移植（`proc_create_net_data/single` per-net proc、5.10 nf_conntrack API、`flowi*_to_flowi_common`、const 修复）；原厂 `esp4.c` 的 `imsbr_esp_update_esphs` 与 ESP 发送 seq 同步移植并导出到 `include/net/esp.h`；启用 `SPRD_IMS_BRIDGE(+TEST)`、`XFRM_USER/SUB_POLICY/STATISTICS/INTERFACE`、`INET/INET6_{AH,ESP,IPCOMP,ESPINTCP}` |
+| mem overlay 检查 | 未移植 | `SPRD_MEM_OVERLAY_CHECK` 加入 `mm/memblock.c`（`memblock_add_range` 向 reserved 添加时与已有 reserved 重叠即 panic）与 `mm/Kconfig`（depends ARCH_SPRD default y），开关两态编译通过 |
+| 配置对齐 | 多项原厂 =y 缺失/差异 | `DEFAULT_SECURITY_SELINUX`（替换 DAC）、`HARDENED_USERCOPY`、`PANIC_ON_OOPS`/`PANIC_TIMEOUT=5`/`BOOTPARAM_SOFTLOCKUP_PANIC`、`DM_CRYPT`/`DM_DEFAULT_KEY`、`EXFAT_FS`、`GPIO_SYSFS`/`INPUT_UINPUT`/`HIDRAW`、IPv6 netfilter 全套与 IPv4 REJECT/LOG/addrtype、BRIDGE/VETH/MACVLAN/tc ingress/basic、crypto 算法（MD5/CMAC/CCM/DES/SHA512 等）与 USER_API 内建、`CFG80211_CERTIFICATION_ONUS=y` + `CFG80211_REQUIRE_SIGNED_REGDB=n`（允许非签名 regdb） |
+| TRUSTY_FIQ | 未移植 | 确认原厂 4.14 亦未编译：`drivers/trusty/Makefile` 无 `trusty-fiq*.o` 条目，原厂 `.config` 只是 Kconfig 残留，原厂 4.14 `System.map`/vmlinux/Image 中 `trusty_fiq`/`fiq_glue_register` 均为 0 符号；5.10 保留 `trusty-fiq.h`，不是实际功能缺口 |
+| 相机电源域空指针 | — | `mmsys_pw_domain_r6p0.c` 的 `check_drv_init()` 在 `pw_info` 为空时仍继续解引用、`sprd_cam_domain_disable()` 失败未返回；QEMU 无 camera 电源域节点时打开 sensor 触发 Oops（开启 `PANIC_ON_OOPS` 后 panic）。已修为空即返回并补 `-ENODEV`，重编后 QEMU 不再 panic，`sysdump` panic notifier 也在触发时验证生效 |
+| SPRD_EFUSE / USB2 PHY | 原厂 =y 但 5.10 符号不同 | `SPRD_EFUSE` 的 `ap_efuse` 节点在原厂 DTB 为 disabled，5.10 已用 `SPRD_CACHE_EFUSE=y` 覆盖；USB2 PHY 5.10 用 `CONFIG_USB_SPRD_PHY=y`（`phy-sprd-sharkl5.c`） |
+| 仍未解决/未验证 | — | `mmdvfs`、DPU/VSP/VDSP DVFS 真机无对应 DTS 节点不会 probe；`sprdwl` miracast/defrag 原函数无锁（5.10 加锁保护）；`pvrsrvkm` 与原厂模块构建差异仍在；真机全部未刷机验证（设备离线） |
+
+full30 产物：`boot-5.10-full30.img` 36700160B sha256 `b729b0f4…`（Image 33087496B
+sha256 `34ec0488…`）、`5.10-sp9863a-1h10-full30.dtb` 102485B `995548bf…`、
+`5.10-dtb-p31-full30.img` 8388608B `4ab399ad…`、`vendor-5.10-full30.img`
+419430400B `a2e37f8c…`（FEC roots=2；`pvrsrvkm.ko` 1856328B sha256 `4bab9b42…`）、
+`qemu/config-5.10-qemu` sha256 `679a67ec…`。QEMU 回归见 `qemu/README.md` 第二十七轮。
 
 ## 一、结论摘要
 
@@ -348,6 +375,8 @@ clock-names = "clk_parent", "clk_pwm0", "clk_pwm0_eb",
 
 ## 六、配置差异
 
+> 以下为 full28 快照；full30 已补齐新增驱动 CONFIG 与关键配置对齐（见顶部 full30 表）。
+
 5.10 与 stock config（从原厂 Image 内嵌 config 提取）之间 SPRD/外设相关差异 111 项。除了第七节的未移植驱动外，值得注意：
 
 - `CONFIG_USB_SPRD_DMA`、`CONFIG_USB_SPRD_OFFLOAD`、`CONFIG_USB_SPRD_DMA_V3`：原厂 4.14 开启，5.10 关闭（`sprd_musbhsdma.c` 不在 `drivers/usb/musb` 对象里），MUSB 的 offload/DMA 特性不可用，只能走 PIO/普通路径；
@@ -359,6 +388,8 @@ clock-names = "clk_parent", "clk_pwm0", "clk_pwm0_eb",
 - `CONFIG_USB_F_MTP`/`F_PTP`/`F_VSERIAL`/`F_ACC`/`F_MIDI` 等 Android 9 的 gadget function 配置在 5.10 未启用；5.10 保留 `USB_F_FS`/configfs，是否影响该设备的 USB 组合模式需按 vendor USB 配置核对。
 
 ## 七、未移植/替代的 4.14 驱动清单
+
+> 以下表格为 full28 快照；full30 已将 devfreq/APSYS、DMC、Modem DVFS/IQ、SIP、PMIC syscon、autotest/sysdump/debug_log、USB offload 等移植或对齐（见顶部 full30 表）。
 
 过滤器：原厂 4.14 `drivers/` 构建对象中与 W527/SPRD 外设相关的 242 个，5.10 `drivers/built-in.a` 没有同路径对象的 39 个。
 

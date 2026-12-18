@@ -25,13 +25,13 @@
   换整棵 `/system` 时注意保留或重签尾部 vbmeta（见 3.3）。
 - **vendor/product 同理**：链描述符的密钥分别对应 `rsa4096_vendor.pem` /
   `rsa4096_product.pem`，需要时可以重签。
-- **当前实际自建系统路线（2026-12-17 full28）**：AOSP common **5.10** 与
+- **当前实际自建系统路线（2026-12-18 full30）**：AOSP common **5.10** 与
   Android 12 GSI（system-as-root，无 ramdisk）、`/firmware/android/fstab` 首阶段挂载、
   p31 dtb 用 SPRD dt_table 容器并 AVB 重签（`make_dtb_p31.sh`）、vendor 镜像替换
-  5.10 `pvrsrvkm.ko`/rgx 固件并用 vendor key 重签（`make_vendor_510.sh`）。QEMU 已启动到
-  `sys.boot_completed=1`，真机尚未刷入；详见 `../qemu/README.md` 第 24/25 轮与
-  `../boot-5.10-audit.md` 顶部修复状态。2026-11 的 4.14 ramdisk/initramfs 方案已归档为
-  历史探索（见第 6 节与 `docs/custom-system.md`）。
+  5.10 `pvrsrvkm.ko`/rgx 固件、清理原厂 4.14 ko 的 insmod 行并用 vendor key 重签
+  （`make_vendor_510.sh`）。QEMU 已启动到 `sys.boot_completed=1`，真机尚未刷入；详见
+  `../qemu/README.md` 第二十七轮与 `../drivers-5.10-audit.md` 顶部修复状态。2026-11 的
+  4.14 ramdisk/initramfs 方案已归档为历史探索（见第 6 节与 `docs/custom-system.md`）。
 
 ## 1. 硬件与资产
 
@@ -82,7 +82,7 @@
 | 内核源码（5.10） | `~/ldwj/w527/kernel-5.10`（AOSP common + `patches/kernel-5.10.patch`） |
 | 签名私钥 | `~/ldwj/w527/root/tools/keys/rsa4096_*.pem`（未入库） |
 | 5.10 镜像工具 | `tools/make_boot.sh`、`tools/make_dtb_p31.sh`、`tools/make_vendor_510.sh`、`tools/fec_tool.c` |
-| 5.10 产物（本地） | `root/images/boot-5.10-full28.img`、`5.10-dtb-p31-full28.img`、`vendor-5.10-full28.img` |
+| 5.10 产物（本地） | `root/images/boot-5.10-full30.img`、`5.10-dtb-p31-full30.img`、`vendor-5.10-full30.img` |
 | FDL2 工具 | `~/ldwj/w527/root/tools/spd_linux.py`、`spd_linux_long.py`、`spd_dump` |
 | GSI 实验镜像 | `/mnt/usb/data/W527-root/gsi/`（AOSP 9 v102） |
 
@@ -216,8 +216,8 @@ hash/hashtree 内容与运行无关（当前没有 dm-verity）。
   Xposed 模块用 **Vector 2.2**（JingMatrix LSPosed fork）+ Zygisk Next 1.5.3，
   IMEFix/F9/NoSwipe/WebPFix 等模块均已迁移。详见 `../root/README.md` 与
   `../root/PRINCIPLE.md` 第 11 节。
-- **5.10 + Android 12 GSI**：full28 已通过 QEMU 启动验证（主机侧完整，真机未刷、
-  未集成 KSU）；启动镜像/打包/镜像哈希见 `../qemu/README.md` 第 24/25 轮与
+- **5.10 + Android 12 GSI**：full30 已通过 QEMU 启动验证（主机侧完整，真机未刷、
+  未集成 KSU）；启动镜像/打包/镜像哈希见 `../qemu/README.md` 第二十七轮与
   `../boot-5.10-audit.md` 顶部修复状态。
 
 ## 5. 驱动与 HAL
@@ -354,22 +354,22 @@ LSPosed 1.9.2 均正常。教训：**动 boot/内核前先备份 userdata**（�
 - 不要依赖 fastboot 写分区（locked）；
 - 不要用 `dtc` 重新编译 dtb 写回（之前的失败记录）。
 
-## 8.4 5.10 移植镜像打包（full28）
+## 8.4 5.10 移植镜像打包（full30）
 
 5.10 启动链的三个镜像都由脚本生成，签名密钥不入库（放在 `root/tools/keys/`）：
 
 ```bash
 # boot（35MiB 分区，boot key；原厂 boot 头 + 自定义 Image）
-bash tools/make_boot.sh kernel-5.10/arch/arm64/boot/Image root/images/boot-5.10-full28.img
+bash tools/make_boot.sh kernel-5.10/arch/arm64/boot/Image root/images/boot-5.10-full30.img
 # p31 dtb（8MiB 分区，SPRD dt_table 容器 + FDT@0x800 + AVB hash footer，partition_name=dtb，boot key）
-bash tools/make_dtb_p31.sh kernel-5.10/arch/arm64/boot/dts/sprd/sp9863a-1h10.dtb root/images/5.10-dtb-p31-full28.img
+bash tools/make_dtb_p31.sh kernel-5.10/arch/arm64/boot/dts/sprd/sp9863a-1h10.dtb root/images/5.10-dtb-p31-full30.img
 # vendor（400MiB 分区，替换 5.10 pvrsrvkm.ko 与 rgx.fw/rgx.sh，vendor key 重签 hashtree+FEC）
 PATH=/path/to/fec:$PATH bash tools/make_vendor_510.sh
 ```
 
 - p31 容器头字段：magic `0x44525053`、version 1、entry `platform_id=0x1808 variant_id=1 soc_rev=0x20000 offset=0x800 size=0x20000`；`avbtool add_hash_footer --partition_name dtb --partition_size 8388608 --key rsa4096_boot.pem`，Original image size 133120，AVB0@0x21000、AVBf@0x7fffc0。
-- vendor：`debugfs` 写入后用 `e2fsck -fy` 修位图，保留 `u:object_r:vendor_file:s0` xattr 与 root:root 0644，再用 `rsa4096_vendor.pem` 重做 dm-verity hashtree + FEC（roots=2，`--hash_algorithm sha1`）；链公钥未变，顶层 vbmeta 不用改。
-- FEC：宿主无 `fec` 时脚本用 `--do_not_generate_fec`；装好 `fec`（可用 AOSP `external/fec` + `tools/fec_tool.c`）即可生成 FEC roots=2。编码细节与 full28 哈希见 `../qemu/README.md` 第二十四/二十五轮。
+- vendor：`debugfs` 写入后用 `e2fsck -fy` 修位图，保留 `u:object_r:vendor_file:s0` xattr 与 root:root 0644；`/etc/init` 下 7 个 rc 文件删除除 `pvrsrvkm.ko` 外的原厂 4.14 ko `insmod` 行（保留 `vendor_configs_file` xattr 与 0644 属主）；再用 `rsa4096_vendor.pem` 重做 dm-verity hashtree + FEC（roots=2，`--hash_algorithm sha1`）；链公钥未变，顶层 vbmeta 不用改。
+- FEC：宿主无 `fec` 时脚本用 `--do_not_generate_fec`；装好 `fec`（可用 AOSP `external/fec` + `tools/fec_tool.c`）即可生成 FEC roots=2。编码细节与 full30 哈希见 `../qemu/README.md` 第二十七轮。
 
 ## 9. 历史下一步（2026-11 时段，已由 5.10 路线取代）
 
@@ -382,13 +382,15 @@ PATH=/path/to/fec:$PATH bash tools/make_vendor_510.sh
 4. 如果 ramdisk 不可用：把 initramfs 编进内核（`CONFIG_INITRAMFS_SOURCE`），
    绕过 U-Boot 的 ramdisk 交接。
 
-## 9.1 当前下一步（full28，2026-12-17）
+## 9.1 当前下一步（full30，2026-12-18）
 
-1. 设备上线后备份分区，刷入 `root/images/boot-5.10-full28.img`、
-   `root/images/5.10-dtb-p31-full28.img`（p31）、`root/images/vendor-5.10-full28.img`
+1. 设备上线后备份分区，刷入 `root/images/boot-5.10-full30.img`、
+   `root/images/5.10-dtb-p31-full30.img`（p31）、`root/images/vendor-5.10-full30.img`
    与重签后的 Android 12 GSI system 镜像。
 2. 真机验收：U-Boot 读 p31 容器+AVB 启动、`/firmware/android/fstab` 首阶段挂载
-   system/vendor/product/data（f2fs/fileencryption）、ADB/USB（展讯 MUSB）、显示/触摸、
-   传感器/PMIC RTC/振动/LED、GPU 固件加载、相机/音频/Modem 等。
+   system/vendor/product/data（f2fs/fileencryption + inlinecrypt）、ADB/USB（展讯 MUSB +
+   MTP/PTP/vserial/offload）、显示/触摸、传感器/PMIC RTC/振动/LED、GPU 固件加载、
+   相机/音频/蓝牙/WiFi/FM、IMS/VoLTE（ims_bridge + ESP）、devfreq/DMC/Modem DVFS、
+   dm-verity/dm-crypt 等。
 3. 适配 5.10 内核的 root 方案（当前 5.10 未集成 ReSukiSU/KSU，SELinux 仍用
    `androidboot.selinux=permissive` 调试）。

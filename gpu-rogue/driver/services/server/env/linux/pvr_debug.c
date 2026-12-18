@@ -214,8 +214,6 @@ MODULE_PARM_DESC(gPVRDebugLevel,
 
 #if defined (SUPPORT_PDVFS)
 IMG_UINT32 gPVRCurFreq = 0;
-module_param(gPVRCurFreq, uint, S_IRUSR | S_IRGRP | S_IROTH); /* r-r-r-- */
-MODULE_PARM_DESC(gPVRCurFreq, "Get current GPU frequence for PDVFS");
 #endif
 
 IMG_UINT32 gPVRPowerAlawysOn = 0;
