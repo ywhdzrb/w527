@@ -5,7 +5,7 @@
 set -e
 
 STOCK="${1:-/mnt/usb/data/W527-root/partitions/vendor.bin}"
-OUT="${2:-$(cd "$(dirname "$0")/../.." && pwd)/root/images/vendor-5.10-full27.img}"
+OUT="${2:-$(cd "$(dirname "$0")/../.." && pwd)/root/images/vendor-5.10-full30.img}"
 ROOT="${W527_ROOT:-$(cd "$(dirname "$0")/../../root" && pwd)}"
 KEY="${W527_VENDOR_KEY:-$ROOT/tools/keys/rsa4096_vendor.pem}"
 KO="${W527_GPU_KO:-$(cd "$(dirname "$0")/../.." && pwd)/gpu-rogue/out/pvrsrvkm-1.11@5471373-5.10.245.ko}"
@@ -44,6 +44,39 @@ set_meta /firmware/rgx.fw.22.102.54.38
 debugfs -w -R "rm /firmware/rgx.sh.22.102.54.38" "$IMG" >/dev/null 2>&1 || true
 debugfs -w -R "write $FWDIR/rgx.sh.22.102.54.38 /firmware/rgx.sh.22.102.54.38" "$IMG" >/dev/null 2>&1
 set_meta /firmware/rgx.sh.22.102.54.38
+
+# 2.5) 清理 vendor init rc 中原厂 4.14 .ko 的 insmod 行（5.10 对应驱动已内建；保留 pvrsrvkm.ko）
+printf 'u:object_r:vendor_configs_file:s0\0' > "$WORK/xattr-cfg.bin"
+mkdir -p "$WORK/etc-root"
+debugfs -R "rdump /etc/init $WORK/etc-root" "$IMG" >/dev/null 2>&1
+python3 - "$WORK/etc-root/init" "$WORK/rc-list.txt" <<'PY'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1]); out = pathlib.Path(sys.argv[2])
+changed = []
+for f in sorted(root.rglob('*')):
+    if not f.is_file(): continue
+    try:
+        lines = f.read_text(errors='ignore').splitlines(keepends=True)
+    except Exception:
+        continue
+    new = [l for l in lines if not ('insmod' in l and '.ko' in l and 'pvrsrvkm.ko' not in l)]
+    if new == lines: continue
+    rel = '/etc/init/' + f.relative_to(root).as_posix()
+    patched = pathlib.Path(str(f) + '.patched')
+    patched.write_text(''.join(new))
+    changed.append((rel, str(patched)))
+out.write_text('\n'.join('%s\t%s' % x for x in changed) + ('\n' if changed else ''))
+print('patched rc files:', len(changed))
+PY
+while IFS=$'\t' read -r rel patched; do
+  [ -n "$rel" ] || continue
+  debugfs -w -R "rm $rel" "$IMG" >/dev/null 2>&1
+  debugfs -w -R "write $patched $rel" "$IMG" >/dev/null 2>&1
+  debugfs -w -R "set_inode_field $rel mode 0100644" "$IMG" >/dev/null 2>&1
+  debugfs -w -R "set_inode_field $rel uid 0" "$IMG" >/dev/null 2>&1
+  debugfs -w -R "set_inode_field $rel gid 0" "$IMG" >/dev/null 2>&1
+  debugfs -w -R "ea_set -f $WORK/xattr-cfg.bin $rel security.selinux" "$IMG" >/dev/null 2>&1 || true
+done < "$WORK/rc-list.txt"
 
 # debugfs 修改后修复位图/校验和（e2fsck 返回 1 表示已修复）
 e2fsck -fy "$IMG" >/dev/null 2>&1 || rc=$?

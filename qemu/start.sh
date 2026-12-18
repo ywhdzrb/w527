@@ -48,7 +48,7 @@ if [ ! -f "$VENDOR" ]; then
         printf ';; minimal plat_pub_versioned.cil placeholder\n' > "$QDIR/vendor-root/etc/selinux/plat_pub_versioned.cil"
     [ -f "$QDIR/vendor-root/etc/selinux/nonplat_sepolicy.cil" ] || \
         printf ';; minimal nonplat_sepolicy.cil placeholder\n' > "$QDIR/vendor-root/etc/selinux/nonplat_sepolicy.cil"
-    truncate -s 32M "$VENDOR"
+    truncate -s 256M "$VENDOR"
     mkfs.ext4 -F -q -L vendor -d "$QDIR/vendor-root" "$VENDOR"
 fi
 

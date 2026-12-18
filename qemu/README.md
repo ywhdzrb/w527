@@ -1200,13 +1200,88 @@ u0_a90 799 com.android.systemui
   返回 INVALID_DEVICE），无 Call trace/BUG/panic；本次快照的 BOOT_COUNT 读取早于
   置位时刻，属 QEMU 启动时长波动。
 
+## 第二十七轮：补齐剩余驱动/软件缺口与配置对齐，full30
+
+按 `../drivers-5.10-audit.md` 剩余缺口逐项补齐（原厂 `.ko` 反汇编 + 4.14 源码移植），全部编入内核并完成 QEMU 回归：
+
+- **WCN**：从原厂 `sprdwl_ng.ko` 反汇编还原 `sprdwl_enable_miracast`
+  （命令 0x52 / `WIFI_CMD_MIRACAST=82`，1 字节 payload）、`sprdwl_set_miracast`
+  （`SPRDWLGETSSID`/0x89f2 ioctl，16 字节 `android_wifi_priv_cmd`，type==5 取 +4 u32）、
+  `sprdwl_defrag_recover`（按 `sta_lut_index` 清 `skb_list`，新增 spinlock）；
+  补齐 `sprdwl_ioctl`、`sprdwl_cfg80211_set_rekey`、`sprdwl_report_disconnection`
+  调用点。
+- **FM**：从原厂 `sprd_fm.ko` 还原 `fm_rx_cback`/`fm_tx_cback` 并 `EXPORT_SYMBOL_GPL`
+  （`__crc` `75ce25ed`/`f948aec6` 与原厂一致），补进 `fmdrv_main.c`。
+- **mmdvfs**：4.14 `r1p0` 21 个源文件移植到 `drivers/misc/sprd_camera/mmdvfs/`
+  （`CONFIG_SPRD_MMDVFS=y`），适配 5.10 devfreq 强制 OPP、`scaling_min/max_freq`、
+  `get_cur_freq` 输出；原厂 W527 DTB/DTBO 无 `sprd,hwdvfs-*` 节点，原厂 `mmdvfs.ko`
+  本来也不会 probe。
+- **devfreq / DVFS**：`drivers/devfreq/apsys` 10 对象（DPU/VSP/VDSP/sharkl5 表）、
+  `DEVFREQ_GOV_SPRD_SCENE`、`DEVFREQ_SPRD_AUTO_DFS`、`SPRD_APSYS_DVFS_DEVFREQ`、
+  `SPRD_HW_DEVICE_DVFS_CP` 移植并启用（DFS 动态建 OPP 后注册 devfreq，修正原错误
+  `kfree`/DT match 表名）；DTS 补 `apsys-dvfs`/`scene-frequency`/`dvfs_pubcp`/
+  `dvfs_wtlcp`。
+- **DMC / Modem / PMIC**：`SPRD_DMC_DRV`（proc_ops 适配）、`SPRD_IQ`（修
+  `sprd_iq_remove` 反了的 vbase 判空并停 `iq_thread`）、`SPRD_SIP_FW`、
+  `SPRD_PMIC_SYSCON` 移植并启用；DTS 补 `dmc-mpu`（原始数组）/`dmc-controller`/
+  `sprd-iq`。
+- **SIP SMC 跨平台保护**：`sprd_sip_svc_init` 仅当根 compatible 以 `sprd,` 开头时执行
+  `arm_smccc_smc`，QEMU virt 无 EL3 不再触发 undefined instruction panic。
+- **USB gadget**：4.14 `f_mtp`/`f_ptp`/`f_vserial` 与 `f_serial` gser 定制、configfs
+  `bcdDevice=0xffff`/`acc_disconnect`、composite OS string 回退移植；`USB_CONFIGFS`
+  全套（含 UEVENT/SERIAL/F_FS/RNDIS/MASS_STORAGE/F_ACC/AUDIO_SRC/MIDI/MTP/PTP/VSERIAL）
+  开启；`fw-re/tools/make_vendor_510.sh` 自动删除 vendor rc 中除 `pvrsrvkm.ko` 外的原厂
+  4.14 ko `insmod` 行（7 个 rc，保留 `vendor_configs_file` xattr）。
+- **USB offload**：MUSB `musb_offload_*`/urb_enqueue 判定/`hc_driver` 回调/`hcd.h`
+  字段与 `sound/usb` 展讯定制（card.c kcontrols、endpoint start/stop `offload_config`、
+  pcm find_format sync 过滤、usbaudio.h 字段）移植；`CONFIG_USB_SPRD_OFFLOAD=y`、
+  `SND_USB_AUDIO=y`。
+- **IMS bridge**：`net/ims_bridge` 7 对象移植（per-net proc、5.10 nf_conntrack API、
+  `flowi*_to_flowi_common`、const 修复）；原厂 `esp4.c` 的 `imsbr_esp_update_esphs` 与
+  ESP 输出 seq 同步移植并加 `esp.h` 声明；启用 `SPRD_IMS_BRIDGE(+TEST)` 与
+  XFRM/ESP/AH/IPCOMP（IPv4/IPv6）。
+- **调试/产测**：`SPRD_AUTOTEST`（core/gpio/pinctrl/otg）、`SPRD_SYSDUMP`+
+  `SPRD_MINI_SYSDUMP`、`SPRD_MODEM_DEBUG`+`SPRD_MIPI_LOG_R5P0`（debug_log
+  core/sysfs/serdes/sharkl5）；sysdump 适配 5.10 时间 API/proc_ops/`shash_desc`，其
+  `crash_notes` 改名 `sprd_crash_notes` 避开 5.10 kexec 全局符号。
+- **SPRD_MEM_OVERLAY_CHECK**：`mm/memblock.c` 向 reserved 添加时与已有 reserved 重叠即
+  panic（depends ARCH_SPRD default y），开关两态编译通过。
+- **配置对齐**：SELinux 默认、`HARDENED_USERCOPY`、`PANIC_ON_OOPS`/
+  `PANIC_TIMEOUT=5`/`BOOTPARAM_SOFTLOCKUP_PANIC`、`DM_CRYPT`/`DM_DEFAULT_KEY`、
+  `EXFAT_FS`、`GPIO_SYSFS`/`INPUT_UINPUT`/`HIDRAW`、IPv6 netfilter 全套、
+  BRIDGE/VETH/MACVLAN/tc、crypto 算法/USER_API 内建、`CFG80211_CERTIFICATION_ONUS=y` +
+  `CFG80211_REQUIRE_SIGNED_REGDB=n`。
+- **QEMU panic 修复**：开启 `PANIC_ON_OOPS` 后暴露 `sprd_sensor_file_open` →
+  `sprd_cam_pw_on` → `check_drv_init` 在无 camera 电源域节点（QEMU）时解引用 NULL
+  `pw_info`；修 `check_drv_init` 提前返回并给 `sprd_cam_domain_disable` 补 `-ENODEV`
+  返回，重编后 QEMU 正常；`sysdump` 的 panic notifier 在该次 panic 日志中也实际触发
+  （`dump_die_cb`）。
+- **TRUSTY_FIQ**：确认原厂 4.14 也未编译（`drivers/trusty/Makefile` 无 fiq 对象、
+  原厂 Image/System.map 中 0 符号），Kconfig 残留不算功能缺口。
+- **阶段产物（full30）**：
+  - `root/images/boot-5.10-full30.img` 36700160B，sha256 `b729b0f4…`
+    （内 Image 33087496B，sha256 `34ec0488…`）
+  - `root/images/5.10-sp9863a-1h10-full30.dtb` 102485B，sha256 `995548bf…`
+  - `root/images/5.10-dtb-p31-full30.img` 8388608B，sha256 `4ab399ad…`
+  - `root/images/vendor-5.10-full30.img` 419430400B，sha256 `a2e37f8c…`
+    （FEC roots=2；pvrsrvkm ko 1856328B sha256 `4bab9b42…`，parm 仅
+    `gPVRPowerAlawysOn`/`gPVRDebugLevel`）
+  - `qemu/config-5.10-qemu` sha256 `679a67ec…`
+  - `patches/kernel-5.10.patch` 15MB / 1099 文件
+- **QEMU 回归**：`Image-5.10-qemu` = `34ec0488…`、`config-5.10-qemu` = `679a67ec…`；
+  `./boot-auto.sh logs/boot-full30-final3.out` 结果 `BOOT_COUNT=1 UPTIME=101.12`，
+  `surfaceflinger`/`system_server` 存活，0 Oops/panic；`pvrsrvkm` 正常加载（QEMU 无 GPU
+  节点报 `PVRSRV_ERROR_INVALID_DEVICE` 属预期）；启动中 SwiftShader 致 surfaceflinger
+  在 97s 重启一次（已知噪音），不影响 `sys.boot_completed=1`。
+
 ## 已知问题与下一步
 
 - bootanimation 切 GLES 引擎后启动约 2s 即 signal 11（同一 SwiftShader 4.1 JIT
   崩溃），oneshot 服务崩了不影响 `sys.boot_completed=1`。
-- 真机镜像：`boot-5.10-full29.img` + `5.10-dtb-p31-full29.img` +
-  `vendor-5.10-full29.img`（以及重签 GSI）已就绪，设备一直离线，尚未刷机验证；
-  full28/full27/.../full16 保留作前几版镜像。
-- 主机侧剩余小缺口：WCN 3 个专有函数/FM 2 个回调无源码实现、mmdvfs 未移植、
-  pvrsrvkm 与 stock 构建差异、SPRD sysfrt/syst timer 无驱动、vendor init 仍尝试加载
-  原厂 4.14 模块（会失败但不影响内建驱动）；其余为真机刷机与运行时验证。
+- 真机镜像：`boot-5.10-full30.img` + `5.10-dtb-p31-full30.img` +
+  `vendor-5.10-full30.img`（以及重签 GSI）已就绪，设备一直离线，尚未刷机验证；
+  full29/full28/.../full16 保留作前几版镜像。
+- 主机侧剩余：mmdvfs 与 DPU/VSP/VDSP DVFS 在原厂真机 DTB 无 DTS 节点不会 probe；
+  `sprd_fm` 的 `FM_DUMP_DATA` 默认关闭；pvrsrvkm 与 stock 构建配置差异仍在；
+  SPRD sysfrt/syst timer 在 4.14 源码无实现（仅 defconfig 残留）；其余为真机刷机与
+  运行时验证。
