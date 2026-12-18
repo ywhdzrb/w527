@@ -238,7 +238,7 @@ index 8cf4a6575..92c00dc38 100644
  		ap-ahb {
  			compatible = "simple-bus";
 diff --git a/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts b/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
-index 5c32c1596..278626447 100644
+index 5c32c1596..0bcfe7bce 100644
 --- a/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
 +++ b/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts
 @@ -8,15 +8,30 @@
@@ -333,7 +333,7 @@ index 5c32c1596..278626447 100644
  	};
  };
  
-@@ -37,3 +99,3208 @@ &uart0 {
+@@ -37,3 +99,3342 @@ &uart0 {
  &uart1 {
  	status = "okay";
  };
@@ -3404,6 +3404,17 @@ index 5c32c1596..278626447 100644
 +			reg = <0x0 0x32050020 0x0 0x20>;
 +			clocks = <&ext_32k>;
 +		};
++
++		aon_sysfrt: timer@32040000 {
++			compatible = "sprd,sysfrt-timer";
++			reg = <0x0 0x32040000 0x0 0x10>;
++			clocks = <&ext_32k>;
++		};
++
++		aon_systimer: timer@322e0000 {
++			compatible = "sprd,syst-timer";
++			reg = <0x0 0x322e0000 0x0 0x10>;
++		};
 +	};
 +};
 +
@@ -3540,6 +3551,129 @@ index 5c32c1596..278626447 100644
 +		compatible = "sprd,iq";
 +		sprd,region = <&iq_reserved>;
 +		sprd,mapping-offs = <0>;
++	};
++};
++
++&{/} {
++	/* AP 侧 DPU/VSP DVFS（4.14 ums312-mach.dtsi sharkl5 表） */
++	dpu-dvfs {
++		compatible = "sprd,hwdvfs-dpu-sharkl5";
++		sprd,hw-dfs-en = <0>;
++		sprd,work-index-def = <3>;
++		sprd,idle-index-def = <1>;
++		sprd,freq-upd-delay-en = <0>;
++		sprd,freq-upd-hdsk-en = <1>;
++		operating-points = <
++			153600 700000
++			192000 700000
++			256000 700000
++			307200 700000
++			384000 750000
++		>;
++	};
++
++	vsp-dvfs {
++		compatible = "sprd,hwdvfs-vsp-sharkl5";
++		sprd,dvfs-work-freq = <384000000>;
++		sprd,dvfs-idle-freq = <256000000>;
++		sprd,dvfs-enable-flag = <1>;
++		sprd,freq-upd-delay-en = <0>;
++		sprd,freq-upd-hdsk-en = <1>;
++		operating-points = <
++			256000 700000
++			307200 700000
++			384000 750000
++		>;
++	};
++
++	/* 摄像头/多媒体 mmdvfs 节点（sharkl5 频点表，4.14 ums312 示例） */
++	isp-dvfs {
++		compatible = "sprd,hwdvfs-isp";
++		sprd,dvfs-work-index-def = <1>;
++		operating-points = <
++			256000 700000
++			307200 700000
++			384000 750000
++			468000 750000
++		>;
++	};
++
++	cpp-dvfs {
++		compatible = "sprd,hwdvfs-cpp";
++		sprd,dvfs-work-index-def = <2>;
++		operating-points = <
++			76800 700000
++			128000 700000
++			256000 700000
++			307200 750000
++		>;
++	};
++
++	jpg-dvfs {
++		compatible = "sprd,hwdvfs-jpg";
++		sprd,dvfs-work-index-def = <5>;
++		operating-points = <
++			76800 700000
++			128000 700000
++			192000 700000
++			256000 750000
++		>;
++	};
++
++	fd-dvfs {
++		compatible = "sprd,hwdvfs-fd";
++		sprd,dvfs-work-index-def = <2>;
++		operating-points = <
++			76800 700000
++			192000 700000
++			307200 700000
++			384000 750000
++		>;
++	};
++
++	mtx-dvfs {
++		compatible = "sprd,hwdvfs-mtx";
++		sprd,dvfs-work-index-def = <3>;
++		operating-points = <
++			76800 700000
++			128000 700000
++			256000 700000
++			307200 700000
++			384000 750000
++			468000 750000
++		>;
++	};
++
++	dcam-if-dvfs {
++		compatible = "sprd,hwdvfs-dcam-if";
++		sprd,dvfs-work-index-def = <4>;
++		operating-points = <
++			192000 700000
++			256000 700000
++			307200 700000
++			384000 750000
++		>;
++	};
++
++	dcam-axi-dvfs {
++		compatible = "sprd,hwdvfs-dcam-axi";
++		sprd,dvfs-work-index-def = <2>;
++		operating-points = <
++			192000 700000
++			256000 700000
++			307200 700000
++			384000 750000
++		>;
++	};
++
++	mmsys-dvfs {
++		compatible = "sprd,hwdvfs-mmsys";
++		sprd,topdvfs_controller = <&topdvfs_controller>;
++		sprd,dvfs-sys-sw-dvfs-en = <0>;
++		sprd,dvfs-sys-dvfs-hold-en = <0>;
++		sprd,dvfs-sys-dvfs-clk-gate-ctrl = <0>;
++		sprd,dvfs-sys-dvfs-wait_window = <0>;
++		sprd,dvfs-sys-dvfs-min_volt = <0>;
 +	};
 +};
 diff --git a/arch/arm64/boot/dts/sprd/sprd-sound-fe-be.dtsi b/arch/arm64/boot/dts/sprd/sprd-sound-fe-be.dtsi
@@ -313519,7 +313653,7 @@ index 000000000..592707254
 +#endif
 diff --git a/drivers/wcn/fm/driver/fm_sdio/fmdrv_main.c b/drivers/wcn/fm/driver/fm_sdio/fmdrv_main.c
 new file mode 100644
-index 000000000..a3f307dcf
+index 000000000..88eed349e
 --- /dev/null
 +++ b/drivers/wcn/fm/driver/fm_sdio/fmdrv_main.c
 @@ -0,0 +1,1571 @@
@@ -313587,7 +313721,7 @@ index 000000000..a3f307dcf
 +#include <linux/dma-direction.h>
 +#include <linux/dma-mapping.h>
 +
-+//#define FM_DUMP_DATA
++#define FM_DUMP_DATA
 +struct platform_device *g_fm_pdev = NULL;
 +static struct device *dm_rx_t = NULL;
 +unsigned long fm_dm_rx_phy[FM_PCIE_RX_MAX_NUM];

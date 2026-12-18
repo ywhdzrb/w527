@@ -1274,14 +1274,53 @@ u0_a90 799 com.android.systemui
   节点报 `PVRSRV_ERROR_INVALID_DEVICE` 属预期）；启动中 SwiftShader 致 surfaceflinger
   在 97s 重启一次（已知噪音），不影响 `sys.boot_completed=1`。
 
+## 第二十八轮：遗留项清零，full31
+
+- **pvrsrvkm 对齐原厂**：`build-pvrsrvkm.sh` 启用 `FEATURE_PVR_DVFS=1`，编译
+  `pvr_dvfs_device.c`（`devfreq_target`/`devfreq_cur_freq`/`devfreq_get_dev_status`/
+  `InitDVFS`，5.10 字段改 `scaling_min_freq/scaling_max_freq`）；`pvr_debug.c` 删除
+  `gPVRPowerAlawysOn` 的 `module_param`，modinfo 仅剩 `gPVRDebugLevel` 与原厂一致；
+  内核对齐原厂 tracing 配置（`FTRACE/TRACING/EVENT_TRACING/TRACEPOINTS/
+  ENABLE_DEFAULT_TRACERS=y`，关闭 KPROBES/UPROBES），`sprd_init.c` 的
+  `CREATE_TRACE_POINTS` 编出原厂同名 `sprd_gpu_devfreq` tracepoint（13 符号，多出
+  新 tracepoint API 的 `__traceiter_*`/`__SCK__`）；新 ko 1,964,760B sha256 `6de12052…`。
+  剩余差异为原厂 527/idh 分支旧 bridge/rgxray 调试桥、`PVR_RI_DEBUG` 旧命名、
+  `PDVFSProcessCoreClkRateChange` 旧接口，属源码分支差异，不影响 GPU/devfreq 功能。
+- **FM**：`fmdrv_main.c` 开启 `#define FM_DUMP_DATA`，`fm_rx_cback`/`fm_tx_cback` 的
+  dump_buf 路径与原厂模块一致。
+- **f_vserial**：`CONFIG_SPRD_IQ=y` 后 `in_iqmode()` 分支已编入，vmlinux 符号含
+  `in_iqmode`/`kernel_vser_register_callback`/`vser_iq_write`。
+- **DTS 补全**：
+  - `dpu-dvfs`（`sprd,hwdvfs-dpu-sharkl5`）、`vsp-dvfs`（`sprd,hwdvfs-vsp-sharkl5`），
+    OPP 与 work/idle 参数按 4.14 sharkl5 公版表；
+  - 7 个 camera IP 节点（isp/cpp/jpg/fd/mtx/dcam-if/dcam-axi，含 sharkl5
+    `sprd,dvfs-work-index-def` 与 OPP）与 `mmsys-dvfs`（`sprd,topdvfs_controller =
+    <&topdvfs_controller>`，可选 sys dvfs 属性显式 0）；
+  - `aon_sysfrt: timer@32040000`（`sprd,sysfrt-timer`）与 `aon_systimer:
+    timer@322e0000`（`sprd,syst-timer`）；两节点在原厂 4.14 也无驱动匹配，仅 DT 描述。
+- **阶段产物（full31）**：
+  - `root/images/boot-5.10-full31.img` 36700160B，sha256 `902ccea6…`
+    （Image 36276232B sha256 `ee6b85e2…`）
+  - `root/images/5.10-sp9863a-1h10-full31.dtb` 104316B，sha256 `3612e573…`
+  - `root/images/5.10-dtb-p31-full31.img` 8388608B，sha256 `30407029…`
+  - `root/images/vendor-5.10-full31.img` 419430400B，sha256 `d3e80ab5…`
+    （FEC roots=2；pvrsrvkm ko 1964760B sha256 `6de12052…`）
+  - `qemu/config-5.10-qemu` sha256 `693f5d58…`
+  - `patches/kernel-5.10.patch` 更新（DTS + FM_DUMP_DATA）
+- **QEMU 回归**：`Image-5.10-qemu` = `ee6b85e2…`、`config-5.10-qemu` = `693f5d58…`；
+  `./boot-auto.sh logs/boot-full31.out` 结果 `BOOT_COUNT=1 UPTIME=101.11`，
+  `surfaceflinger`/`system_server` 存活，0 Oops/panic；`pvrsrvkm` 正常加载（QEMU 无 GPU
+  节点报 `PVRSRV_ERROR_INVALID_DEVICE` 属预期）；SwiftShader 致 surfaceflinger 在 94s
+  重启一次（已知噪音），不影响 `sys.boot_completed=1`。
+
 ## 已知问题与下一步
 
 - bootanimation 切 GLES 引擎后启动约 2s 即 signal 11（同一 SwiftShader 4.1 JIT
   崩溃），oneshot 服务崩了不影响 `sys.boot_completed=1`。
-- 真机镜像：`boot-5.10-full30.img` + `5.10-dtb-p31-full30.img` +
-  `vendor-5.10-full30.img`（以及重签 GSI）已就绪，设备一直离线，尚未刷机验证；
-  full29/full28/.../full16 保留作前几版镜像。
-- 主机侧剩余：mmdvfs 与 DPU/VSP/VDSP DVFS 在原厂真机 DTB 无 DTS 节点不会 probe；
-  `sprd_fm` 的 `FM_DUMP_DATA` 默认关闭；pvrsrvkm 与 stock 构建配置差异仍在；
-  SPRD sysfrt/syst timer 在 4.14 源码无实现（仅 defconfig 残留）；其余为真机刷机与
-  运行时验证。
+- 真机镜像：`boot-5.10-full31.img` + `5.10-dtb-p31-full31.img` +
+  `vendor-5.10-full31.img`（以及重签 GSI）已就绪，设备一直离线，尚未刷机验证；
+  full30/full29/.../full16 保留作前几版镜像。
+- 主机侧无未决功能项：full31 已补齐 DPU/VSP/mmdvfs DTS 节点、开启 FM_DUMP_DATA、
+  对齐 pvrsrvkm PVR_DVFS/tracing/parm；剩余 pvrsrvkm 源码分支差异（旧 bridge/rgxray
+  调试、旧接口命名）不影响功能；sysfrt/syst-timer 原厂无驱动仅 DT 描述节点；待真机
+  刷入后做硬件验收（含 DVFS/DTS 节点 probe、MTP/USB offload、IMS 等运行时验证）。

@@ -28,7 +28,7 @@ drivers/wcn/bluetooth/driver/tty-sdio/tty.c factory 448，zdc 8
 
 所以“原厂树 vs 5.10”的文件差异里，大部分是 4.14 fork 差异或 4.14→5.10 内核 API 变化；真正需要核对的是**功能性的变体数据、模块版本和私有实现**。下面按这个口径对账。
 
-## 后续修复状态（2026-12-18，full30）
+## 后续修复状态（2026-12-18，full31）
 
 > 本文正文是 2026-12-18 对 **full28** 的静态对账记录，保留原貌；P0/P1 缺陷已在
 > full29 修复，剩余驱动/软件缺口已在 full30 全部移植或确认原厂未启用（见下方
@@ -77,6 +77,23 @@ sha256 `34ec0488…`）、`5.10-sp9863a-1h10-full30.dtb` 102485B `995548bf…`�
 `5.10-dtb-p31-full30.img` 8388608B `4ab399ad…`、`vendor-5.10-full30.img`
 419430400B `a2e37f8c…`（FEC roots=2；`pvrsrvkm.ko` 1856328B sha256 `4bab9b42…`）、
 `qemu/config-5.10-qemu` sha256 `679a67ec…`。QEMU 回归见 `qemu/README.md` 第二十七轮。
+
+### full31 遗留清零（2026-12-18）
+
+| full31 遗留项 | full30 状态 | 当前状态（full31） |
+| --- | --- | --- |
+| pvrsrvkm 与原厂构建差异 | `FEATURE_PVR_DVFS=0`、多 `gPVRPowerAlawysOn` parm、无 `sprd_gpu_devfreq` tracepoint、内核无 tracing | 构建启用 `FEATURE_PVR_DVFS=1` → 编译 `pvr_dvfs_device.c`（devfreq/OPP：`devfreq_target`/`devfreq_cur_freq`/`devfreq_get_dev_status`/`InitDVFS`）；删除 `gPVRPowerAlawysOn` module_param（modinfo 仅剩 `gPVRDebugLevel`，与原厂 stock 一致）；内核对齐原厂 tracing 配置（`FTRACE/TRACING/EVENT_TRACING/TRACEPOINTS/ENABLE_DEFAULT_TRACERS=y`，关闭 KPROBES/UPROBES），`sprd_init.c` 编出原厂同名 `sprd_gpu_devfreq` tracepoint（5.10 13 符号 vs 原厂 12，多出新 tracepoint API 的 `__traceiter_*`/`__SCK__`）；新 ko 1,964,760B sha256 `6de12052…`。剩余为原厂 527/idh 分支源码差异（旧 common_rgx*_bridge/rgxray 调试桥、`PVR_RI_DEBUG` 旧命名、`PDVFSProcessCoreClkRateChange` 旧接口），不影响 GPU 功能与 devfreq 接口 |
+| FM_DUMP_DATA | 默认关闭，与原厂模块含 dump_buf 不一致 | `fmdrv_main.c` 开启 `#define FM_DUMP_DATA`，`fm_rx_cback`/`fm_tx_cback` 的 dump_buf 路径与原厂一致；目录编译 0 error/warning |
+| f_vserial `SPRD_IQ` 分支 | full29 时未启用 `SPRD_IQ` | full30 已启用 `CONFIG_SPRD_IQ=y`，f_vserial 的 `in_iqmode()`/`kernel_vser_register_callback`/`vser_iq_write` 分支已编入（vmlinux 符号齐全），原厂 `sprd_iq.c` 也未导出 `in_iqmode`（内建解析） |
+| DPU/VSP DVFS 与 mmdvfs DTS 节点 | 真机 DTS 无节点，驱动不会 probe | 5.10 DTS 补 `dpu-dvfs`（`sprd,hwdvfs-dpu-sharkl5`，OPP 153/192/256/307/384MHz，work/idle=3/1）与 `vsp-dvfs`（`sprd,hwdvfs-vsp-sharkl5`，OPP 256/307/384MHz，work/idle=384/256MHz），以及 7 个 camera IP 节点（isp/cpp/jpg/fd/mtx/dcam-if/dcam-axi，sharkl5 `work-index-def` 与 OPP）和 `mmsys-dvfs`（`sprd,topdvfs_controller = <&topdvfs_controller>` + 可选 sys dvfs 属性显式 0）；`SUPPORT_SWDVFS` 未定义故无需 clocks 属性；QEMU 用 virt DTB 不受影响 |
+| SPRD sysfrt/syst timer | 4.14 源码无驱动，仅 defconfig 与 DTS 节点 | 5.10 DTS 补 `aon_sysfrt: timer@32040000`（`sprd,sysfrt-timer`，`clocks=<&ext_32k>`）与 `aon_systimer: timer@322e0000`（`sprd,syst-timer`）；确认 `timer-sprd.c` 只匹配 `sprd,sharkl5-timer`/`sprd,sharkl5-suspend-timer`（原厂 4.14 亦然），两节点是原厂 DT 硬件描述、无驱动，不是功能缺口 |
+| 真机验证 | 设备离线未刷 | 仍离线（`adb` 无设备、`rc.py` `[watch offline]`），full31 全部镜像未刷真机；无软件侧未决项 |
+
+full31 产物：`boot-5.10-full31.img` 36700160B sha256 `902ccea6…`（Image 36276232B
+sha256 `ee6b85e2…`）、`5.10-sp9863a-1h10-full31.dtb` 104316B `3612e573…`、
+`5.10-dtb-p31-full31.img` 8388608B `30407029…`、`vendor-5.10-full31.img`
+419430400B `d3e80ab5…`（FEC roots=2；`pvrsrvkm.ko` 1964760B sha256 `6de12052…`）、
+`qemu/config-5.10-qemu` sha256 `693f5d58…`。QEMU 回归见 `qemu/README.md` 第二十八轮。
 
 ## 一、结论摘要
 
