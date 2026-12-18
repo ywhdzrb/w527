@@ -249371,7 +249371,7 @@ index 000000000..52028f059
 +MODULE_DESCRIPTION("Spreadtrum AP cache efuse driver");
 +MODULE_LICENSE("GPL v2");
 diff --git a/drivers/pinctrl/sprd/Kconfig b/drivers/pinctrl/sprd/Kconfig
-index eef35d01b..a71a55f78 100644
+index eef35d01b..9999187a0 100644
 --- a/drivers/pinctrl/sprd/Kconfig
 +++ b/drivers/pinctrl/sprd/Kconfig
 @@ -19,3 +19,9 @@ config PINCTRL_SPRD_SC9860
@@ -249380,7 +249380,7 @@ index eef35d01b..a71a55f78 100644
  	  Say Y here to enable Spreadtrum SC9860 pinctrl driver
 +config PINCTRL_SPRD_SHARKL5
 +	bool "Spreadtrum SharkL5 pinctrl driver"
-+	depends on PINCTRL_SPRD
++	select PINCTRL_SPRD
 +	help
 +	  Say Y here to enable Spreadtrum SharkL5 pinctrl driver
 +
@@ -352145,6 +352145,64 @@ index 000000000..f894e82f0
 +void sprdwl_deinit_work(struct sprdwl_priv *priv);
 +
 +#endif
+diff --git a/firmware/regulatory.db b/firmware/regulatory.db
+new file mode 100644
+index 0000000000000000000000000000000000000000..1c1131b4151edc8347447cf4228d2e974fc8d40d
+GIT binary patch
+literal 4492
+zcmWG?cX481U=T4dU`};(VV>yd$|B(C#v<$J$)e@x!(8X+%lzBXk44roh(*9LnE9?_
+z2y>HTDDx4=a28p|C>9YXN9Ku6PAq0lE-d~|uFOqNZY%;$?#xY29?buod{|_ie3|b$
+z`LU=w`LlR91+fS?1+&;Xg|NsvMY6~`MX|&=J2Ibjc4J|5_F$gq?8zeF?8Bn&?8iLI
+z*`GzgIf(hYb13sR=Li;C=Sb!z=P2eT7gy#c7jNb!7hmRUF8<8dT%uTvU7eZtxVkbo
+zxw^9?xCS#fxrVUFx_L4;x%o2Rbqiu{cXwi*>h8jP)7_Ot+}({u%iV)Tz}<&M%RPWa
+z%RPv>$vuSmntLeoCHF{{7!Pk29uGej0goW&N{<lcyB?v;O`a~yJ3U>Qn>>A(-+1~l
+zfA9=q@%Id7p6D6E+~noUBH-oEV&E0P{M_4>Mc3PdMb_JoMcF%m`Js0Z^IGq47AfyY
+z7F+Kq<{}>_76Bh;7G)n#=7~Pu%-?;2S!8`en45e;nVWpVn45eZS)_cOnd^LAnCpC9
+znd^MrShRdSnD6>}Gf(vOW3l!1X9@HTV7}`c$fD&N#3Jh(!rbH=%3|vq#$4tb&LZm@
+z!6M)r$zti}&f@Cl$$Zz(hq=kmpSi~`fJNOeiY3(Fmqj+fk@;kRD~mvY8;e$eJBvVo
+z2a7;}H;Z?G4|7w1FN;<{5cAD|5ay<UaOS%Kku0`>j?62ATv@b&{F$4Af|(}<g)+|z
+z3TF`rc4Uzac4ck~c4yuc?8)2|?9JR1?8hPy9K<3U9LD@5IFk8kh%<|0hzpBsh&u~w
+zhzE;6h#!koND%YFkPsGukZ|S$AyF*8p^nT;L)}?yLxY*KLnB$tLZeuu!kk%T!(3S+
+z!#tVqhWW8@goUyQguAh5g$J{+M!GUTjSOMYigIL8hze(sWnf@nP-bFaGGSt1@nU9R
+z^I~UUQ)XmfGGSz3af9*&IM^>RaJO18@M$tIFtA?`VBp@tz<aoWf%minf`8h9fsgY5
+z1A|=ySRTX%tCx2G^Ht_EFsSZuU|^WzAi%(WfdR~assrXTq460w{-DS+aQsE#GjVmH
+z@ImfDHjjZ%0977j{;~@Q`?+^8s37xU^7jK682l6<?gPn#_#pR!+=I-A>4(X~^h5n4
+z!G3{3wRQ!ADoEZ>L4Xm&KOn%M#%BOFpA(G_@~_wH4Gcai2H@}z;P}JfH`Rc_|Lg`Z
+zUxaNDm>(d0fq~JYK}3lC0y3Y0fnlQnOb=9zfDqISC|?AP57qM**&Go84ir9EjS#As
+z2pS)(1{D4v_d@Lw5a1I)HdjCd>fXRb1t9keFhR|P@ww3Wp!5JT4<yf2$RNPLwuHg&
+zaR39zd`SFopz$xD@{!ep;tym$Oh1T^B+qEkARvIwXGfS1mPgVL3V#7qJ~#|OaSn4M
+zNDnAZk@?{Gfw}=C4~`Ecz5r(e+z((oQ2AgxK<)&k30OF=uycUJBrpV$Zduqbpz=BX
+zpz=8rQ2EH}=Qs$kAj{8j5D-B!ALM3GJc8^7*#~kX8XxRNF(flVYS8##H8QAb1VoVB
+z39<*-9U#64lDj}=qVd6IvT*N!`wgrIW(PFQ!QBDji=gqrW{7YYK+J%sLAVRT7ZKt3
+zi!2Y;BZev_zyNbAM2`U6tx&!I%$-m^$gjcW1`MIa4B))M!qvlo%;(^Y1@ptBJs|Sz
+z7vOwQ-e5!Ji=gqrZe-ywK+ywoBghVrnM{QYA}m~8$nqdPB4U_g0x-8h^?}QEBy$8<
+zIQ~G)$-BS+avRKV;SfH;9ta;~j{qp%f{z9;g!~1UZE$|*3rJZBHsfdjLzr0r#7vMK
+zAbv{$gbxa@qX7)z3XrlA>;@<w?gnH&l6r{Wdl*3WgY+{Mf~v!f5Pu=-;ogC)2Aog8
+zdh#xS%X63;LH-2QZ^(R5TI2!65y(7<zftsq-N2auF&`q25-uP!Vg3Mx0f-MW6BHN7
+zd{CJQ;zv490EY{xj0MG0#KRZhbOWk$L41%rNIytDG9Of4q4NJSAoF47!SsX5d}MhB
+zo+l{kL3J>SJZmXLeyIi6J)m?7mWT2|bq_KhZaz$&dj|u^?{NG11W@@Le;C4>A{Zj%
+zW`OHVuznDK*9~wSA@f202Zu*f1Vbdp4-|Q<d{CXiegSMgNFJmg)FuMi2jhdo4{9Dr
+z9+byW<U#I7l9%G@VF39h@^b{py&_DUu?$fe9SljFD?srFP6JGw3CLmsOssdn{G1&e
+zAT<I^EF0i_mPZT%T&R2zCXPQ0QQKA^n<)Z{M>H`327xoosRtaGFHB%yQ25#)z`*<h
+z%zrP^0Om8XIic_w_!pq?nb7z!^WgfS=EL|<{Vdk;2f*etaD8CT%sjx{74HDyGcbVp
+zXS|?%{skaDLcO2?NG&s5p6dgM&HUCLY#uWw0|UcOhL?=2jJ%9ZjAxlTnf@_{GB7Z6
+zGcqvjWjM%il;I?!5)%iLJJT&@K4xX+NCpOGHYNs!vy5ttub32=)-l^Mvw->fjL(=>
+zF|&i&#*Dw244F<bt25g&Ffg-%#cUYgfy5XXplYCes2YeqgqSaeIvr+^7{qRvI$I>O
+zyqR_}3qjN{g52lHbci{SIhHw*nS}ww4`o`!><D#BAL9`wYp~lu=3QizWqik^!nBUr
+z6708&j227`ObSfrm>ropm>C$ZGKw<JW_-pZ!?cN6n%R|^jS(cK#Q2QKnrR=%|BMU_
+zHyHz&B$&1_Gcz+V+-3A-S_bkrBLl-jMoGrcOqxvlK;Z`FD=~g&at7<;U}9i+3JymR
+zrg=>Fn8ler!Dc^YbY<dUvS&KRY{<;c$iVQHQH_a%Nq}h<GZ(Ww)ZDj>k&LUEYMDMU
+zFfg-#)f6&bWaeUKg|crl^)hq8)lOoB^O+eKJ~AdUE@ld0dd9%O%*epN@D&u+%nS@)
+z895mR87mogGo>(_g7h+h#4MN?n9P_if%qV`jE+n!Ou9_hp!R-cjAUHS^a*S)hz)ZS
+zGgxmd<9v`hu-PCx-$B)-GHzySWcmh@1FOqqT+fsMmCI$k%G3&RJ6Nue@g`FSgwF_a
+z4~P%(8^n%M#_e!(N*T8^+cHDMD;amg#X)|`0jJZiVE>hZ(*cBC$@B`O4(vvdx?fOr
+zwT%0j3Yb~I;%!U;Opm~E`<1Z`WIR;7i}4~;3^@G1GIqhk|0^RXyd#*|Kw$=UGl&my
+zGbnz(GEQT>%QO+}Cy-%Z86QE|V7nk}CJ>wH8c3SqD>D}}m=BHLpCG%Krh)Z<^44EQ
+iM3{im!e5X)NDl)8!(R~14568s7#JBDwHQw@FaQ8r+7Q<O
+
+literal 0
+HcmV?d00001
+
 diff --git a/include/drm/drmP.h b/include/drm/drmP.h
 new file mode 100644
 index 000000000..d60b53690

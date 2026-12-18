@@ -20,10 +20,10 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 
 进行中（主机侧已补齐，真机待验证）：
 
-- Linux 5.10 + Android 12 GSI 移植：5.10 内核已集成展讯 BSP 驱动（含 4.14 展讯 MUSB + USB offload、SIPC/SETH/SIPX、cproc、thermal、charger-manager、PMIC/ADI 变体数据、devfreq APSYS/scene/auto DFS、DMC/Modem DVFS/IQ、IMS bridge、WCN miracast/defrag、FM 回调、USB gadget MTP/PTP/vserial/gser、debug_log/autotest/sysdump 等），QEMU virt 可启动到 `sys.boot_completed=1`（full31：含 FTRACE/EVENT_TRACING、PVR_DVFS GPU devfreq+`sprd_gpu_devfreq` tracepoint、FM_DUMP_DATA 与完整 DVFS DTS 节点，QEMU 回归见 `qemu/README.md` 第二十八轮）。
-- `boot-5.10-audit.md` 对 full26 列出的启动链 P0 项及后续缺口已在 full27/full28 修复；`drivers-5.10-audit.md` 对 full28 列出的 PMIC/ADI 变体、PWM、CPP/FD 版本、WCN trusty 等缺陷已在 full29 修复，剩余 WCN/FM 缺失函数、mmdvfs、devfreq/APSYS、DMC/Modem DVFS/IQ、USB offload、IMS bridge、debug_log/autotest/sysdump 与配置差异已在 full30 全部移植或确认原厂未启用，full31 又补齐 pvrsrvkm PVR_DVFS/tracing/parm 对齐、FM_DUMP_DATA、DPU/VSP/mmdvfs DTS 节点与 sysfrt/syst-timer 节点（软件侧遗留清零），两份报告顶部均有逐项状态。
-- 真机待办：刷入 full31 的 `boot-5.10-full31.img`、p31 dtb 容器 `5.10-dtb-p31-full31.img`、vendor 镜像 `vendor-5.10-full31.img`、重签 GSI，验证启动、PMIC/充电、PWM 背光/振动/LED、相机/CPP/FD/flash、GPU、VSP/JPG、USB（含 MTP/PTP/vserial/offload）、显示/触摸/传感器、音频、蓝牙/WiFi/FM、IMS/DVFS、cpufreq/hotplug/cooling。
-- 以上镜像均为本地构建产物（不入库，构建脚本见 `fw-re/tools/`）。详细进展、已适配项与已知问题见 [qemu/README.md](qemu/README.md)（最新一节为第二十八轮）、[PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md) 与 [drivers-inventory.md](drivers-inventory.md)。
+- Linux 5.10 + Android 12 GSI 移植：5.10 内核已集成展讯 BSP 驱动（含 4.14 展讯 MUSB + USB offload、SIPC/SETH/SIPX、cproc、thermal、charger-manager、PMIC/ADI 变体数据、devfreq APSYS/scene/auto DFS、DMC/Modem DVFS/IQ、IMS bridge、WCN miracast/defrag、FM 回调、USB gadget MTP/PTP/vserial/gser、debug_log/autotest/sysdump 等），QEMU virt 可启动到 `sys.boot_completed=1`（full32：含 FTRACE/EVENT_TRACING、PVR_DVFS GPU devfreq+`sprd_gpu_devfreq` tracepoint、FM_DUMP_DATA、完整 DVFS DTS 节点与深度审计修复（pinctrl 重复驱动与依赖修复、内嵌 regulatory.db、ZRAM/策略路由/SW_SYNC/原厂配置补齐、-Os 对齐原厂），QEMU 回归见 `qemu/README.md` 第二十九轮）。
+- `boot-5.10-audit.md` 对 full26 列出的启动链 P0 项及后续缺口已在 full27/full28 修复；`drivers-5.10-audit.md` 对 full28 列出的 PMIC/ADI 变体、PWM、CPP/FD 版本、WCN trusty 等缺陷已在 full29 修复，剩余 WCN/FM 缺失函数、mmdvfs、devfreq/APSYS、DMC/Modem DVFS/IQ、USB offload、IMS bridge、debug_log/autotest/sysdump 与配置差异已在 full30 全部移植或确认原厂未启用，full31 又补齐 pvrsrvkm PVR_DVFS/tracing/parm 对齐、FM_DUMP_DATA、DPU/VSP/mmdvfs DTS 节点与 sysfrt/syst-timer 节点，full32 完成深度审计修复（pinctrl 重复驱动与依赖、内嵌 regulatory.db、ZRAM/策略路由/SW_SYNC/原厂配置补齐、-Os 对齐原厂），两份报告顶部均有逐项状态。
+- 真机待办：刷入 full32 的 `boot-5.10-full32.img`、p31 dtb 容器 `5.10-dtb-p31-full32.img`、vendor 镜像 `vendor-5.10-full32.img`、重签 GSI，验证启动、PMIC/充电、PWM 背光/振动/LED、相机/CPP/FD/flash、GPU、VSP/JPG、USB（含 MTP/PTP/vserial/offload）、显示/触摸/传感器、音频、蓝牙/WiFi/FM、IMS/DVFS、cpufreq/hotplug/cooling。
+- 以上镜像均为本地构建产物（不入库，构建脚本见 `fw-re/tools/`）。详细进展、已适配项与已知问题见 [qemu/README.md](qemu/README.md)（最新一节为第二十九轮）、[PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md) 与 [drivers-inventory.md](drivers-inventory.md)。
 
 ## 从哪开始读
 

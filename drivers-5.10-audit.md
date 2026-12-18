@@ -28,7 +28,7 @@ drivers/wcn/bluetooth/driver/tty-sdio/tty.c factory 448，zdc 8
 
 所以“原厂树 vs 5.10”的文件差异里，大部分是 4.14 fork 差异或 4.14→5.10 内核 API 变化；真正需要核对的是**功能性的变体数据、模块版本和私有实现**。下面按这个口径对账。
 
-## 后续修复状态（2026-12-18，full31）
+## 后续修复状态（2026-12-18，full32）
 
 > 本文正文是 2026-12-18 对 **full28** 的静态对账记录，保留原貌；P0/P1 缺陷已在
 > full29 修复，剩余驱动/软件缺口已在 full30 全部移植或确认原厂未启用（见下方
@@ -94,6 +94,27 @@ sha256 `ee6b85e2…`）、`5.10-sp9863a-1h10-full31.dtb` 104316B `3612e573…`�
 `5.10-dtb-p31-full31.img` 8388608B `30407029…`、`vendor-5.10-full31.img`
 419430400B `d3e80ab5…`（FEC roots=2；`pvrsrvkm.ko` 1964760B sha256 `6de12052…`）、
 `qemu/config-5.10-qemu` sha256 `693f5d58…`。QEMU 回归见 `qemu/README.md` 第二十八轮。
+
+### full32 深度审计修复（2026-12-18）
+
+| full32 审计发现 | 处理 |
+| --- | --- |
+| pinctrl 驱动重复注册 / 依赖修复 | 5.10 同时编译 `pinctrl-sprd-sc9860.c` 与 `pinctrl-sprd-sharkl5.c`，两者都以 `sprd-pinctrl` 注册 platform_driver；sc9860 先注册导致 sharkl5（真机 DTS compatible `sprd,sharkl5-pinctrl`）被 driver core 拒绝（QEMU 日志 `Error: Driver 'sprd-pinctrl' is already registered, aborting...`）。关闭 `CONFIG_PINCTRL_SPRD_SC9860` 后又发现 5.10 hidden `PINCTRL_SPRD` 仅由 SC9860 select，导致 SHARKL5 也被 Kconfig 移除（built-in.a 空）；已把 `PINCTRL_SPRD_SHARKL5` 改为 `select PINCTRL_SPRD`，vmlinux 确认 `sprd_pinctrl_driver`/`sprd,sharkl5-pinctrl` 编入且无 sc9860 |
+| regulatory.db 固件缺失 | 原厂 4.14 用 `CFG80211_INTERNAL_REGDB` 内建频域表，5.10 无该选项且 vendor 无 `regulatory.db`（QEMU 日志 `Direct firmware load for regulatory.db failed with error -2`）。将 wireless-regdb 的 `regulatory.db`（4492B sha256 `31b14900eb290e98…`）放入 `kernel-5.10/firmware/regulatory.db`，配置 `CONFIG_EXTRA_FIRMWARE="regulatory.db"` + `CONFIG_EXTRA_FIRMWARE_DIR="firmware"` 编入内核（vmlinux `_fw_regulatory_db_bin` 符号确认）；顶层 `fw-re/tools/regulatory.db` 留档；补丁用 `git diff --binary` 导出并验证可 apply 到干净 HEAD |
+| SPRD_AUTOTEST_OTG 误启 | 原厂 4.14 `# CONFIG_SPRD_AUTOTEST_OTG is not set`，full30 误启导致 `failed to find otg node.`；关闭对齐原厂 |
+| 配置残余缺口（原厂=y、5.10 未启） | 开启：`DM_VERITY_VERIFY_ROOTHASH_SIG`（select `SYSTEM_DATA_VERIFICATION`，对应原厂 `DM_VERITY_AVB`）、`NLS_UTF8`、`IPV6_MULTIPLE_TABLES`、`UHID`、`BRIDGE_NETFILTER`、`INET_DIAG_DESTROY`/`INET_UDP_DIAG`/`INET_RAW_DIAG`、`PM_WAKELOCKS`/`PM_AUTOSLEEP`、`THERMAL_WRITABLE_TRIPS`、`LEDS_TRIGGER_PATTERN`、`SPRD_EFUSE`、`CRYPTO_CTS`/`CRYPTO_XCBC`/`CRYPTO_LZ4`/`CRYPTO_LZO`、`TCP_MD5SIG`、`IPV6_TUNNEL`/`IPV6_VTI`/`IPV6_SIT`、`IP_NF_ARPFILTER`/`IP_NF_ARP_MANGLE`、`IPV6_ROUTE_INFO`、`NETFILTER_XT_MATCH_QUOTA2(_LOG)`、`NETFILTER_XT_TARGET_CONNSECMARK`、`SPI_BITBANG`、`NETFILTER_XT_TARGET_CT/IDLETIMER/MARK/CONNMARK/NFLOG/NFQUEUE/REDIRECT/TCPMSS/TPROXY`、`NETFILTER_XT_MATCH_MARK/CONNMARK/SOCKET/OWNER/BPF/STATISTIC/STRING/QUOTA/CONNLIMIT/HASHLIMIT/HELPER/IPRANGE/MULTIPORT/COMMENT` 等、`NF_CONNTRACK_SIP/FTP/MARK`、`NF_CT_NETLINK`、`NETFILTER_NETLINK_LOG/QUEUE`、`IP_NF_RAW` 等。为使 Image 不超 35MiB boot 分区，未自启用 5.10 `MEDIA_SUPPORT`（会默认拉入整套 V4L2/media core，W527 展讯 camera 不依赖）以及 `L2TP/PPP/PPPOE`、arptables/security 表、冷门 xt match/helper（TEE/CLASSIFY/SECMARK/ESP/IPCOMP/SCTP/ECN/H323/AMANDA/SANE/NETBIOS/IRC/PPTP/TFTP 等） |
+| Image 超 boot 分区 | MEDIA_SUPPORT 等开启后 -O2 Image 增至 37,304,328B 超过 35MiB boot 分区（36,700,160B）。对齐原厂 4.14 启用 `CONFIG_CC_OPTIMIZE_FOR_SIZE=y`（-Os），并在此基础上恢复全部原厂功能配置（见下），最终 Image 35,248,136B，`make_boot.sh` 成功且 `avbtool verify_image` 通过（余量 ~1.45MB） |
+| 第二批次功能缺口（152 差异筛出） | 追加开启：`ZRAM`/`ZSMALLOC`/`ZBUD`（原厂 zram swap）、`IP_ADVANCED_ROUTER`/`IP_MULTIPLE_TABLES`（Android 策略路由必需）、`IPV6_SUBTREES`/`ROUTER_PREF`/`OPTIMISTIC_DAD`、`SW_SYNC`、`SOFTLOCKUP_DETECTOR`/`DETECT_HUNG_TASK`、`ARMV8_DEPRECATED`/`SWP_EMULATION`、`DM_UEVENT`、`RELAY`、`ENCRYPTED_KEYS`、`USB_HIDDEV`、`NL80211_TESTMODE`、`CFG80211_REG_CELLULAR_HINTS`、`NETFILTER_XT_MATCH_QUOTA2`、`NET_SCH_HTB`/`NET_CLS_U32`/`NET_CLS_FW`/`NET_EMATCH`/`NET_IPGRE_DEMUX`/`NET_IPVTI`、`CRC_CCITT`、`NLS_ASCII`/`MSDOS_FS`、`QUOTA_NETLINK_INTERFACE`、`UID_SYS_STATS`、`CLEANCACHE`、`CRYPTO_CRYPTD`/`CRYPTO_ENGINE`；并在 -Os 空间允许下恢复 `MEDIA_SUPPORT`、`L2TP`/`PPP`/`PPPOE`、arptables/security 表、冷门 xt match/helper、`WATCHDOG_PRETIMEOUT_GOV`、`CRYPTO_DEV_VIRTIO`/`MD4`/`TWOFISH` 等原厂项（仅保留 SCHED_DEBUG/SLUB_STATS/F2FS_CHECK_FS/RANDOMIZE_BASE 等调试/性能项与无硬件 HID/红外/游戏手柄驱动未启；`SPRD_AUDIO_SAUDIO` 原厂亦 n、触摸 DTS `hyn,92xx` 由 `TOUCHSCREEN_HYNITRON_TS` 驱动匹配 + `DW_HYN_TP` sysfs、加速度计由重写 `da217` 替代 mir3da，均核实编入） |
+| pvrsrvkm CRC/-Os | 配置变更后 `pvrsrvkm.mod.o` 按新 `Module.symvers` 重编且继承 -Os，ko 1,888,640B sha256 `e35d4fd8…`（重新打包入 vendor full32） |
+| 补丁与文档 | `patches/kernel-5.10.patch` 1100 文件（含二进制 `firmware/regulatory.db`），在干净 HEAD worktree `git apply --check` 通过；全仓 Markdown lint 0 error；当前产物哈希与文档一致 |
+| QEMU 启动审计 | full31 串口日志 0 内核 Oops/panic/WARNING（user 态 GSI sepolicy unknown-class 告警属 permissive 环境）；上述 pinctrl/regulatory/otg 日志问题已修；设备仍离线（adb 无设备、`rc.py [watch offline]`） |
+
+full32 产物：`boot-5.10-full32.img` 36700160B sha256 `5d7f25f2…`（Image 35248136B
+sha256 `5b1968ec…`）、`5.10-sp9863a-1h10-full32.dtb` 104316B `3612e573…`、
+`5.10-dtb-p31-full32.img` 8388608B `ef250f63…`、`vendor-5.10-full32.img`
+419430400B `8b20d23b…`（FEC roots=2；`pvrsrvkm.ko` 1888640B `e35d4fd8…`）、
+`qemu/config-5.10-qemu` sha256 `8476d4f9…`、`fw-re/tools/regulatory.db` 4492B
+sha256 `31b14900eb290e98…`。QEMU 回归见 `qemu/README.md` 第二十九轮。
 
 ## 一、结论摘要
 
