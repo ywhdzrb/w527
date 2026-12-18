@@ -6,9 +6,9 @@
   Xposed 模块由 **Vector 2.2**（JingMatrix 的 LSPosed fork）+ **Zygisk Next 1.5.3** 加载。
   旧的 Magisk 26.4 + Riru/LSPosed 路线已停用，下文 2026-11 的 Magisk 章节保留为历史记录与
   应急参考；当前方案见下一节。
-- **5.10 + Android 12 GSI 移植（未完工）**：full31 已完成主机侧启动链/驱动/配置与
+- **5.10 + Android 12 GSI 移植（未完工）**：full32 已完成主机侧启动链/驱动/配置与
   剩余软件缺口补齐，QEMU 通过，**真机尚未刷入，也未集成 KSU**；见 `../qemu/README.md`
-  第二十八轮与 `../drivers-5.10-audit.md` 顶部修复状态。
+  第二十九轮与 `../drivers-5.10-audit.md` 顶部修复状态。
 - 本仓库不包含签名私钥（`tools/keys/`）、分区备份镜像与 APK；文中 `/mnt/usb/...` 与
   `root/images/boot-5.10-*` 均为本地路径/产物。
 
@@ -45,7 +45,7 @@
   远程控制正常；详见 `CUSTOMIZATION.md`、`watchface/README.md`、`remote-control/README.md`。
 - **验证**：`su -c id` 返回 `uid=0(root)`；ReSukiSU 管理器可见授权与模块；
   `getprop init.svc.*` 不再依赖 `magisk_boot`。
-- **5.10 移植**：`kernel-5.10` 当前未集成 KSU，full31 仅 QEMU 启动验证；真机未刷，
+- **5.10 移植**：`kernel-5.10` 当前未集成 KSU，full32 仅 QEMU 启动验证；真机未刷，
   SELinux 暂时用 bootargs `androidboot.selinux=permissive` 调试。
 
 ## 设备信息

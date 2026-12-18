@@ -1313,14 +1313,59 @@ u0_a90 799 com.android.systemui
   节点报 `PVRSRV_ERROR_INVALID_DEVICE` 属预期）；SwiftShader 致 surfaceflinger 在 94s
   重启一次（已知噪音），不影响 `sys.boot_completed=1`。
 
+## 第二十九轮：深度审计修复，full32
+
+- **pinctrl 重复驱动修复**：发现 5.10 同时编译 `pinctrl-sprd-sc9860.c` 与
+  `pinctrl-sprd-sharkl5.c`（同名 `sprd-pinctrl`），sc9860 先注册导致真机匹配的
+  sharkl5 驱动被拒（QEMU 日志 `Driver 'sprd-pinctrl' is already registered`）。
+  对齐原厂 4.14 关闭 `CONFIG_PINCTRL_SPRD_SC9860`；进一步确认 5.10 hidden
+  `PINCTRL_SPRD` 只被 SC9860 select，导致 SHARKL5 被 Kconfig 静默移除（空归档），
+  已将 `PINCTRL_SPRD_SHARKL5` 改为 `select PINCTRL_SPRD`，vmlinux 确认 sharkl5
+  pinctrl 编入、无 sc9860。
+- **regulatory.db 内嵌**：原厂 4.14 用 `CFG80211_INTERNAL_REGDB`，5.10 无该选项导致
+  `regulatory.db failed with error -2`。加入 `firmware/regulatory.db` +
+  `CONFIG_EXTRA_FIRMWARE="regulatory.db"`/`EXTRA_FIRMWARE_DIR="firmware"` 内嵌
+  （vmlinux `_fw_regulatory_db_bin` 确认）；顶层 `fw-re/tools/regulatory.db` 留档。
+- **AUTOTEST_OTG 关闭**：原厂 n，关闭后不再打印 `failed to find otg node.`。
+- **配置对齐与容量**：补齐 `DM_VERITY_VERIFY_ROOTHASH_SIG`、`NLS_UTF8`、
+  `IPV6_MULTIPLE_TABLES`、`UHID`、`BRIDGE_NETFILTER`、diag、PM wakelocks、核心
+  netfilter xt/conntrack helper 等原厂=y 项；后续从 152 项差异中再补齐
+  `ZRAM/ZSMALLOC/ZBUD`、`IP_ADVANCED_ROUTER/IP_MULTIPLE_TABLES`（策略路由）、
+  `IPV6_SUBTREES`、`SW_SYNC`、`SOFTLOCKUP_DETECTOR`/`DETECT_HUNG_TASK`、
+  `ARMV8_DEPRECATED/SWP_EMULATION`、`NETFILTER_XT_MATCH_QUOTA2`、`DM_UEVENT`、
+  `RELAY`、`ENCRYPTED_KEYS`、`NL80211_TESTMODE`、`IP_NF_ARPFILTER`/`ARP_MANGLE`、
+  `IPV6_ROUTE_INFO`、`QUOTA2_LOG`、`CONNSECMARK`、`SPI_BITBANG` 等。因 -O2 全功能
+  Image 37.30MB 超出 35MiB boot 分区，对齐原厂启用 `CONFIG_CC_OPTIMIZE_FOR_SIZE=y`
+  （-Os）并恢复 `MEDIA_SUPPORT`、`L2TP/PPP/PPPOE`、arptables/security 表、冷门
+  xt/helper 等原厂项；最终 Image 35,248,136B，boot AVB 通过（余量 ~1.45MB）。
+- **pvrsrvkm 重编**：配置变更后按新 `Module.symvers` 重编且继承 -Os，ko
+  1,888,640B sha256 `e35d4fd8…`。
+- **阶段产物（full32）**：
+  - `root/images/boot-5.10-full32.img` 36700160B，sha256 `5d7f25f2…`
+    （Image 35248136B `5b1968ec…`）
+  - `root/images/5.10-sp9863a-1h10-full32.dtb` 104316B，sha256 `3612e573…`
+  - `root/images/5.10-dtb-p31-full32.img` 8388608B，sha256 `ef250f63…`
+  - `root/images/vendor-5.10-full32.img` 419430400B，sha256 `8b20d23b…`
+    （FEC roots=2；pvrsrvkm ko 1888640B sha256 `e35d4fd8…`）
+  - `qemu/config-5.10-qemu` sha256 `8476d4f9…`
+  - `fw-re/tools/regulatory.db` 4492B sha256 `31b14900eb290e98…`
+  - `patches/kernel-5.10.patch` 1100 文件 / 15MB（含二进制 regulatory.db，干净基线
+    `git apply --check` 通过）
+- **QEMU 回归**：`Image-5.10-qemu` = `5b1968ec…`、`config-5.10-qemu` = `8476d4f9…`；
+  `./boot-auto.sh logs/boot-full32-final2.out` 结果 `BOOT_COUNT=1 UPTIME=101.52`，
+  `surfaceflinger`/`system_server`/`com.android.systemui` 三进程存活，0 Oops/panic；
+  `Error: Driver 'sprd-pinctrl' is already registered`、`failed to find otg node`、
+  `regulatory.db failed` 均 0 条；`pvrsrvkm` 正常加载（QEMU 无 GPU 节点报
+  `PVRSRV_ERROR_INVALID_DEVICE` 属预期）。
+
 ## 已知问题与下一步
 
 - bootanimation 切 GLES 引擎后启动约 2s 即 signal 11（同一 SwiftShader 4.1 JIT
   崩溃），oneshot 服务崩了不影响 `sys.boot_completed=1`。
-- 真机镜像：`boot-5.10-full31.img` + `5.10-dtb-p31-full31.img` +
-  `vendor-5.10-full31.img`（以及重签 GSI）已就绪，设备一直离线，尚未刷机验证；
-  full30/full29/.../full16 保留作前几版镜像。
-- 主机侧无未决功能项：full31 已补齐 DPU/VSP/mmdvfs DTS 节点、开启 FM_DUMP_DATA、
-  对齐 pvrsrvkm PVR_DVFS/tracing/parm；剩余 pvrsrvkm 源码分支差异（旧 bridge/rgxray
-  调试、旧接口命名）不影响功能；sysfrt/syst-timer 原厂无驱动仅 DT 描述节点；待真机
-  刷入后做硬件验收（含 DVFS/DTS 节点 probe、MTP/USB offload、IMS 等运行时验证）。
+- 真机镜像：`boot-5.10-full32.img` + `5.10-dtb-p31-full32.img` +
+  `vendor-5.10-full32.img`（以及重签 GSI）已就绪，设备一直离线，尚未刷机验证；
+  full31/full30/.../full16 保留作前几版镜像。
+- 主机侧已完成深度审计修复（pinctrl 重复驱动、regulatory.db 内嵌、AUTOTEST_OTG、
+  pinctrl/策略路由/ZRAM/SW_SYNC/AVCONFIG 对齐、-Os 对齐原厂、boot 分区容量、补丁覆盖）；
+  剩余为 pvrsrvkm 原厂分支源码差异（不影响功能）与真机刷入后的硬件/DVFS/USB offload/
+  IMS 运行时验收。boot 分区余量约 1.6MB。

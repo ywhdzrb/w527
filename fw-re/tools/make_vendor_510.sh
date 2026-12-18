@@ -5,7 +5,7 @@
 set -e
 
 STOCK="${1:-/mnt/usb/data/W527-root/partitions/vendor.bin}"
-OUT="${2:-$(cd "$(dirname "$0")/../.." && pwd)/root/images/vendor-5.10-full31.img}"
+OUT="${2:-$(cd "$(dirname "$0")/../.." && pwd)/root/images/vendor-5.10-full32.img}"
 ROOT="${W527_ROOT:-$(cd "$(dirname "$0")/../../root" && pwd)}"
 KEY="${W527_VENDOR_KEY:-$ROOT/tools/keys/rsa4096_vendor.pem}"
 KO="${W527_GPU_KO:-$(cd "$(dirname "$0")/../.." && pwd)/gpu-rogue/out/pvrsrvkm-1.11@5471373-5.10.245.ko}"

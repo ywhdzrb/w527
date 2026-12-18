@@ -36,7 +36,7 @@
   （空目录不会随仓库分发，构建前按需 `mkdir -p`）
 - 5.10 树上已生成 `Module.symvers`（开启 `CONFIG_MODVERSIONS=y` 后需重新拷贝
   `kernel-5.10/vmlinux.symvers` 到 `kernel-5.10/Module.symvers`）
-- 产物构建后需 `aarch64-linux-gnu-strip --strip-debug`；full31 产物：
+- 产物构建后需 `aarch64-linux-gnu-strip --strip-debug`；full32 产物：
   `out/pvrsrvkm-1.11@5471373-5.10.245.ko` 1,964,760B，sha256 `6de12052…`，
   vermagic `5.10.245-g9536d991bb59-dirty SMP preempt mod_unload modversions aarch64`
 - `pvr_debug.c` 去掉 `gPVRCurFreq` 与 `gPVRPowerAlawysOn` 的 `module_param`（保留变量与
@@ -58,5 +58,5 @@ aarch64-linux-gnu-strip --strip-debug -o out/pvrsrvkm-1.11@5471373-5.10.245.ko \
 
 固件文件 `rgx.fw.22.102.54.38`（118,784B）与 `rgx.sh.22.102.54.38`（404,192B）
 放入 `firmware/` 后，用 `fw-re/tools/make_vendor_510.sh` 打入 vendor 镜像
-（`/lib/modules/pvrsrvkm.ko` 与 `/firmware/rgx.*`）；QEMU full30 已验证 ko 可
+（`/lib/modules/pvrsrvkm.ko` 与 `/firmware/rgx.*`）；QEMU full32 已验证 ko 可
 insmod（无 DT 节点时 probe 返回 `PVRSRV_ERROR_INVALID_DEVICE`，属预期）。
