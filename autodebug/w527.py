@@ -407,7 +407,13 @@ def cmd_deploy(args):
             print(f"[FAIL] push {rel}: {err}")
             ok = False
             continue
-        mode = "755" if full.endswith(".sh") else "644"
+        base = os.path.basename(full)
+        if full.endswith(".sh") or base == "fsverity-noop":
+            mode = "755"
+        elif base in ("default.prop", "build.prop"):
+            mode = "600"
+        else:
+            mode = "644"
         rc, _, err = sh(
             f"chmod {mode} {dst}; chown root:root {dst}; "
             f"chcon u:object_r:vendor_configs_file:s0 {dst}"

@@ -50,6 +50,5 @@ service vendor.gralloc-3-0 /vendor/bin/hw/qemu-allocator
     seclabel u:r:shell:s0
     onrestart restart surfaceflinger
 
-on early-fs
-    # fbcon 画在 EFI VGA framebuffer 上，HWC 直接写 /dev/graphics/fb0，解绑避免内核日志与光标覆盖界面
-    write /sys/class/vtconsole/vtcon1/bind 0
+# fbcon 解绑改由 w527usbfix.sh 在 sys.boot_completed=1 后执行：
+# 启动卡在早期时屏幕保留最后的内核/init 日志，方便拍照定位卡点

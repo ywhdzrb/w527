@@ -32,6 +32,11 @@ while [ "$(getprop sys.boot_completed)" != "1" ] && [ $n -lt 90 ]; do
     n=$((n + 1))
 done
 echo "boot_completed=$(getprop sys.boot_completed) waited_iter=$n"
+# 系统启动完成后再解绑 fbcon，避免内核日志/光标覆盖 HWC 画面；
+# 启动卡在早期时不解绑，屏幕保留最后日志便于拍照定位
+if [ "$(getprop sys.boot_completed)" = "1" ] && [ -e /sys/class/vtconsole/vtcon1/bind ]; then
+    echo 0 > /sys/class/vtconsole/vtcon1/bind 2>/dev/null
+fi
 for p in sys.usb.config sys.usb.state sys.usb.configfs sys.usb.ffs.ready sys.usb.controller init.svc.adbd; do
     echo "$p=$(getprop $p)"
 done
