@@ -163,8 +163,13 @@ class QemuMapper : public IMapper {
             _hidl_cb(Error::NO_RESOURCES, nullptr, 0, 0);
             return Void();
         }
-        const size_t offset = (size_t)accessRegion.top * stride * 4 + (size_t)accessRegion.left * 4;
-        _hidl_cb(Error::NONE, (char*)base + offset, 4, (int32_t)(stride * 4));
+        /*
+         * IMapper@3.0 lock(): data 必须是整块 buffer 的左上角基址，即使
+         * accessRegion 不从 (0,0) 开始；调用方自己按 stride/accessRegion 偏移。
+         * 之前在这里加了 accessRegion 偏移，导致 Skia 再按自身坐标绘制时整体
+         * 右/下移，写到 memfd 映射末尾之外（system_server android.ui SIGSEGV）。
+         */
+        _hidl_cb(Error::NONE, base, 4, (int32_t)(stride * 4));
         return Void();
     }
 
