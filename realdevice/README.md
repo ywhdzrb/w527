@@ -16,7 +16,7 @@ W527 真机（UWS6152）跑 Linux 5.10 + Android 12 GSI 时 `/vendor` 里被修�
 - `etc/fsverity-noop`：bind 覆盖 `/system/bin/fsverity_init` 的 no-op。
 - `default.prop`、`build.prop`、`ueventd.rc`：`ro.vndk.version=32`、`/dev/mmcblk0rpmb` 权限等。
 
-其余 vendor 内容（SwiftShader 三库、`hwcomposer.qemu.so`、`gralloc.qemu.so`、mapper@3.0、qemu-allocator、composer@2.3-service、audio.service、health@2.1-service、v32/v28 vndk 库与旧的 4.14 HAL 库）来自构建产物，不逐文件入库。
+其余 vendor 内容（SwiftShader 三库、`hwcomposer.qemu.so`、`gralloc.qemu.so`、mapper@3.0、`qemu-allocator`、`composer@2.3-service`、`audio.service`、`health@2.1-service`、v32/v28 vndk 库与旧的 4.14 HAL 库）来自构建产物，不逐文件入库。
 
 ## 内核与镜像
 
