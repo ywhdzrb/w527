@@ -21,9 +21,9 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 已完成（Linux 5.10 + Android 12 GSI，2026-12-20 真机首次启动）：
 
 - 真机 UEFI 引导 5.10 内核到 Android 12 GSI 用户态：`sys.boot_completed=1`、`dev.bootcomplete=1`，`/data` f2fs FBE 加密挂载，`zygote64`/`zygote`/`surfaceflinger`/`system_server`/`com.android.systemui`/`com.android.launcher3` 存活，adb 在线，dmesg 无 Oops/panic（最终运行状态见 `qemu/README.md` 第三十轮）。
-- 最终内核（v34，`kernel-5.10` 分支 `w527-full32` commit `2e2df130f`，基线 `9536d991b`）：Trusty SGI 13 映射修复（GICv3 分配全部 16 个 SGI）、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复等。
-- vendor 侧改造（真机持久化）：真实 FBE fstab（`/cache` 加 `nofail`）、`ro.vndk.version=32` + 精简 VINTF manifest、QEMU 图形/音频/健康 HAL（SwiftShader 软件渲染 1024x768，`hwcomposer.qemu`/`gralloc.qemu`/`qemu-allocator`/mapper@3.0）、vdc wrapper 与 fsverity no-op、RPMB 字符设备路径兼容。
-- 已知遗留：显示为 SwiftShader headless 1024x768，真实面板 DRM/DSI、触摸、传感器、音频路由、蓝牙/WiFi、PMIC 充电等硬件驱动未在 5.10 启用；`com.android.bluetooth` 与 `vendor.sprd.hardware.combined` 因无对应硬件 crash loop（无碍启动）。5.10 内核改动已在本地分支提交，最新补丁见 `patches/kernel-5.10.patch`。
+- 最终内核（v36，`kernel-5.10` 分支 `w527-full32` 最新 commit `cd8a38da5`，基于 `2e2df130f`，基线 `9536d991b`）：Trusty SGI 13 映射修复（GICv3 分配全部 16 个 SGI）、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复；v35 按 Android 12 FCM 6 补齐 GKI 内核配置（VINTF `vintf` 检查全部 GOOD，启动不再弹「您的设备内部出现了问题」）；v36 软件 reboot 优先走 spi-sprd-adi PMIC watchdog restart handler，避开卡死的 UEFI ResetSystem。
+- vendor 侧改造（真机持久化）：真实 FBE fstab（`/cache` 加 `nofail`）、`ro.vndk.version=32` + 精简 VINTF manifest、QEMU 图形/音频/健康 HAL（SwiftShader 软件渲染，`hwcomposer.qemu`/`gralloc.qemu`/`qemu-allocator`/mapper@3.0）、vdc wrapper 与 fsverity no-op、RPMB 字符设备路径兼容；`hwcomposer.qemu` 直接把 client target 写到真机 `/dev/graphics/fb0`（412x502，30fps），`w527-graphics.rc` 在 early-fs 解绑 fbcon，屏幕自动显示 Android 系统界面。
+- 已知遗留：显示为 SwiftShader 软件渲染到 EFI VGA（412x502，真实面板 DRM/DSI 驱动未启用），蓝牙/WiFi、音频路由等硬件驱动未在 5.10 启用（触摸 `hyn_ts`、传感器、按键、振动、充电驱动已 probe）；`com.android.bluetooth` 已禁用、`vendor.sprd.hardware.combined` 无硬件 crash loop（无碍启动）。5.10 内核改动已在本地分支提交，最新补丁见 `patches/kernel-5.10.patch`。
 
 进行中（主机侧已补齐，真机硬件待验证）：
 
@@ -34,7 +34,7 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 
 ## 工作区整理（2026-12-18）
 
-- `kernel-5.10`：移植源码提交到本地分支 `w527-full32`（`d93a26be5`，2026-12-20 追加 `2e2df130f` 真机启动修复：Trusty SGI 映射、ION dma 同步；基线 `9536d991b`）；`make clean` 清理构建产物（3.9G→1.4G，仅保留 `.config`），`patches/kernel-5.10.patch` 与 commit 同步重导（1118 个文件 / 16MB）。
+- `kernel-5.10`：移植源码提交到本地分支 `w527-full32`（`d93a26be5`，2026-12-20 追加 `2e2df130f` 真机启动修复、`cd8a38da5` reboot 走平台 restart handler；基线 `9536d991b`）；构建产物在本地保留（Image 约 30MB），`patches/kernel-5.10.patch` 与 commit 同步重导（1119 个文件 / 16MB）；真机最终 `.config` 与 vendor 配置存于 `realdevice/`。
 - `kernel/`（4.14 参考树）：`make clean` 清理目标文件与生成物（2.9G→1.2G，`.config` 保留，源码未改动）。
 - `root/images/`：只保留 full32 四件套与 4.14 原厂/当前内核备份（4.0G→651M）；旧 `full2..31`、实验 dtb、旧 `boot-drv*.img`/`new-boot-*.img` 已删。
 - `qemu/`：删除 `dl/` 下载缓存、`vendor.img`、`userdata.img`、`logs/*`（`start.sh` 首次运行自动重建分区镜像；`vendor-root/`、`Image-5.10-qemu`、`config-5.10-qemu` 保留）。

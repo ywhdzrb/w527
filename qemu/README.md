@@ -13,11 +13,13 @@ QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 
 > **当前状态（2026-12-20，第三十轮）**：
 >
-> - **真机已首次完整启动**：Linux 5.10 + Android 12 GSI 在 W527 上达到
+> - **真机已完整启动并显示系统界面**：Linux 5.10 + Android 12 GSI 在 W527 上达到
 >   `sys.boot_completed=1`、`dev.bootcomplete=1`，`/data` f2fs FBE 正常，surfaceflinger /
->   system_server / SystemUI / Launcher3 存活，adb 在线，dmesg 无 Oops/panic；最终内核
->   v34（Image sha256 `d866e9b5…`，`kernel-5.10` 分支 `w527-full32` commit `2e2df130f`）。
->   详见第三十轮。
+>   system_server / SystemUI / Launcher3 存活，adb 在线，dmesg 无 Oops/panic；HWC 把
+>   SurfaceFlinger 画面写到 `/dev/graphics/fb0`（412x502，30fps，SwiftShader 软件渲染），
+>   fbcon 在 early-fs 解绑，开机自动显示系统界面；最新内核 v36（Image sha256 `37df29b1…`，
+>   `kernel-5.10` 分支 `w527-full32` commit `cd8a38da5`，v35 补齐 FCM 6 GKI config、
+>   v36 修软件 reboot）。详见第三十轮。
 > - 真机启动路线为 UEFI boot（`boot-uefi-s16b.img`）+ cache FAT150 里的 `Image.efi` 与
 >   原厂运行时 FDT，不是 full32 的 `sp9863a` p31 dtb 路线；可启动的 boot/cache/vendor
 >   镜像已备份到 `/mnt/usb/data/W527-root/backup-20261220/`。
@@ -31,7 +33,8 @@ QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 > - 工作区整理（2026-12-18）：旧 full 镜像、`kernel-5.10`/`kernel` 构建产物、
 >   `qemu/dl/`、`qemu/vendor.img`、`qemu/userdata.img` 已清理；`vendor.img`/`userdata.img`
 >   由 `start.sh` 首次运行自动重建（`vendor-root/` 保留）；`kernel-5.10` 源码在本地分支
->   `w527-full32`（commit `2e2df130f`，基线 `9536d991b`）。
+>   `w527-full32`（commit `cd8a38da5`，基线 `9536d991b`）。真机当前 vendor 配置与
+>   内核 `.config` 存于 `realdevice/`。
 
 ## 环境组成
 
@@ -1462,6 +1465,18 @@ SurfaceFlinger 的 client target 直接写到真机 EFI VGA framebuffer：
   「您的设备内部出现了问题」。
 - 画面验证方式：`cat /dev/graphics/fb0`（412x502x4）转 PNG；`screencap` 在此配置
   下返回全黑，不可用。
+- v35 验证（Image sha256 `6974f199…`，内核 `#45`）：开机后自动显示系统界面（fb0
+  抓到 Launcher，不再停在 fbcon 日志），`vtconsole/vtcon1/bind=0`、`screen_off_timeout`
+  保持 `2147483647`，`sys.boot_completed=1`，`vintf` 的 Device/Framework Manifest、
+  Device HAL Manifest <-> FCM、Runtime info <-> FCM 全部 GOOD（CheckDeprecation 仅
+  提示未声明 Shipping FCM Version），logcat 无 `Vendor interface is incompatible` 与
+  `Build fingerprint is not consistent`，无错误弹窗（首次启动有 Android 12 全屏模式
+  提示条，点「知道了」消失）。
+- 软件 reboot 修复（v36，Image sha256 `37df29b1…`，cache 镜像 sha256
+  `7c0603cb…`，`kernel-5.10` commit `cd8a38da5`）：5.10 的 `machine_restart()` 在
+  UEFI 启动时先调 `efi_reboot()`，s16b 固件的 ResetSystem 会卡死在固件里；改为先
+  `do_kernel_restart()` 走 spi-sprd-adi 的 PMIC watchdog restart handler（与 4.14
+  相同），没有平台 handler 时才回退 `efi_reboot()`。
 
 ## 已知问题与下一步
 

@@ -10417,6 +10417,32 @@ index 7bc3ba897..c7d38c660 100644
  	DEFINE_IMAGE_LE64(_kernel_flags_le, __HEAD_FLAGS);
  
  #endif /* __ARM64_KERNEL_IMAGE_H */
+diff --git a/arch/arm64/kernel/process.c b/arch/arm64/kernel/process.c
+index 2fec22f7c..71bdbe8ee 100644
+--- a/arch/arm64/kernel/process.c
++++ b/arch/arm64/kernel/process.c
+@@ -191,15 +191,16 @@ void machine_restart(char *cmd)
+ 	smp_send_stop();
+ 
+ 	/*
+-	 * UpdateCapsule() depends on the system being reset via
+-	 * ResetSystem().
++	 * W527: 平台复位走 spi-sprd-adi restart handler（PMIC 复位），
++	 * UEFI s16b 固件的 ResetSystem 实测会卡死在固件里。
++	 * 所以优先调用 restart handler，没有注册 handler 时才回退 EFI ResetSystem
++	 *（UpdateCapsule() 依赖 ResetSystem 的语义只在没有平台 handler 时需要）。
+ 	 */
++	do_kernel_restart(cmd);
++
+ 	if (efi_enabled(EFI_RUNTIME_SERVICES))
+ 		efi_reboot(reboot_mode, NULL);
+ 
+-	/* Now call the architecture specific reboot code. */
+-	do_kernel_restart(cmd);
+-
+ 	/*
+ 	 * Whoops - the architecture was unable to reboot.
+ 	 */
 diff --git a/arch/arm64/kernel/vmlinux.lds.S b/arch/arm64/kernel/vmlinux.lds.S
 index d3cec48f2..93564bfb1 100644
 --- a/arch/arm64/kernel/vmlinux.lds.S
