@@ -8,7 +8,7 @@ CC="$HOME/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bi
 OUT="hwcomposer.qemu.so"
 
 "$CC" -shared -fPIC -O2 -Wall -Wextra -include stdbool.h -I include \
-    -o "$OUT" dummy_hwc2.c
+    -o "$OUT" dummy_hwc2.c -llog
 
 cp "$OUT" ../vendor-root/lib64/hw/hwcomposer.qemu.so
 sed -i 's/^ro\.hardware\.hwcomposer=.*/ro.hardware.hwcomposer=qemu/' ../vendor-root/build.prop
