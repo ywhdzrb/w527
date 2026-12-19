@@ -54,6 +54,7 @@ on init
 on boot
     write /dev/kmsg <0>W527INIT_boot
     setprop sys.usb.configfs 1
+    start w527usbfix
 
 on property:sys.usb.ffs.ready=1 && property:sys.usb.config=adb_disabled && property:persist.vendor.sys.modem.diag=,gser
     write /config/usb_gadget/g1/idVendor 0x18d1
@@ -866,6 +867,12 @@ on property:sys.usb.ffs.ready=1
     write /dev/kmsg <0>W527INIT_ffs_ready
 on property:sys.usb.state=adb
     write /dev/kmsg <0>W527INIT_usb_state_adb
+on property:sys.usb.config=none
+    # 没有 USB HAL 时 framework 在启动阶段会把 sys.usb.config 置 none，
+    # system 的 init.usb.configfs.rc none 块会解绑 UDC 并 stop adbd 导致 adb 消失；
+    # 立即切回 adb，触发 system 的 adb/ffs.ready 规则重新启动 adbd 并绑定 UDC
+    write /dev/kmsg <0>W527INIT_usb_none_recover
+    setprop sys.usb.config adb
 
 on early-fs
     write /dev/kmsg <0>W527INIT_early_fs
@@ -894,3 +901,14 @@ service w527usbcfg /system/bin/sh /vendor/etc/w527usbcfg.sh
     oneshot
     disabled
     seclabel u:r:su:s0
+
+service w527usbfix /system/bin/sh /vendor/etc/w527usbfix.sh
+    class core
+    user root
+    group root system
+    oneshot
+    disabled
+    seclabel u:r:su:s0
+
+on property:sys.boot_completed=1
+    start w527usbfix

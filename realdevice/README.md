@@ -7,7 +7,8 @@ W527 真机（UWS6152）跑 Linux 5.10 + Android 12 GSI 时 `/vendor` 里被修�
 路径与 `/vendor` 下一致：
 
 - `etc/init/w527-graphics.rc`：SwiftShader 图形栈属性与 HAL 服务定义（health@2.1、audio、composer@2.3、gralloc@3.0），`on early-fs` 解绑 fbcon（`vtconsole/vtcon1/bind 0`）。
-- `etc/init/hw/init.uws6152_1h10_go.usb.rc`：on init 建 configfs gadget/ffs.adb、预设 adb/odsign 属性、bind vdc-wrap 与 fsverity-noop、启动 adbd；early-fs 建 `/dev/block/mmcblk0rpmb` 软链；post-fs 提前起 rpmbproxy。
+- `etc/init/hw/init.uws6152_1h10_go.usb.rc`：on init 建 configfs gadget/ffs.adb、预设 adb/odsign 属性、bind vdc-wrap 与 fsverity-noop、启动 adbd；early-fs 建 `/dev/block/mmcblk0rpmb` 软链；post-fs 提前起 rpmbproxy；`on boot` 启 `w527usbfix`、`on property:sys.usb.config=none` 时切回 `adb`。
+- `etc/w527usbfix.sh`：开机后把 dmesg、USB/UDC 状态与 pstore 保存到 `/data/w527/`；若 UDC 未 configured 先走 `sys.usb.config none → adb` 恢复，再直接重绑 configfs UDC（warm reboot 后 USB 未枚举的兜底与取证）。
 - `etc/init/init_expand.rc`：原厂 exec 段已注释。
 - `etc/init/storageproxyd_androidp.rc`：rpmb 路径改为 `/dev/mmcblk0rpmb`。
 - `etc/vintf/manifest.xml`：精简为 11 个 HAL（graphics allocator 3.0 / composer 2.3 / mapper 3.0、keymaster 3.0、audio 6.0 / effect 6.0、health 2.1、drm 1.3、gatekeeper 1.0、media.omx 1.0、power 1.2），带 `<kernel target-level="6"/>` 与 sepolicy 32.0，用于通过 VINTF 兼容性检查。

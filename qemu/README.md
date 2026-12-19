@@ -1465,6 +1465,9 @@ SurfaceFlinger 的 client target 直接写到真机 EFI VGA framebuffer：
   「您的设备内部出现了问题」。
 - 画面验证方式：`cat /dev/graphics/fb0`（412x502x4）转 PNG；`screencap` 在此配置
   下返回全黑，不可用。
+- 花屏修复：`setClientTarget` 等 acquireFence 原来只 poll 100ms，SwiftShader 软件渲染
+  超过 100ms 时读到半成品 client target，静止画面会保留固定条纹花屏；改为循环 poll
+  直到 signaled（5 秒兜底），重编 `hwcomposer.qemu.so`（sha256 `9841d134…`）。
 - v35 验证（Image sha256 `6974f199…`，内核 `#45`）：开机后自动显示系统界面（fb0
   抓到 Launcher，不再停在 fbcon 日志），`vtconsole/vtcon1/bind=0`、`screen_off_timeout`
   保持 `2147483647`，`sys.boot_completed=1`，`vintf` 的 Device/Framework Manifest、

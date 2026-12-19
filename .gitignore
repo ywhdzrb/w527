@@ -78,3 +78,4 @@
 *.orig
 *.pdf
 __pycache__/
+autodebug/reports/
