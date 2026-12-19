@@ -2,7 +2,7 @@
 
 > **警告：项目尚未完工（WIP）**
 >
-> - Linux 5.10 + Android 12 GSI 移植目前只在 QEMU 虚拟机上验证过启动，**尚未在真机刷机验证**，设备当前离线，大量驱动仅有编译链接与主机侧审计。
+> - Linux 5.10 + Android 12 GSI 已在真机启动到用户态（2026-12-20，`sys.boot_completed=1`，FBE 正常），但显示走 SwiftShader 软件渲染，面板 DRM、触摸、传感器、音频路由、蓝牙/WiFi 等硬件驱动尚未在 5.10 下启用，不能作为日常系统使用。
 > - 真机刷入本项目的 boot / DTB / GSI / 内核模块存在变砖、无法开机、数据丢失或失去原有功能的风险，操作前必须完整备份分区并确认能通过 FDL2 恢复。
 > - 仓库是个人学习与研究记录，不提供任何明示或暗示的担保；因使用本仓库内容造成的任何损失由使用者自行承担。
 > - 仓库不包含签名私钥、设备序列号、远程控制 token、原厂固件镜像和个人账号信息；构建/刷机前请自行准备密钥并核对设备分区。
@@ -18,16 +18,23 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 - 内核驱动补齐（触摸、传感器、心率/血氧、指纹 SPI、霍尔）、输入法全屏提取编辑、F9 短按熄屏
 - 自定义表盘「暗夜」、远程控制（WatchRemote）、网易云封面修复等 Xposed 模块
 
-进行中（主机侧已补齐，真机待验证）：
+已完成（Linux 5.10 + Android 12 GSI，2026-12-20 真机首次启动）：
+
+- 真机 UEFI 引导 5.10 内核到 Android 12 GSI 用户态：`sys.boot_completed=1`、`dev.bootcomplete=1`，`/data` f2fs FBE 加密挂载，`zygote64`/`zygote`/`surfaceflinger`/`system_server`/`com.android.systemui`/`com.android.launcher3` 存活，adb 在线，dmesg 无 Oops/panic（最终运行状态见 `qemu/README.md` 第三十轮）。
+- 最终内核（v34，`kernel-5.10` 分支 `w527-full32` commit `2e2df130f`，基线 `9536d991b`）：Trusty SGI 13 映射修复（GICv3 分配全部 16 个 SGI）、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复等。
+- vendor 侧改造（真机持久化）：真实 FBE fstab（`/cache` 加 `nofail`）、`ro.vndk.version=32` + 精简 VINTF manifest、QEMU 图形/音频/健康 HAL（SwiftShader 软件渲染 1024x768，`hwcomposer.qemu`/`gralloc.qemu`/`qemu-allocator`/mapper@3.0）、vdc wrapper 与 fsverity no-op、RPMB 字符设备路径兼容。
+- 已知遗留：显示为 SwiftShader headless 1024x768，真实面板 DRM/DSI、触摸、传感器、音频路由、蓝牙/WiFi、PMIC 充电等硬件驱动未在 5.10 启用；`com.android.bluetooth` 与 `vendor.sprd.hardware.combined` 因无对应硬件 crash loop（无碍启动）。5.10 内核改动已在本地分支提交，最新补丁见 `patches/kernel-5.10.patch`。
+
+进行中（主机侧已补齐，真机硬件待验证）：
 
 - Linux 5.10 + Android 12 GSI 移植：5.10 内核已集成展讯 BSP 驱动（含 4.14 展讯 MUSB + USB offload、SIPC/SETH/SIPX、cproc、thermal、charger-manager、PMIC/ADI 变体数据、devfreq APSYS/scene/auto DFS、DMC/Modem DVFS/IQ、IMS bridge、WCN miracast/defrag、FM 回调、USB gadget MTP/PTP/vserial/gser、debug_log/autotest/sysdump 等），QEMU virt 可启动到 `sys.boot_completed=1`（full32：含 FTRACE/EVENT_TRACING、PVR_DVFS GPU devfreq+`sprd_gpu_devfreq` tracepoint、FM_DUMP_DATA、完整 DVFS DTS 节点与深度审计修复（pinctrl 重复驱动与依赖修复、内嵌 regulatory.db、ZRAM/策略路由/SW_SYNC/原厂配置补齐、-Os 对齐原厂），QEMU 回归见 `qemu/README.md` 第二十九轮）。
 - `boot-5.10-audit.md` 对 full26 列出的启动链 P0 项及后续缺口已在 full27/full28 修复；`drivers-5.10-audit.md` 对 full28 列出的 PMIC/ADI 变体、PWM、CPP/FD 版本、WCN trusty 等缺陷已在 full29 修复，剩余 WCN/FM 缺失函数、mmdvfs、devfreq/APSYS、DMC/Modem DVFS/IQ、USB offload、IMS bridge、debug_log/autotest/sysdump 与配置差异已在 full30 全部移植或确认原厂未启用，full31 又补齐 pvrsrvkm PVR_DVFS/tracing/parm 对齐、FM_DUMP_DATA、DPU/VSP/mmdvfs DTS 节点与 sysfrt/syst-timer 节点，full32 完成深度审计修复（pinctrl 重复驱动与依赖、内嵌 regulatory.db、ZRAM/策略路由/SW_SYNC/原厂配置补齐、-Os 对齐原厂），两份报告顶部均有逐项状态。
-- 真机待办：刷入 full32 的 `boot-5.10-full32.img`、p31 dtb 容器 `5.10-dtb-p31-full32.img`、vendor 镜像 `vendor-5.10-full32.img`、重签 GSI，验证启动、PMIC/充电、PWM 背光/振动/LED、相机/CPP/FD/flash、GPU、VSP/JPG、USB（含 MTP/PTP/vserial/offload）、显示/触摸/传感器、音频、蓝牙/WiFi/FM、IMS/DVFS、cpufreq/hotplug/cooling。
-- 以上镜像均为本地构建产物（不入库，构建脚本见 `fw-re/tools/`）。详细进展、已适配项与已知问题见 [qemu/README.md](qemu/README.md)（最新一节为第二十九轮）、[PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md) 与 [drivers-inventory.md](drivers-inventory.md)。
+- 真机硬件验证待办：PMIC/充电、PWM 背光/振动/LED、相机/CPP/FD/flash、GPU、VSP/JPG、USB（含 MTP/PTP/vserial/offload）、显示/触摸/传感器、音频、蓝牙/WiFi/FM、IMS/DVFS、cpufreq/hotplug/cooling（full32 的旧镜像是 `sp9863a` 平台 DTS + p31 dtb 容器路线，真机实际启动改用 UEFI boot + 原厂运行时 FDT + 各自 framebuffer 的 1024x768 软件栈；真机实际启动走 UEFI boot（`boot-uefi-s16b.img`）+ cache FAT 里的 `Image.efi` 与原厂运行时 FDT，可启动的 boot/cache/vendor 镜像已备份到 `/mnt/usb/data/W527-root/backup-20261220/`）。
+- 以上镜像均为本地构建产物（不入库，构建脚本见 `fw-re/tools/`）。详细进展、已适配项与已知问题见 [qemu/README.md](qemu/README.md)（最新一节为第三十轮）、[PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md) 与 [drivers-inventory.md](drivers-inventory.md)。
 
 ## 工作区整理（2026-12-18）
 
-- `kernel-5.10`：移植源码提交到本地分支 `w527-full32`（`d93a26be5`，基线 `9536d991b`）；`make clean` 清理构建产物（3.9G→1.4G，仅保留 `.config`），`patches/kernel-5.10.patch` 与 commit 同步重导。
+- `kernel-5.10`：移植源码提交到本地分支 `w527-full32`（`d93a26be5`，2026-12-20 追加 `2e2df130f` 真机启动修复：Trusty SGI 映射、ION dma 同步；基线 `9536d991b`）；`make clean` 清理构建产物（3.9G→1.4G，仅保留 `.config`），`patches/kernel-5.10.patch` 与 commit 同步重导（1118 个文件 / 16MB）。
 - `kernel/`（4.14 参考树）：`make clean` 清理目标文件与生成物（2.9G→1.2G，`.config` 保留，源码未改动）。
 - `root/images/`：只保留 full32 四件套与 4.14 原厂/当前内核备份（4.0G→651M）；旧 `full2..31`、实验 dtb、旧 `boot-drv*.img`/`new-boot-*.img` 已删。
 - `qemu/`：删除 `dl/` 下载缓存、`vendor.img`、`userdata.img`、`logs/*`（`start.sh` 首次运行自动重建分区镜像；`vendor-root/`、`Image-5.10-qemu`、`config-5.10-qemu` 保留）。

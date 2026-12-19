@@ -11,22 +11,27 @@ init、console shell）、任何架构无关的内核改动。
 不能验证：展讯专有驱动（SharkL5 时钟、DPU/DSI、WCN、IOMMU、snd_soc/sprd、传感器），
 QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 
-> **当前状态（2026-12-18 full32，第二十九轮）**：
+> **当前状态（2026-12-20，第三十轮）**：
 >
-> - 深度审计修复已完成（pinctrl 重复驱动与 `PINCTRL_SPRD` 依赖、内嵌 `regulatory.db`、
->   `AUTOTEST_OTG`、ZRAM/策略路由/SW_SYNC 等配置补齐、`-Os` 对齐原厂），详见第二十九轮。
+> - **真机已首次完整启动**：Linux 5.10 + Android 12 GSI 在 W527 上达到
+>   `sys.boot_completed=1`、`dev.bootcomplete=1`，`/data` f2fs FBE 正常，surfaceflinger /
+>   system_server / SystemUI / Launcher3 存活，adb 在线，dmesg 无 Oops/panic；最终内核
+>   v34（Image sha256 `d866e9b5…`，`kernel-5.10` 分支 `w527-full32` commit `2e2df130f`）。
+>   详见第三十轮。
+> - 真机启动路线为 UEFI boot（`boot-uefi-s16b.img`）+ cache FAT150 里的 `Image.efi` 与
+>   原厂运行时 FDT，不是 full32 的 `sp9863a` p31 dtb 路线；可启动的 boot/cache/vendor
+>   镜像已备份到 `/mnt/usb/data/W527-root/backup-20261220/`。
 > - QEMU：`Image-5.10-qemu` sha256 `5b1968ec…`；full32 回归 `BOOT_COUNT=1 UPTIME=101.52`，
 >   surfaceflinger/system_server/com.android.systemui 存活，`pvrsrvkm` 正常加载，
 >   0 Oops/panic；pinctrl 重复/regulatory.db 加载失败/otg 警告均为 0 条。
-> - 真机镜像（本地生成，不入库）：`root/images/boot-5.10-full32.img`、
+> - 本地生成镜像（不入库）：`root/images/boot-5.10-full32.img`、
 >   `5.10-dtb-p31-full32.img`（SPRD dt_table + AVB）、`5.10-sp9863a-1h10-full32.dtb`、
 >   `vendor-5.10-full32.img`（FEC roots=2）；统一配置 `qemu/config-5.10-qemu`
 >   （sha256 `8476d4f9…`）。
 > - 工作区整理（2026-12-18）：旧 full 镜像、`kernel-5.10`/`kernel` 构建产物、
 >   `qemu/dl/`、`qemu/vendor.img`、`qemu/userdata.img` 已清理；`vendor.img`/`userdata.img`
 >   由 `start.sh` 首次运行自动重建（`vendor-root/` 保留）；`kernel-5.10` 源码在本地分支
->   `w527-full32`（commit `d93a26be5`）。
-> - 真机尚未刷入，设备离线。
+>   `w527-full32`（commit `2e2df130f`，基线 `9536d991b`）。
 
 ## 环境组成
 
@@ -1358,15 +1363,89 @@ u0_a90 799 com.android.systemui
   `regulatory.db failed` 均 0 条；`pvrsrvkm` 正常加载（QEMU 无 GPU 节点报
   `PVRSRV_ERROR_INVALID_DEVICE` 属预期）。
 
+## 第三十轮：真机首次完整启动（5.10 + Android 12 GSI）
+
+2026-12-20 02:47 真机首次到达 `sys.boot_completed=1`。
+
+- **启动路线**：full32 的 `sp9863a` DTS + p31 dtb 容器（让 UEFI 合并原厂 dtbo）刷入后
+  停在 U-Boot logo、无 USB；改用 UEFI 引导（`boot-uefi-s16b.img`，sha256
+  `3a1fad10…`）+ cache 分区 FAT150（`Image.efi` + 原厂运行时 FDT `uws6152.dtb`），
+  cmdline 为原厂串加 `init=/init root=/dev/mmcblk0p33 rootfstype=ext4 ro rootwait
+  androidboot.hardware=uws6152_1h10_go androidboot.selinux=permissive ... panic=0
+  oops=panic`。最终内核 v34：`Image` sha256 `d866e9b5…`，
+  `kernel-5.10` 分支 `w527-full32` commit `2e2df130f`（基线 `9536d991b`），
+  `patches/kernel-5.10.patch` 1118 文件 / 16MB 同步重导。
+- **内核 v31–v34 修复**：
+  - GICv3 只分配 8 个 SGI，Trusty `IPI_TRUSTY_SMC`（13）在 5.10 没有 irq domain，
+    keymaster/TIPC 全部挂死。`irq-gic-v3.c` 改为分配全部 16 个 SGI 并导出
+    `gic_get_sgi_virq()`，`trusty-irq.c` 直接取 SGI 13 的 virq；`/proc/interrupts`
+    出现 `GICv3 13 Edge trusty` 后 keymaster 秒过。
+  - ION 移植缺 `dma_buf_attachment->dev` 初始化（4.14 用
+    `buffer->dev->dev.this_device`），`dma_sync_sg_for_device(NULL)` 直接空指针；
+    另外 EFI stub 把 framebuffer reserved 区（0x9ec39000，carveout_fb heap id 3）
+    标成 `MEMBLOCK_NOMAP`，线性映射 `pmd=0`，`dma_sync_sg` 踩空导致 system_server
+    期间 Oops/panic。`ion.c` 补 `attachment->dev`，新增
+    `ion_sg_table_is_mapped()`（`memblock_is_map_memory(sg_dma_address(sgl))`，
+    `memblock_is_memory` 对 NOMAP 也返回 true 不能用）保护 begin/end/alloc 的
+    `dma_sync_sg`；依赖 `CONFIG_ARCH_KEEP_MEMBLOCK=y`。
+  - eMMC cache flush 在真机报 -110：`mmc.c` 禁用 cache（`if (0 && ...)`）。
+  - MUSB/UDC/configfs 诊断与空子设备/`ret < 0` 判失败修复。
+- **FBE 与分区**：
+  - `/vendor/etc/fstab.uws6152_1h10_go` 用真实 FBE（`fileencryption=aes-256-xts`），
+    `/cache` 加 `nofail`。`/cache` 是 UEFI 的 FAT，ext4 mount 失败会使
+    `fs_mgr_mount_all` 返回 `FS_MGR_MNTALL_FAIL`，init 跳过
+    `FscryptInstallKeyring()`，vold 报 `Unable to find device keyring`。
+  - userdata 必须 `make_f2fs -O encrypt`，否则 f2fs 无 encryption feature，
+    `FS_IOC_ADD_ENCRYPTION_KEY` 报 `EOPNOTSUPP`；5.10 上 eMMC discard 会卡死
+    `make_f2fs`，格式化要 `-t 0`。
+  - 刷机流程：FDL2 回 4.14 + 清 userdata/misc → 4.14 adb root → 格式化 userdata
+    → 写 cache（FAT150，`Image.efi` + `uws6152.dtb`）和 boot（`boot-uefi-s16b.img`）
+    → `sync; reboot` 进 5.10。5.10 下软件 `reboot` 会卡，恢复只能手动断电。
+- **vendor 软件栈**（直接沿用本目录 QEMU 方案）：
+  - SwiftShader EGL 三库放到 `/vendor/lib64/egl`，`hwcomposer.qemu`、`gralloc.qemu`、
+    `android.hardware.graphics.mapper@3.0-impl-ranchu` 放 `/vendor/lib64/hw`，
+    `qemu-allocator`、`composer@2.3-service`、`audio.service`、`health@2.1-service`
+    放 `/vendor/bin/hw`；`w527-graphics.rc` 在 early-init 设
+    `ro.hardware.egl=swiftshader / hwcomposer=qemu / gralloc=qemu /
+    ro.zygote.disable_gl_preload=true`，zygote-start 拉起各 HAL（seclabel
+    `u:r:shell:s0`）。
+  - `/vendor/default.prop` 设 `ro.vndk.version=32`，从系统 v28/v32 vndk 与 AOSP 12
+    补 ~150 个库（含 111 个 v28-only 旧 HIDL 库，`libhidltransport`/`libhidlmemory`
+    用 AOSP 12 版）；manifest 精简为 graphics allocator3.0 / composer2.3 /
+    mapper3.0 + keymaster3.0 + audio6.0 / audio.effect6.0 + health2.1；旧 SPRD ION
+    图形模块与 sensors/configstore/gatekeeper 旧 rc 移走。
+  - `vdc` wrapper `/vendor/etc/vdc-wrap.sh` 只把 `cryptfs enablefilecrypto` 和
+    `cryptfs init_user0` 转发给 `/vendor/etc/vdc-real`（跳过 checkpoint/
+    keymaster earlyBootEnded）；`fsverity_init` 用 `/vendor/etc/fsverity-noop` bind
+    覆盖；odsign.* props 在 vendor usb rc 的 on init 预设；`/dev/mmcblk0rpmb`
+    字符设备软链+ueventd 条目+storageproxyd 改用该路径。
+- **system_server SIGSEGV 根因**：`qemu/mapper-qemu/dummy_mapper.cpp` 的 `lock()`
+  把 `accessRegion.top/left` 偏移加进了返回给 Skia 的 data 指针，Skia 又按自身坐标
+  偏移，写越界到 memfd 映射之外（`android.ui` 线程 SEGV_ACCERR）。改为返回整块
+  buffer 基址后重编 `mapper@3.0-impl-ranchu.so`（sha256 `61b17dbd…`），
+  system_server 不再重启。
+- **真机验证**：uptime ~360s 时 `sys.boot_completed=1`、`dev.bootcomplete=1`、
+  `ro.crypto.state=encrypted`/`ro.crypto.type=file`，`surfaceflinger`、`system_server`、
+  `com.android.systemui`、`com.android.launcher3`、`zygote64`/`zygote` 存活，
+  dmesg `Oops`/`Kernel panic` 0 条。可启动镜像备份
+  `/mnt/usb/data/W527-root/backup-20261220/`：`boot-uefi-s16b.img`（sha256
+  `3a1fad10…`）、`cache-fat150-t55.img`（sha256 `222e6c45…`）、
+  `vendor-5.10-booted.img`（sha256 `c8f12eca…`）。
+
 ## 已知问题与下一步
 
 - bootanimation 切 GLES 引擎后启动约 2s 即 signal 11（同一 SwiftShader 4.1 JIT
   崩溃），oneshot 服务崩了不影响 `sys.boot_completed=1`。
-- 真机镜像：`boot-5.10-full32.img` + `5.10-dtb-p31-full32.img` +
-  `vendor-5.10-full32.img`（以及重签 GSI）已就绪，设备一直离线，尚未刷机验证；
-  旧 full 镜像与 4.14 历史 boot-drv 镜像已随工作区整理清理，仅保留 full32 与 4.14
-  原厂/当前内核备份。
+- 真机 5.10 已知遗留：显示是 SwiftShader headless 1024x768（`wm size` 同），
+  真实面板 DRM/DSI 驱动、触摸、传感器、音频路由、蓝牙/WiFi、PMIC 充电等硬件驱动
+  未启用；`com.android.bluetooth`（`Check failed: btHci != nullptr`）和
+  `vendor.sprd.hardware.combined`（Scudo misaligned pointer dealloc，memtrack HAL）
+  因无对应硬件/旧库混用 crash loop，无碍启动；5.10 软件 `reboot`/`sysrq b` 卡在
+  kernel restart，重启需长按电源断电。
+- 旧 full32 镜像（`boot-5.10-full32.img`、`5.10-dtb-p31-full32.img`、
+  `vendor-5.10-full32.img`）保留在 `root/images/` 作主机侧产物；真机启动已不依赖
+  p31 dtb 路线。4.14 原厂/当前内核备份仍在 `backup-20261218/`。
 - 主机侧已完成深度审计修复（pinctrl 重复驱动、regulatory.db 内嵌、AUTOTEST_OTG、
   pinctrl/策略路由/ZRAM/SW_SYNC/AVCONFIG 对齐、-Os 对齐原厂、boot 分区容量、补丁覆盖）；
-  剩余为 pvrsrvkm 原厂分支源码差异（不影响功能）与真机刷入后的硬件/DVFS/USB offload/
-  IMS 运行时验收。boot 分区余量约 1.6MB。
+  剩余为 pvrsrvkm 原厂分支源码差异（不影响功能）与真机硬件/DVFS/USB offload/IMS
+  运行时验收。boot 分区余量约 1.6MB。

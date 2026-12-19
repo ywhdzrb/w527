@@ -432,5 +432,13 @@ python3 ~/ldwj/w527/root/tools/spd_linux_long.py --wait 3600 \
   `boot-5.10-audit.md` 修复 bootargs、p31 dtb 容器+AVB、firmware/android fstab、
   f2fs/fscrypt 配置、4 核 CPU 拓扑、reserved-memory、显示/传感器/PMIC 节点、MODVERSIONS、
   vendor 镜像（pvrsrvkm+rgx 固件+FEC）等。full28 已在 QEMU virt 启动到
-  `sys.boot_completed=1`，**真机尚未刷入**（设备离线）。详见 `../qemu/README.md`
-  第 24/25 轮。
+  `sys.boot_completed=1`。详见 `../../qemu/README.md` 第 24/25 轮。
+- **真机首次完整启动（2026-12-20）**：改用 UEFI boot（`boot-uefi-s16b.img`）+
+  cache FAT150（`Image.efi` + 原厂运行时 FDT）引导 5.10 v34，真机达到
+  `sys.boot_completed=1`、FBE `/data` 正常、system_server/SystemUI/Launcher3 存活。
+  关键修复：GICv3 分配 16 SGI 修 Trusty IPI 13（keymaster 不再挂死）、ION
+  `attachment->dev` 初始化 + NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、
+  fstab `/cache nofail` + `make_f2fs -O encrypt`、vendor 换 QEMU 软件图形/音频/健康
+  HAL（SwiftShader 1024x768）、mapper-qemu `lock()` 返回基址（修 system_server
+  SIGSEGV）。硬件驱动（面板 DRM/触摸/传感器/音频路由/蓝牙/WiFi）尚未启用；可启动镜像
+  备份在 `/mnt/usb/data/W527-root/backup-20261220/`。
