@@ -1432,6 +1432,37 @@ u0_a90 799 com.android.systemui
   `3a1fad10…`）、`cache-fat150-t55.img`（sha256 `222e6c45…`）、
   `vendor-5.10-booted.img`（sha256 `c8f12eca…`）。
 
+### 真机显示输出（2026-12-20 追加）
+
+启动完成后屏幕停在 fbcon 的内核日志，HWC 之前只空转不输出画面。改为把
+SurfaceFlinger 的 client target 直接写到真机 EFI VGA framebuffer：
+
+- `qemu/hwc-qemu/dummy_hwc2.c`：`hwc_open` 探测 `/dev/graphics/fb0`
+  （真机 412x502/32bpp/stride 1648，`/proc/fb` 为 `EFI VGA`），成功则按 fb 尺寸
+  上报显示（DPI 240000、vsync 30fps）并 mmap；没有 fb0（QEMU virt）时保持
+  1024x768/160dpi/5fps 的空转 dummy。`validateDisplay` /
+  `getChangedCompositionTypes` 维护 layer 表（上限 512）并把所有 layer 强制改为
+  `HWC2_COMPOSITION_CLIENT`，否则 SF 默认走 device composition、不生成 client
+  target。`setClientTarget` 等 acquire fence（poll sync_file）、关闭 fd 并 mmap
+  qemu-allocator handle 的 memfd；`presentDisplay` 把 client target 转成 XRGB8888
+  写 fb0（RGBA/RGBX 交换 R/B，BGRA 直通，尺寸不一致时最近邻缩放，alpha 置 0xFF）；
+  `setLayerBuffer`/`setOutputBuffer` 关闭 HWC2 传入的 fence。
+- 解绑 fbcon：`w527-graphics.rc` 增加 `on early-fs` 的
+  `write /sys/class/vtconsole/vtcon1/bind 0`，避免内核日志与光标闪烁覆盖画面。
+- 屏幕超时默认 30s，SF `Setting power mode 0` 后 fb0 不再更新，看起来像黑屏；
+  已设 `settings put system screen_off_timeout 2147483647`。
+- VINTF：`/vendor/etc/vintf/manifest.xml` 补 `android.hardware.power@1.2`、
+  `android.hardware.drm@1.3`、`android.hardware.gatekeeper@1.0`、
+  `android.hardware.media.omx@1.0`，加 `<kernel target-level="6"/>` 与
+  `<sepolicy><version>32.0</version></sepolicy>`（device manifest 里是
+  `<version>`，写成 `<sepolicy-version>` 会让 libvintf 解析失败并报
+  `Device Manifest? DOES NOT EXIST`）。`vintf` 检查中 Device HAL Manifest 与 FCM
+  已 GOOD，只剩 Android 12 FCM 6 的内核配置要求（30 项 GKI config）；内核 v35
+  按 matrix6 补齐配置后 `sys.boot_completed` 启动不再弹
+  「您的设备内部出现了问题」。
+- 画面验证方式：`cat /dev/graphics/fb0`（412x502x4）转 PNG；`screencap` 在此配置
+  下返回全黑，不可用。
+
 ## 已知问题与下一步
 
 - bootanimation 切 GLES 引擎后启动约 2s 即 signal 11（同一 SwiftShader 4.1 JIT

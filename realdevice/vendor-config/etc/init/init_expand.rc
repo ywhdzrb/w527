@@ -1,0 +1,7 @@
+on late-fs
+##   exec u:r:vendor_init:s0 root root -- /vendor/bin/init_expand
+
+on early-init && property:ro.debuggable=1
+   # Control avc rate limit through property and proc node.
+   setprop ro.logd.auditd false
+   write /proc/sys/kernel/printk_ratelimit 0

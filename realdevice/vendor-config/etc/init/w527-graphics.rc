@@ -1,0 +1,55 @@
+on early-init
+    setprop ro.hardware.egl swiftshader
+    setprop ro.hardware.vulkan swiftshader
+    setprop ro.hardware.hwcomposer qemu
+    setprop ro.hardware.gralloc qemu
+    setprop ro.zygote.disable_gl_preload true
+    setprop debug.renderengine.backend gles
+
+on zygote-start
+    start installd
+    start vendor.health-hal-2-1
+    start vendor.audio-hal
+    start vendor.hwcomposer-2-3
+    start vendor.gralloc-3-0
+
+service vendor.health-hal-2-1 /vendor/bin/hw/android.hardware.health@2.1-service
+    class hal charger
+    user system
+    group system
+    capabilities WAKE_ALARM BLOCK_SUSPEND
+    file /dev/kmsg w
+    seclabel u:r:shell:s0
+
+service vendor.audio-hal /vendor/bin/hw/android.hardware.audio.service
+    class hal
+    user audioserver
+    group audio camera drmrpc inet media mediadrm net_bt net_bt_admin net_bw_acct wakelock context_hub
+    capabilities BLOCK_SUSPEND
+    ioprio rt 4
+    task_profiles ProcessCapacityHigh HighPerformance
+    seclabel u:r:shell:s0
+
+service vendor.hwcomposer-2-3 /vendor/bin/hw/android.hardware.graphics.composer@2.3-service
+    class hal animation
+    interface android.hardware.graphics.composer@2.1::IComposer default
+    interface android.hardware.graphics.composer@2.2::IComposer default
+    interface android.hardware.graphics.composer@2.3::IComposer default
+    user system
+    group graphics drmrpc
+    capabilities SYS_NICE
+    seclabel u:r:shell:s0
+    onrestart restart surfaceflinger
+
+service vendor.gralloc-3-0 /vendor/bin/hw/qemu-allocator
+    class hal animation
+    interface android.hardware.graphics.allocator@3.0::IAllocator default
+    user system
+    group graphics drmrpc
+    capabilities SYS_NICE
+    seclabel u:r:shell:s0
+    onrestart restart surfaceflinger
+
+on early-fs
+    # fbcon 画在 EFI VGA framebuffer 上，HWC 直接写 /dev/graphics/fb0，解绑避免内核日志与光标覆盖界面
+    write /sys/class/vtconsole/vtcon1/bind 0
