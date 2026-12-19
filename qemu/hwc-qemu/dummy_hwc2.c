@@ -613,10 +613,19 @@ static int32_t hwc_set_client_target(hwc2_device_t* device, hwc2_display_t displ
     (void)device; (void)dataspace; (void)damage;
     CHECK_DISPLAY(display);
 
-    /* 等 SwiftShader 渲染的 acquire fence 就绪（sync_file 支持 poll），并消费掉该 fd */
+    /*
+     * 等 SwiftShader 渲染的 acquire fence 就绪（sync_file 支持 poll），并消费掉该 fd。
+     * 必须一直等到 signaled：100ms 超时就继续会读到只渲染了一半的 client target，
+     * 屏幕出现固定花屏条纹（软件渲染一帧可能超过 100ms）。5 秒兜底避免卡死。
+     */
     if (acquireFence >= 0) {
         struct pollfd pfd = { .fd = acquireFence, .events = POLLIN };
-        poll(&pfd, 1, 100);
+        int waited_ms = 0;
+        while (waited_ms < 5000) {
+            int pr = poll(&pfd, 1, 100);
+            if (pr > 0) break;
+            waited_ms += 100;
+        }
         close(acquireFence);
     }
     if (target == NULL) return HWC2_ERROR_NONE;
