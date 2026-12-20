@@ -17,9 +17,11 @@ QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 >   `sys.boot_completed=1`、`dev.bootcomplete=1`，`/data` f2fs FBE 正常，surfaceflinger /
 >   system_server / SystemUI / Launcher3 存活，adb 在线，dmesg 无 Oops/panic；HWC 把
 >   SurfaceFlinger 画面写到 `/dev/graphics/fb0`（412x502，30fps，SwiftShader 软件渲染），
->   fbcon 在 early-fs 解绑，开机自动显示系统界面；最新内核 v36（Image sha256 `37df29b1…`，
->   `kernel-5.10` 分支 `w527-full32` commit `cd8a38da5`，v35 补齐 FCM 6 GKI config、
->   v36 修软件 reboot）。详见第三十轮。
+>   fbcon 在 boot_completed 后解绑，开机自动显示系统界面；最终内核 v38（Image sha256
+>   `da8f3ea4…`，cache-v38 镜像 sha256 `e4bd3fad…`，`kernel-5.10` 分支 `w527-full32`
+>   commit `beb5128b4`：v35 补齐 FCM 6 GKI config、v36 平台 restart handler、
+>   v37/v38 用 PMIC poweroff + RTC normal alarm 实现真正的冷重启，`adb reboot`
+>   已连续两次验证通过）。详见第三十轮。
 > - 真机启动路线为 UEFI boot（`boot-uefi-s16b.img`）+ cache FAT150 里的 `Image.efi` 与
 >   原厂运行时 FDT，不是 full32 的 `sp9863a` p31 dtb 路线；可启动的 boot/cache/vendor
 >   镜像已备份到 `/mnt/usb/data/W527-root/backup-20261220/`。
@@ -33,7 +35,7 @@ QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 > - 工作区整理（2026-12-18）：旧 full 镜像、`kernel-5.10`/`kernel` 构建产物、
 >   `qemu/dl/`、`qemu/vendor.img`、`qemu/userdata.img` 已清理；`vendor.img`/`userdata.img`
 >   由 `start.sh` 首次运行自动重建（`vendor-root/` 保留）；`kernel-5.10` 源码在本地分支
->   `w527-full32`（commit `cd8a38da5`，基线 `9536d991b`）。真机当前 vendor 配置与
+>   `w527-full32`（commit `beb5128b4`，基线 `9536d991b`）。真机当前 vendor 配置与
 >   内核 `.config` 存于 `realdevice/`。
 
 ## 环境组成
@@ -1480,6 +1482,22 @@ SurfaceFlinger 的 client target 直接写到真机 EFI VGA framebuffer：
   UEFI 启动时先调 `efi_reboot()`，s16b 固件的 ResetSystem 会卡死在固件里；改为先
   `do_kernel_restart()` 走 spi-sprd-adi 的 PMIC watchdog restart handler（与 4.14
   相同），没有平台 handler 时才回退 `efi_reboot()`。
+- **reboot 最终修复（v37/v38，Image sha256 `da8f3ea4…`，cache-v38 sha256
+  `e4bd3fad…`，`kernel-5.10` commit `beb5128b4`）**：PMIC watchdog 是 warm reset，
+  复位后 MUSB 控制器/PHY 会残留（内核里 UDC `state=configured`、adbd running，
+  但主机不枚举；有时启动卡在更早），用户态强制重绑 UDC 无效。v37 尝试用 reboot
+  notifier 设置 RTC alarm 后在 `machine_restart()` 调 `pm_power_off()`，但
+  `rtc_class_open/rtc_read_time` + `device_shutdown` 之后写 PMIC 未生效；v38 改为：
+  `rtc-sc27xx.c` 导出 `sprd_rtc_set_poweron_alarm(delta_secs)`（直接读硬件 TIME
+  计数器 + 写 normal alarm `SPRD_RTC_ALARM` + `SPRD_RTC_INT_EN` +
+  `SPRD_RTC_POWEROFF_ALM_FLAG`，normal alarm 才能从 PMIC 掉电状态上电），
+  `sc27xx-poweroff.c` 的 reboot notifier（`SYS_RESTART`，在 `device_shutdown`
+  之前 SPI/regmap 完好时）设置 +5s alarm 后**立即** `sc27xx_poweroff_do_poweroff()`
+  （SLP_CTRL/PWR_PD_HW）完成 PMIC 断电，RTC alarm 5 秒后自动重新上电完成真冷启动；
+  未设 alarm（sysrq 等）或失败时回退原 WDT 路径。真机连续两次 `adb reboot` 通过：
+  断电约 5s 后（中间短暂出现 `1782:4d00 bcdDevice=24.16`）重新枚举
+  `18d1:4ee7 bcdDevice=5.10`，冷启动到 `sys.boot_completed=1`、USB/adb/桌面/VINTF
+  全部正常，无 Oops。
 
 ### 真机最终可用状态（2026-12-20 16:20）
 

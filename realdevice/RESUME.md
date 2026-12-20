@@ -1,35 +1,66 @@
-# W527 5.10 调试续接（2026-12-20 暂停）
+# W527 5.10 + Android 12 GSI 真机可用状态（2026-12-20）
 
-## 当前状态
+## 最终状态
 
-- 通过 FDL 刷回 4.14 后设备运行 4.14 内核 + Android 12 GSI，adb 在线（root）。
-- 在 4.14 系统里用 `adb push` 写好的 `boot-uefi-s16b.img` / `cache-v36.img`（`sync + drop_caches` 后直接读回 sha 均正确），在 `reboot` 或 `sysrq b` 后都会变回 `boot-414-66.img`（sha `72324d47…`）与 cache sha `b605fb2b…`，启动的仍是 4.14 内核，原因未定位（疑似 4.14 系统服务或 U-Boot 回滚）。因此不要再用 4.14 adb 写 boot/cache 切换系统，改用 FDL 直接写。
-- 最后一次 FDL 刷写（04:17:19）执行了 `w cache cache-v36.img; w boot boot-uefi-s16b.img; reset`，之后设备被关机，状态待明天确认。
+- 内核 v38：Image sha256 `da8f3ea4…`，`cache-v38.img` sha256 `e4bd3fad…`，
+  `kernel-5.10` 分支 `w527-full32` commit `beb5128b4`（基线 `9536d991b`）。
+- 冷启动与 `adb reboot` 均正常：`sys.boot_completed=1`，`ro.crypto.state=encrypted`
+  / `ro.crypto.type=file`，VINTF 全部 GOOD，桌面/触摸/传感器/按键/振动/充电可用，
+  adb 稳定，无 Oops。`adb reboot` 连续两次验证：reboot notifier 设 RTC normal alarm
+  +5s 后立刻 PMIC 断电，约 5s 后 RTC alarm 重新上电完成冷启动（期间主机短暂看到
+  `1782:4d00 bcdDevice=24.16`，随后 `18d1:4ee7 bcdDevice=5.10` 枚举、约 20s 后 adb
+  上线、约 50s 后 `boot_completed=1`）。
+- 引导方式：UEFI boot（`boot-uefi-s16b.img`）+ cache FAT150（`Image.efi` v38 +
+  `uws6152.dtb` 原厂运行时 FDT，`startup.nsh` 原厂串）。
+- 显示：SwiftShader 软件渲染 412x502/30fps，hwcomposer.qemu 直接写 `/dev/graphics/fb0`，
+  `w527usbfix.sh` 在 `sys.boot_completed=1` 后解绑 fbcon；`screen_off_timeout=
+  2147483647`、蓝牙已禁用（新 userdata 需重设：`settings put system
+  screen_off_timeout 2147483647`、`pm disable-user --user 0 com.android.bluetooth`）。
+- 最终 vendor 备份：`/mnt/usb/data/W527-root/backup-20261220/vendor-5.10-booted.img`
+  （sha256 `97727baf…`），含 QEMU HAL/SwiftShader/v32+v28 库、精简 manifest（11 HAL +
+  kernel level 6 + sepolicy 32.0）、fstab `91651793…`（`/cache nofail`，无
+  `formattable`）、`w527usbfix.sh` `483e3665…`（强制 USB 属性重置版）、
+  `vdc-wrap.sh` `4f4f77a0…`（755 + `u:object_r:vdc_exec:s0`）、`fsverity-noop` 755。
+- 调试用的 `w527logkmsg` 与提前 `start logd` 已从 vendor 移除。
 
-## 已修复并持久在 vendor 分区
+## 关键坑（已解决，勿回退）
 
-- `/vendor/etc/fsverity-noop` 权限恢复 755（之前 `autodebug deploy` 把所有非 `.sh` 文件设成 644，导致冷启动卡在 fs 阶段；工具已修复权限映射）。
-- `w527-graphics.rc` 去掉 early-fs 的 fbcon 解绑；改由 `w527usbfix.sh` 在 `sys.boot_completed=1` 后解绑，启动卡住时屏幕保留最后内核/init 日志。
-- `w527usbfix.sh`（sha `838e6d6c…`）：on boot 启动，把 dmesg、USB/UDC 状态、pstore 写 `/data/w527/`；UDC 未 configured 时先 `sys.usb.config none → adb` 恢复，再直接重绑 configfs UDC。
-- `init.uws6152_1h10_go.usb.rc`：on boot start w527usbfix；`on property:sys.usb.config=none` 时切回 `adb`。
-- 4.14 下 `/vendor` 已 remount rw 修改过，重启后修改保留。
+- **`vdc-wrap.sh` SELinux label 必须是 `u:object_r:vdc_exec:s0` 且 755**。deploy 曾把它
+  改成 `vendor_configs_file`，5.10 init 的 `installkey /data` 调用 `/system/bin/vdc`
+  （bind 到 vdc-wrap）失败 → `reboot_into_recovery`，表现出每次启动在 `late-fs` 后
+  `reboot recovery`。`ls -i /system/bin/vdc /vendor/etc/vdc-wrap.sh` 应同 inode（501 字节）。
+- **4.14 内核的裸块设备写入不持久**：`adb push`/`fsync`/`BLKFLSBUF` 写 boot 等不向 eMMC
+  发 FLUSH CACHE，断电后丢；需要静态工具 `mmcflush`（MMC_IOC_CMD CMD6 FLUSH_CACHE）
+  或直接用 FDL 写。4.14 系统里改写 boot 后重启会回到 4.14 内核。
+- **切换 5.10 用 FDL**：`w boot boot-uefi-s16b.img; w cache cache-v38.img; w misc
+  zero1m.img; reset`（不动 userdata）。
+- **userdata 首次 FBE**：4.14 下 `make_f2fs -f -t 0 -O encrypt`（不能带 discard，
+  5.10 eMMC discard -110 卡死）+ mmcflush 成干净空盘；fstab 不能加 `formattable`
+  （5.10 fs_mgr 自动 `make_f2fs -g android` 带 discard 会卡死）。`w527usbfix.sh`
+  首启检测 `/data/system` 不存在时只写 kmsg 不写 `/data`。
+- **warm reboot**：PMIC watchdog warm reset 后 MUSB 控制器/PHY 残留（UDC 显示
+  configured 但主机不枚举，偶尔卡启动）。v38 用 RTC normal alarm（只有 normal
+  alarm 能从 power down 上电，aux alarm 只能唤醒深睡）+ reboot notifier 里立即
+  `sc27xx_poweroff_do_poweroff()` 断电实现真冷启动；`arch/arm64/kernel/process.c`
+  的 `machine_restart` 保留 armed 检查作 fallback，未 armed 时回退 WDT。
+- `autodebug deploy` 的权限映射已修（`.sh`/`fsverity-noop` 755，
+  `default.prop`/`build.prop` 600），但**不要**对全目录 chcon 成
+  `vendor_configs_file`（会破坏 `vdc-wrap.sh` 的 `vdc_exec`）。
 
-## 未解决问题
+## 镜像与工具
 
-1. warm reboot（PMIC watchdog 复位）后：可能卡在启动早期（屏幕停在早期日志），或到桌面但 USB 不枚举、无 adb；断电冷启动正常。可能是 warm reset 后硬件/驱动状态未完全复位（MUSB/UDC 或早期挂载）。
-2. 4.14 系统/引导链为何把 boot/cache 回滚成 4.14 镜像未定位。
-3. 待验证 5.10 冷启动 + 新 vendor rc（fbcon 延后解绑、fsverity 权限修复）是否正常；若 5.10 冷启动后 adb 在线，先读 `/data/w527/` 看 warm boot 是否留下日志。
+- `/mnt/usb/data/W527-root/backup-20261220/`：`boot-uefi-s16b.img`（`3a1fad10…`）、
+  `cache-v38.img`（`e4bd3fad…`）、`cache-v37.img`、`cache-v36.img`、`cache-v35.img`、
+  `vendor-5.10-booted.img`（`97727baf…`）。
+- `/mnt/usb/data/W527-root/backup-20261218/`：`boot-414-66.img`（`72324d47…`）、
+  `dtb-414.img`、`vendor-414.img` 等 4.14 原厂备份。
+- 工具：`autodebug/w527.py`（wait/info/shot/usb/logs/reboot-test/diag/deploy/
+  full-check）；FDL `root/tools/spd_linux_long.py --wait 3600 --cmd "w ...;reset"`；
+  host 侧 `mmcflush.c`/`blkflush.c` 曾在 `/tmp/opencode`（tmpfs，重启丢失）。
 
-## 关键文件
+## 遗留
 
-- `/mnt/usb/data/W527-root/backup-20261220/`：`boot-uefi-s16b.img`（sha `3a1fad10…`）、`cache-v36.img`（sha `7c0603cb…`，Image v36 sha `37df29b1…`）、`cache-fat150-t55.img`、`vendor-5.10-booted.img`（旧版）、`fdl-boot-uefi.sh`、`fdl-restore-414.sh`。
-- `/mnt/usb/data/W527-root/backup-20261218/`：`boot-414-66.img`（sha `72324d47…`）、`dtb-414.img`（sha `75bcdb92…`）、`vendor-414.img`、`cache-orig.img`。
-- `/tmp/opencode/`：临时文件（tmpfs，主机重启会丢）；`zero1m.img`、`cache-v36.img`。
-- `autodebug/w527.py`：主机工具（`wait/info/shot/usb/logs/reboot-test/diag/deploy/full-check`）。
-- `realdevice/vendor-config/`：真机 vendor 配置；`realdevice/kernel-5.10.config`：内核配置。
-
-## 明天第一步
-
-1. 通电开机看屏幕：进 5.10 桌面则看 adb 是否在线（用 `./autodebug/w527.py wait/info/shot/usb`）；卡在内核日志则拍照看最后一行。
-2. 若需 FDL：长按电源 10 秒断电 → 等 2 秒 → 按住侧键 → 插 USB 四点线，然后运行 `root/tools/spd_linux_long.py --wait 3600 --cmd "w cache .../cache-v36.img;w boot .../boot-uefi-s16b.img;reset"`。
-3. 需回 4.14 且要 adb 时：FDL `w boot boot-414-66.img;w dtb dtb-414.img;w userdata /tmp/opencode/zero1m.img;w misc /tmp/opencode/zero1m.img;reset`（清 userdata 才会进 4.14 adb）。
+- 真实面板 DRM/DSI 驱动未启用（SwiftShader 软件渲染到 EFI VGA fb0，412x502）；
+  音频路由、蓝牙/WiFi 等 5.10 驱动未启用；`vendor.sprd.hardware.combined` 无硬件
+  crash loop（无碍启动，蓝牙包已禁用）。触摸 `hyn_ts`、传感器、按键、振动、充电驱动
+  已 probe。

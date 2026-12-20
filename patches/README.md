@@ -1,13 +1,13 @@
 # 5.10 内核移植补丁
 
-`kernel-5.10.patch` 是相对 AOSP common `android13-5.10` 基线的完整改动补丁（16 MB，1119 个文件，含二进制 firmware/regulatory.db；含 5.10 MUSB 展讯移植、boot-5.10-audit 修复、full28 驱动补齐、full29 PMIC/ADI 等变体修复、full30 剩余驱动/软件缺口补齐、full31 遗留清零、full32 深度审计修复，以及 2026-12-20 真机首次启动修复：GICv3 16 SGI / Trusty IPI 13 映射、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复、`machine_restart()` 优先走平台 restart handler），包含新增的展讯 BSP 驱动与 5.10 API 适配。真机最终内核 `.config` 见 `realdevice/kernel-5.10.config`，不包含在补丁内。
+`kernel-5.10.patch` 是相对 AOSP common `android13-5.10` 基线的完整改动补丁（16 MB，1119 个文件，含二进制 firmware/regulatory.db；含 5.10 MUSB 展讯移植、boot-5.10-audit 修复、full28 驱动补齐、full29 PMIC/ADI 等变体修复、full30 剩余驱动/软件缺口补齐、full31 遗留清零、full32 深度审计修复，以及 2026-12-20 真机首次启动修复：GICv3 16 SGI / Trusty IPI 13 映射、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复、`machine_restart()` 优先走平台 restart handler、RTC normal alarm + sc27xx PMIC poweroff 冷重启），包含新增的展讯 BSP 驱动与 5.10 API 适配。真机最终内核 `.config` 见 `realdevice/kernel-5.10.config`，不包含在补丁内。
 
 ## 基线
 
 - 仓库：AOSP common kernel（android13-5.10 分支）
 - 基线提交：`9536d991bb596a507f46aafe6b5f64fe9e599e78`
 - 未包含：`.orig` 备份文件、供应商 PDF 文档、编译产物与镜像
-- 本地 `kernel-5.10` 已在分支 `w527-full32`（最新 commit `cd8a38da5`，基于上述基线，前序提交 `2e2df130f`、`d93a26be5`）提交同一组源码改动；重新导出：`git -C kernel-5.10 diff --binary 9536d991b w527-full32 > patches/kernel-5.10.patch`。`.config` 与 `qemu/config-5.10-qemu` 保留。
+- 本地 `kernel-5.10` 已在分支 `w527-full32`（最新 commit `beb5128b4`，基于上述基线，前序提交 `cd8a38da5`、`2e2df130f`、`d93a26be5`）提交同一组源码改动；重新导出：`git -C kernel-5.10 diff --binary 9536d991b w527-full32 > patches/kernel-5.10.patch`。`.config` 与 `qemu/config-5.10-qemu` 保留。
 
 ## 应用
 

@@ -10418,10 +10418,30 @@ index 7bc3ba897..c7d38c660 100644
  
  #endif /* __ARM64_KERNEL_IMAGE_H */
 diff --git a/arch/arm64/kernel/process.c b/arch/arm64/kernel/process.c
-index 2fec22f7c..71bdbe8ee 100644
+index 2fec22f7c..fc061a8c2 100644
 --- a/arch/arm64/kernel/process.c
 +++ b/arch/arm64/kernel/process.c
-@@ -191,15 +191,16 @@ void machine_restart(char *cmd)
+@@ -184,22 +184,36 @@ void machine_power_off(void)
+  * executing pre-reset code, and using RAM that the primary CPU's code wishes
+  * to use. Implementing such co-ordination would be essentially impossible.
+  */
++extern bool sc27xx_poweroff_alarm_armed(void);
++
+ void machine_restart(char *cmd)
+ {
++	/*
++	 * W527: reboot notifier 已设好 RTC normal alarm（+5s）时，优先通过
++	 * sc27xx PMIC 断电（pm_power_off）再让 RTC alarm 重新上电，实现真冷启动；
++	 * 避免 PMIC watchdog warm reset 后 MUSB/PHY 等硬件残留导致启动异常。
++	 * 若未设 alarm（如 sysrq 紧急重启）或断电失败，则回退下面的原有路径。
++	 */
++	if (pm_power_off && sc27xx_poweroff_alarm_armed()) {
++		pr_info("W527: poweroff for cold reboot (RTC alarm wakeup)\n");
++		pm_power_off();
++	}
++
+ 	/* Disable interrupts first */
+ 	local_irq_disable();
  	smp_send_stop();
  
  	/*
@@ -270398,10 +270418,10 @@ index 69544a3cd..b396bf4ee 100644
  void sprd_pinctrl_shutdown(struct platform_device *pdev);
  
 diff --git a/drivers/power/reset/sc27xx-poweroff.c b/drivers/power/reset/sc27xx-poweroff.c
-index 90287c319..bbef4ee18 100644
+index 90287c319..63375af37 100644
 --- a/drivers/power/reset/sc27xx-poweroff.c
 +++ b/drivers/power/reset/sc27xx-poweroff.c
-@@ -6,19 +6,32 @@
+@@ -6,19 +6,34 @@
  
  #include <linux/cpu.h>
  #include <linux/kernel.h>
@@ -270411,6 +270431,8 @@ index 90287c319..bbef4ee18 100644
  #include <linux/platform_device.h>
  #include <linux/pm.h>
  #include <linux/regmap.h>
++#include <linux/reboot.h>
++#include <linux/rtc.h>
  #include <linux/syscore_ops.h>
  
 -#define SC27XX_PWR_PD_HW	0xc2c
@@ -270439,7 +270461,7 @@ index 90287c319..bbef4ee18 100644
  /*
   * On Spreadtrum platform, we need power off system through external SC27xx
   * series PMICs, and it is one similar SPI bus mapped by regmap to access PMIC,
-@@ -28,15 +41,12 @@ static struct regmap *regmap;
+@@ -28,15 +43,12 @@ static struct regmap *regmap;
   * taking cpus down to avoid racing regmap or spi mutex lock when poweroff
   * system through PMIC.
   */
@@ -270459,24 +270481,23 @@ index 90287c319..bbef4ee18 100644
  #endif
  }
  
-@@ -46,14 +56,36 @@ static struct syscore_ops poweroff_syscore_ops = {
+@@ -46,14 +58,80 @@ static struct syscore_ops poweroff_syscore_ops = {
  
  static void sc27xx_poweroff_do_poweroff(void)
  {
 -	/* Disable the external subsys connection's power firstly */
 -	regmap_write(regmap, SC27XX_SLP_CTRL, SC27XX_LDO_XTL_EN);
--
--	regmap_write(regmap, SC27XX_PWR_PD_HW, SC27XX_PWR_OFF_EN);
 +	regmap_write(regmap, pdata->sc27xx_slp_ctrl_reg, pdata->sc27xx_ldo_xtl_en);
 +	regmap_write(regmap, pdata->sc27xx_poweroff_reg, SC27XX_PWR_OFF_EN);
- }
- 
++}
++
 +static const struct sc27xx_poweroff_data sc2721_data = {
 +	.sc27xx_poweroff_reg = SC2721_PWR_PD_HW,
 +	.sc27xx_slp_ctrl_reg = SC2721_SLP_CTRL,
 +	.sc27xx_ldo_xtl_en = SC2721_LDO_XTL_EN,
 +};
-+
+ 
+-	regmap_write(regmap, SC27XX_PWR_PD_HW, SC27XX_PWR_OFF_EN);
 +static const struct sc27xx_poweroff_data sc2730_data = {
 +	.sc27xx_poweroff_reg = SC2730_PWR_PD_HW,
 +	.sc27xx_slp_ctrl_reg = SC2730_SLP_CTRL,
@@ -270489,6 +270510,50 @@ index 90287c319..bbef4ee18 100644
 +	.sc27xx_ldo_xtl_en = SC2731_LDO_XTL_EN,
 +};
 +
++/*
++ * W527: reboot 时用 PMIC poweroff + RTC normal alarm 上电实现真正的冷启动，
++ * 避免 PMIC watchdog warm reset 后 MUSB/PHY 等硬件残留导致启动异常。
++ * reboot notifier 在 kernel_restart_prepare 阶段（设备 shutdown 之前、可睡眠）
++ * 设置 5 秒后的 RTC normal alarm；machine_restart 检测到 armed 后调用 pm_power_off。
++ */
++extern int sprd_rtc_set_poweron_alarm(int delta_secs);
++static bool sc27xx_alarm_armed;
++
++bool sc27xx_poweroff_alarm_armed(void)
++{
++	return sc27xx_alarm_armed;
+ }
++EXPORT_SYMBOL_GPL(sc27xx_poweroff_alarm_armed);
++
++static int sc27xx_poweroff_reboot_notify(struct notifier_block *nb,
++					 unsigned long action, void *data)
++{
++	int ret;
++
++	if (action != SYS_RESTART)
++		return NOTIFY_DONE;
++
++	/* 设置 5 秒后的 RTC normal alarm（可从 power down 上电） */
++	ret = sprd_rtc_set_poweron_alarm(5);
++	pr_emerg("W527RBT: rtc alarm rc=%d\n", ret);
++	if (ret == 0) {
++		sc27xx_alarm_armed = true;
++		/*
++		 * 直接在 reboot notifier（device_shutdown 之前，SPI/regmap 状态完好）
++		 * 完成 PMIC 断电，随后由 RTC alarm 重新上电完成冷启动。
++		 * 若断电写失败返回，后续 machine_restart 仍会再试并最终回退 WDT。
++		 */
++		pr_emerg("W527RBT: PMIC poweroff for cold reboot\n");
++		sc27xx_poweroff_do_poweroff();
++		pr_emerg("W527RBT: poweroff returned\n");
++	}
++	return NOTIFY_DONE;
++}
++
++static struct notifier_block sc27xx_poweroff_reboot_nb = {
++	.notifier_call = sc27xx_poweroff_reboot_notify,
++};
+ 
  static int sc27xx_poweroff_probe(struct platform_device *pdev)
  {
 +	pdata = of_device_get_match_data(&pdev->dev);
@@ -270500,7 +270565,11 @@ index 90287c319..bbef4ee18 100644
  	if (regmap)
  		return -EINVAL;
  
-@@ -66,14 +98,18 @@ static int sc27xx_poweroff_probe(struct platform_device *pdev)
+@@ -63,17 +141,22 @@ static int sc27xx_poweroff_probe(struct platform_device *pdev)
+ 
+ 	pm_power_off = sc27xx_poweroff_do_poweroff;
+ 	register_syscore_ops(&poweroff_syscore_ops);
++	register_reboot_notifier(&sc27xx_poweroff_reboot_nb);
  	return 0;
  }
  
@@ -276939,11 +277008,67 @@ index 000000000..27ee7f4af
 +MODULE_DESCRIPTION("Spreadtrum SC2730 regulator driver");
 +MODULE_LICENSE("GPL v2");
 diff --git a/drivers/rtc/rtc-sc27xx.c b/drivers/rtc/rtc-sc27xx.c
-index 36810dd40..30dbd19e8 100644
+index 36810dd40..37a36c542 100644
 --- a/drivers/rtc/rtc-sc27xx.c
 +++ b/drivers/rtc/rtc-sc27xx.c
-@@ -663,6 +663,7 @@ static int sprd_rtc_probe(struct platform_device *pdev)
+@@ -109,6 +109,9 @@ struct sprd_rtc {
+ 	bool			valid;
+ };
  
++/* W527: 供 sc27xx-poweroff 的 reboot notifier 设置关机闹钟（normal alarm） */
++static struct sprd_rtc *sprd_rtc_poweron;
++
+ /*
+  * The Spreadtrum RTC controller has 3 groups registers, including time, normal
+  * alarm and auxiliary alarm. The time group registers are used to set RTC time,
+@@ -658,11 +661,53 @@ static int sprd_rtc_probe(struct platform_device *pdev)
+ 		return ret;
+ 	}
+ 
++	sprd_rtc_poweron = rtc;
+ 	return 0;
+ }
+ 
++/*
++ * W527: 设置 normal alarm（不是 aux alarm）。只有 normal alarm 事件能在
++ * PMIC power down（关机断电）后重新上电开机；sprd_rtc_set_alarm() 在
++ * aie_timer 未启用时会走 aux alarm，只能从 deep sleep 唤醒，不适合冷重启。
++ * secs 为 RTC 绝对秒数（与 SPRD_RTC_ALARM 寄存器一致）。
++ */
++int sprd_rtc_set_poweron_alarm(int delta_secs)
++{
++	struct sprd_rtc *rtc = sprd_rtc_poweron;
++	time64_t now, secs;
++	int ret;
++
++	if (!rtc || !rtc->regmap)
++		return -ENODEV;
++
++	/* 直接读硬件 TIME 计数器，不依赖 rtc->valid / rtc_class_open */
++	ret = sprd_rtc_get_secs(rtc, SPRD_RTC_TIME, &now);
++	if (ret)
++		return ret;
++	secs = now + delta_secs;
++
++	ret = regmap_write(rtc->regmap, rtc->base + SPRD_RTC_INT_CLR,
++			   SPRD_RTC_ALARM_EN);
++	if (ret)
++		return ret;
++
++	ret = sprd_rtc_set_secs(rtc, SPRD_RTC_ALARM, secs);
++	if (ret)
++		return ret;
++
++	ret = regmap_update_bits(rtc->regmap, rtc->base + SPRD_RTC_INT_EN,
++				 SPRD_RTC_ALARM_EN, SPRD_RTC_ALARM_EN);
++	if (ret)
++		return ret;
++
++	/* 解锁 alarm 并写入 SPRD_RTC_POWEROFF_ALM_FLAG（掉电保持区） */
++	return sprd_rtc_lock_alarm(rtc, false);
++}
++EXPORT_SYMBOL_GPL(sprd_rtc_set_poweron_alarm);
++
  static const struct of_device_id sprd_rtc_of_match[] = {
  	{ .compatible = "sprd,sc2731-rtc", },
 +	{ .compatible = "sprd,sc2730-rtc", },

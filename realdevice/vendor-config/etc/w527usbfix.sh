@@ -61,12 +61,11 @@ for u in /sys/class/udc/*; do
     fi
 done
 
-if [ "$(getprop sys.usb.state)" = "adb" ] && [ "$udc_state" = "configured" ] && [ -e /config/usb_gadget/g1/configs/b.1/f1 ]; then
-    out "usb already configured, nothing to do"
-    exit 0
-fi
-
-out "usb not configured (udc_state=$udc_state), recovery"
+# 无条件重置一次 USB 属性状态机（解绑再重绑 UDC / 重启 adbd）：
+# warm reset 后 UDC 常残留 configured 状态但主机没有枚举，重绑可重新触发
+# MUSB 的 pullup/SOFTCONN；冷启动时只造成一次 1~2s 的 USB 重枚举。
+# 注意：logkmsg/w527usbfix 的 kmsg 用 <0> 级别；这里走属性流由 system 规则重绑。
+out "force usb property reset (udc_state=$udc_state)"
 setprop sys.usb.config none
 sleep 1
 setprop sys.usb.config adb
