@@ -912,3 +912,4 @@ service w527usbfix /system/bin/sh /vendor/etc/w527usbfix.sh
 
 on property:sys.boot_completed=1
     start w527usbfix
+

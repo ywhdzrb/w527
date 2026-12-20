@@ -13,7 +13,7 @@ W527 真机（UWS6152）跑 Linux 5.10 + Android 12 GSI 时 `/vendor` 里被修�
 - `etc/init/storageproxyd_androidp.rc`：rpmb 路径改为 `/dev/mmcblk0rpmb`。
 - `etc/vintf/manifest.xml`：精简为 11 个 HAL（graphics allocator 3.0 / composer 2.3 / mapper 3.0、keymaster 3.0、audio 6.0 / effect 6.0、health 2.1、drm 1.3、gatekeeper 1.0、media.omx 1.0、power 1.2），带 `<kernel target-level="6"/>` 与 sepolicy 32.0，用于通过 VINTF 兼容性检查。
 - `etc/fstab.uws6152_1h10_go`：真实 FBE（`fileencryption=aes-256-xts`），`/cache` 加 `nofail`。
-- `etc/vdc-wrap.sh`：只把 `cryptfs enablefilecrypto`/`cryptfs init_user0` 转发给 `/vendor/etc/vdc-real`。
+- `etc/vdc-wrap.sh`：只把 `cryptfs enablefilecrypto`/`cryptfs init_user0` 转发给 `/vendor/etc/vdc-real`。**必须保持 755 且 SELinux label 为 `u:object_r:vdc_exec:s0`**（被改成 vendor_configs_file 会导致 5.10 init 的 vdc 调用失败、`installkey /data` 触发 reboot recovery）。
 - `etc/fsverity-noop`：bind 覆盖 `/system/bin/fsverity_init` 的 no-op。
 - `default.prop`、`build.prop`、`ueventd.rc`：`ro.vndk.version=32`、`/dev/mmcblk0rpmb` 权限等。
 

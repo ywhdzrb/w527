@@ -1481,6 +1481,38 @@ SurfaceFlinger 的 client target 直接写到真机 EFI VGA framebuffer：
   `do_kernel_restart()` 走 spi-sprd-adi 的 PMIC watchdog restart handler（与 4.14
   相同），没有平台 handler 时才回退 `efi_reboot()`。
 
+### 真机最终可用状态（2026-12-20 16:20）
+
+真机 5.10.245 #46 + Android 12 GSI 完整启动并显示桌面：`sys.boot_completed=1`、
+`ro.crypto.state=encrypted`/`ro.crypto.type=file`，VINTF 全 GOOD，surfaceflinger/
+system_server/SystemUI/Launcher3 存活，无 Oops；fb0 抓到正常桌面（壁纸/搜索栏/图库/
+电话/状态栏），`vtcon1=0`。本轮排查中定位的启动问题：
+
+- **vdc-wrap.sh 的 SELinux label 是这次进 recovery 的根因**：`autodebug deploy` 曾把
+  所有文件 chcon 成 `u:object_r:vendor_configs_file:s0`，把
+  `/vendor/etc/vdc-wrap.sh` 从 `u:object_r:vdc_exec:s0` 改错。5.10 走到 `installkey
+  /data` 时 init 的 `ExecVdcRebootOnFailure` 调用 `/system/bin/vdc --wait cryptfs
+  enablefilecrypto`（bind 自 vdc-wrap）失败，init 执行 `reboot_into_recovery`（写
+  misc `--prompt_and_wipe_data`）并在 `late-fs` 后立即 `reboot recovery`（屏幕停在
+  `W527INIT_late_fs` 后）。恢复 755 + `chcon u:object_r:vdc_exec:s0` 后首次启动成功；
+  `ls -i /system/bin/vdc /vendor/etc/vdc-wrap.sh` 应同 inode（501 字节）。
+  deploy 的权限映射已修（`.sh`/`fsverity-noop` 755，default.prop/build.prop 600），
+  注意不要覆盖 vdc-wrap 的 label。
+- **eMMC 裸写持久化**：4.14 下 `adb push`/`fsync`/`BLKFLSBUF` 写裸块设备不会向 eMMC
+  发 FLUSH CACHE，断电即丢；编了静态 `mmcflush`（`MMC_IOC_CMD` CMD6 FLUSH_CACHE，
+  rc=0）与 `blkflush`，写完 userdata/boot 后调用。
+- **userdata 首次 FBE**：fstab `/data` 不能加 `formattable`——5.10 fs_mgr 自动
+  `make_f2fs -g android` 带 discard，5.10 sdhci-sprd eMMC discard 超时 -110 刷屏卡死；
+  需 4.14 下 `make_f2fs -f -t 0 -O encrypt` + mmcflush 成干净空盘，再由 5.10 首启
+  初始化（`w527usbfix.sh` 首启检测 `/data/system` 不存在时不写 `/data`）。
+- **4.14 系统里改写 boot 不持久**：4.14 系统内 adb 写 boot-uefi 后重启仍回 4.14；
+  切 5.10 一律 FDL 直接 `w boot boot-uefi-s16b.img; w cache cache-v36.img;
+  w misc zero1m.img; reset`（不动 userdata）。
+- 调试用的 `w527logkmsg` 与提前 `start logd` 已从 vendor 移除；保留
+  `w527usbfix.sh`（boot_completed 后解绑 fbcon、首启不写 /data、USB 恢复兜底）。
+  最终 vendor 备份 `/mnt/usb/data/W527-root/backup-20261220/vendor-5.10-booted.img`
+  （sha256 `97727baf…`）。
+
 ## 已知问题与下一步
 
 - bootanimation 切 GLES 引擎后启动约 2s 即 signal 11（同一 SwiftShader 4.1 JIT
