@@ -6,6 +6,13 @@ on early-init
     setprop ro.zygote.disable_gl_preload true
     setprop debug.renderengine.backend gles
 
+on boot
+    start w527-agdsp-boot
+    start w527-wcn-load
+
+on property:sys.boot_completed=1
+    start w527-audio-apply
+
 on zygote-start
     start installd
     start vendor.health-hal-2-1
@@ -49,6 +56,24 @@ service vendor.gralloc-3-0 /vendor/bin/hw/qemu-allocator
     capabilities SYS_NICE
     seclabel u:r:shell:s0
     onrestart restart surfaceflinger
+
+service w527-agdsp-boot /system/bin/sh /vendor/bin/w527-agdsp-boot.sh
+    user root
+    group root
+    oneshot
+    seclabel u:r:shell:s0
+
+service w527-wcn-load /system/bin/sh /vendor/bin/w527-wcn-load.sh
+    user root
+    group root
+    oneshot
+    seclabel u:r:shell:s0
+
+service w527-audio-apply /system/bin/sh /vendor/bin/w527-audio-apply.sh
+    user root
+    group root
+    oneshot
+    seclabel u:r:shell:s0
 
 # fbcon 解绑改由 w527usbfix.sh 在 sys.boot_completed=1 后执行：
 # 启动卡在早期时屏幕保留最后的内核/init 日志，方便拍照定位卡点

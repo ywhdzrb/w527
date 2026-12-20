@@ -2,7 +2,7 @@
 
 > **警告：项目尚未完工（WIP）**
 >
-> - Linux 5.10 + Android 12 GSI 已在真机完整启动并显示桌面（2026-12-20，`sys.boot_completed=1`，FBE、VINTF 全 GOOD），但显示走 SwiftShader 软件渲染，面板 DRM、音频路由、蓝牙/WiFi 等硬件驱动尚未在 5.10 下启用，不能作为日常系统使用。
+> - Linux 5.10 + Android 12 GSI 已在真机启动并显示桌面（2026-12-20，`sys.boot_completed=1`，FBE、VINTF 全 GOOD），已接通 AGDSP、WiFi、蓝牙与 legacy audio HAL；显示仍走 SwiftShader 软件渲染，真实面板 DRM/DSI 调试未完成。**5.10 移植已暂停，设备当前已恢复原厂 Android 9 与备份 userdata**，5.10 镜像与配置保留在备份目录（见 `realdevice/RESUME.md`），暂不能作为日常系统使用。
 > - 真机刷入本项目的 boot / DTB / GSI / 内核模块存在变砖、无法开机、数据丢失或失去原有功能的风险，操作前必须完整备份分区并确认能通过 FDL2 恢复。
 > - 仓库是个人学习与研究记录，不提供任何明示或暗示的担保；因使用本仓库内容造成的任何损失由使用者自行承担。
 > - 仓库不包含签名私钥、设备序列号、远程控制 token、原厂固件镜像和个人账号信息；构建/刷机前请自行准备密钥并核对设备分区。
@@ -23,7 +23,12 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 - 真机 UEFI 引导 5.10 内核到 Android 12 GSI 用户态：`sys.boot_completed=1`、`dev.bootcomplete=1`，`/data` f2fs FBE 加密挂载，`zygote64`/`zygote`/`surfaceflinger`/`system_server`/`com.android.systemui`/`com.android.launcher3` 存活，adb 在线，dmesg 无 Oops/panic（最终运行状态见 `qemu/README.md` 第三十轮）。
 - 最终内核（v38，`kernel-5.10` 分支 `w527-full32` 最新 commit `beb5128b4`，Image sha `da8f3ea4…`，cache-v38 sha `e4bd3fad…`，基线 `9536d991b`）：Trusty SGI 13 映射修复（GICv3 分配全部 16 个 SGI）、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复；v35 按 Android 12 FCM 6 补齐 GKI 内核配置（VINTF 全部 GOOD，不再弹「您的设备内部出现了问题」）；v36 平台 restart handler 避开卡死的 UEFI ResetSystem；v37/v38 reboot notifier 设置 RTC normal alarm +5s 并立即 sc27xx PMIC 断电，由 RTC alarm 重新上电完成真冷启动（`adb reboot` 连续两次验证通过）。
 - vendor 侧改造（真机持久化）：真实 FBE fstab（`/cache` 加 `nofail`）、`ro.vndk.version=32` + 精简 VINTF manifest、QEMU 图形/音频/健康 HAL（SwiftShader 软件渲染，`hwcomposer.qemu`/`gralloc.qemu`/`qemu-allocator`/mapper@3.0）、vdc wrapper 与 fsverity no-op、RPMB 字符设备路径兼容；`hwcomposer.qemu` 直接把 client target 写到真机 `/dev/graphics/fb0`（412x502，30fps），`w527-graphics.rc` 在 early-fs 解绑 fbcon，屏幕自动显示 Android 系统界面。
-- 已知遗留：显示为 SwiftShader 软件渲染到 EFI VGA（412x502，真实面板 DRM/DSI 驱动未启用），蓝牙/WiFi、音频路由等硬件驱动未在 5.10 启用（触摸 `hyn_ts`、传感器、按键、振动、充电驱动已 probe）；`com.android.bluetooth` 已禁用、`vendor.sprd.hardware.combined` 无硬件 crash loop（无碍启动）。5.10 内核改动已在本地分支提交，最新补丁见 `patches/kernel-5.10.patch`。
+- 2026-12-20 追加（内核 `de1f12b33` / `d7bc55020` / `369ba7a2c`）：
+  - AGDSP 开机自启（`w527-agdsp-boot.sh` 从 `l_agdsp` 分区写 sysfs，AGCP 唤醒超时重试），`/dev/audio_pipe_effect` PCM 通路可用。
+  - WCN WiFi/BT：`sprdwl_ng.ko`/`sprdbt_tty.ko` 模块开机加载，VINTF 补 `bluetooth@1.0`、`wifi.supplicant@1.1`，`wpa_supplicant` patchelf 加 `libw527_builtins.so`；`cmd wifi` 扫描与蓝牙 ON 正常。
+  - 64 位 legacy audio HAL（`realdevice/vendor-tools/w527_audio_hal/`），`boot_completed` 后 bind mount 切换至 legacy 封装并重启 `vendor.audio-hal`；AudioTrack 播放有 pipe/SIPC 回执，听感未验证。
+  - 显示：修 `of_drm_find_panel()` 5.10 `ERR_PTR` 误判 panic 与 `sprd_mcu_poweron_cammot` regulator ERR_PTR；`sprd_drm.bringup=1` 注册 master 成功（`/dev/dri/card0`、`card0-DSI-1`，408x502@62Hz）；`SETCRTC` 触发 modeset 时仍 panic 在 `sprd_i2c_isr`（未修）。
+- 已知遗留：真实面板 DRM/DSI 未完成（modeset 的 I2C ISR 崩溃待修）；audio HAL 听感未验证。内核最新补丁见 `patches/kernel-5.10.patch`，真机配置与恢复流程见 `realdevice/RESUME.md`。
 
 进行中（主机侧已补齐，真机硬件待验证）：
 
@@ -46,6 +51,7 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 | 想看什么 | 看哪里 |
 | --- | --- |
 | 5.10 移植进展、QEMU 验证、已知问题 | [qemu/README.md](qemu/README.md) |
+| 真机 5.10 状态、配置与恢复手册 | [realdevice/RESUME.md](realdevice/RESUME.md)、[realdevice/README.md](realdevice/README.md) |
 | 原厂 4.14 与 5.10 boot 的启动/驱动对账 | [boot-5.10-audit.md](boot-5.10-audit.md) |
 | 4.14 → 5.10 API 适配与驱动清单 | [PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md)、[drivers-inventory.md](drivers-inventory.md) |
 | 原厂 4.14 驱动/ vendor 模块与 5.10 驱动对账 | [drivers-5.10-audit.md](drivers-5.10-audit.md) |

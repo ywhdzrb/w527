@@ -79,3 +79,7 @@
 *.pdf
 __pycache__/
 autodebug/reports/
+realdevice/vendor-tools/w527_audio_hal/audio.primary.uws6152_1h10_go.so
+
+# 本地详细笔记（不入库）
+/realdevice/*.local.md
