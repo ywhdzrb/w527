@@ -103,3 +103,37 @@ GPU 驱动源码位于 `gpu-rogue/driver/`，固件与预编译产物不入库�
 
 - 不改 `uboot` / `trustos` / `sml`（DHTB 签名，没有私钥，改一字节就不开机）
 - 动 boot 或内核前先备份 userdata 和原厂分区；真机操作先确认 FDL2 恢复链路可用
+
+## 外部仓库与子模块
+
+外部引用的仓库都作为 git 子模块挂在 `submodules/` 下（按需 `git submodule update --init --depth 1 <path>`）。**只有需要改代码的仓库才 fork 到本人名下**（4.14 内核 `android_uws6152_4.14.98` 与 ReSukiSU `BakaSU`），其余一律直接引用上游：
+
+| 子模块 | 来源 | 说明 |
+| --- | --- | --- |
+| `submodules/android_uws6152_4.14.98` | fork（上游 `ZeroDreamCat`） | 4.14 日常内核，改动见 `patches/kernel-4.14.patch` |
+| `submodules/BakaSU` | fork（上游 `ReSukiSU/ReSukiSU`） | KernelSU（supercall 适配） |
+| `submodules/w527-universal-kernel` | `kaliroko/w527-universal-kernel` | 4.14 参考树 |
+| `submodules/kernel_common` | `aosp-mirror/kernel_common`（`android13-5.10`） | 5.10 移植基线 `9536d991b` |
+| `submodules/susfs4ksu` | `gitlab.com/simonpunk/susfs4ksu` | SUSFS 补丁 |
+| `submodules/sprd_bsp_modules` | `copslock/sprd_bsp_modules` | PowerVR DDK 基线 |
+| `submodules/ge8300-drivers` | `knulli-cfw/ge8300-drivers` | GE8300 固件 |
+| `submodules/platform_bionic` | `aosp-mirror/platform_bionic` | bionic 头文件参考 |
+| `submodules/android_external_fec` | `khadas/android_external_fec` | external/fec 源码 |
+| `submodules/android_external_avb` | `LineageOS/android_external_avb` | avbtool |
+| `submodules/Magisk` | `topjohnwu/Magisk`（v26.4） | 旧 Magisk 路线参考 |
+| `submodules/KernelSU` | `tiann/KernelSU` | KernelSU 上游 |
+| `submodules/LSPosed` | `LSPosed/LSPosed`（v1.9.2） | 旧 LSPosed |
+| `submodules/Riru` | `RikkaApps/Riru` | 旧 Riru |
+| `submodules/ZygiskNext` | `Dr-TSNG/ZygiskNext`（v1.5.3） | 模块注入 |
+| `submodules/Vector` | `JingMatrix/Vector`（v2.2） | Xposed 模块框架 |
+| `submodules/PlayIntegrityFork` | `osm0sis/PlayIntegrityFork` | susfs 模块脚本引用 |
+| `submodules/bindhosts` | `bindhosts/bindhosts` | 脚本引用 |
+| `submodules/CVE-2022-38694_unlock_bootloader` | `TomKing062` | Unisoc BROM/解锁研究 |
+| `submodules/CVE-2022-38691_38692` | `TomKing062` | 持久化签名绕过 |
+| `submodules/action_big_resign_with_magisk` | `TomKing062` | 重签 vbmeta/boot |
+| `submodules/spreadtrum_flash` | `TomKing062` | 下载模式工具 |
+| `submodules/spd_dump` | `CE1CECL/spd_dump` | BROM 工具源码 |
+| `submodules/action_spd_dump_it` | `TomKing062` | spd_dump 构建 |
+| `submodules/ClashMetaForAndroid` | `MetaCubeX/ClashMetaForAndroid` | CMFA 代理 |
+| `submodules/FlClash` | `concord-net/FlClash` | FlClash 代理 |
+| `submodules/kali-nethunter` | `offensive-security/kali-nethunter` | NetHunter |
