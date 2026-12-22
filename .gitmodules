@@ -2,34 +2,85 @@
 	path = submodules/android_uws6152_4.14.98
 	url = https://github.com/ywhdzrb/android_uws6152_4.14.98.git
 	branch = test
-[submodule "submodules/w527-universal-kernel"]
-	path = submodules/w527-universal-kernel
-	url = https://github.com/ywhdzrb/w527-universal-kernel.git
-	branch = main
 [submodule "submodules/BakaSU"]
 	path = submodules/BakaSU
 	url = https://github.com/ywhdzrb/BakaSU.git
 	branch = main
+[submodule "submodules/w527-universal-kernel"]
+	path = submodules/w527-universal-kernel
+	url = https://github.com/kaliroko/w527-universal-kernel.git
+	branch = main
 [submodule "submodules/kernel_common"]
 	path = submodules/kernel_common
-	url = https://github.com/ywhdzrb/kernel_common.git
+	url = https://github.com/aosp-mirror/kernel_common.git
 	branch = android13-5.10
+[submodule "submodules/susfs4ksu"]
+	path = submodules/susfs4ksu
+	url = https://gitlab.com/simonpunk/susfs4ksu.git
 [submodule "submodules/sprd_bsp_modules"]
 	path = submodules/sprd_bsp_modules
-	url = https://github.com/ywhdzrb/sprd_bsp_modules.git
+	url = https://github.com/copslock/sprd_bsp_modules.git
 [submodule "submodules/ge8300-drivers"]
 	path = submodules/ge8300-drivers
-	url = https://github.com/ywhdzrb/ge8300-drivers.git
+	url = https://github.com/knulli-cfw/ge8300-drivers.git
 [submodule "submodules/platform_bionic"]
 	path = submodules/platform_bionic
-	url = https://github.com/ywhdzrb/platform_bionic.git
+	url = https://github.com/aosp-mirror/platform_bionic.git
 [submodule "submodules/android_external_fec"]
 	path = submodules/android_external_fec
-	url = https://github.com/ywhdzrb/android_external_fec.git
+	url = https://github.com/khadas/android_external_fec.git
 [submodule "submodules/android_external_avb"]
 	path = submodules/android_external_avb
-	url = https://github.com/ywhdzrb/android_external_avb.git
+	url = https://github.com/LineageOS/android_external_avb.git
 [submodule "submodules/Magisk"]
 	path = submodules/Magisk
-	url = https://github.com/ywhdzrb/Magisk.git
+	url = https://github.com/topjohnwu/Magisk.git
 	branch = master
+[submodule "submodules/KernelSU"]
+	path = submodules/KernelSU
+	url = https://github.com/tiann/KernelSU.git
+[submodule "submodules/LSPosed"]
+	path = submodules/LSPosed
+	url = https://github.com/LSPosed/LSPosed.git
+[submodule "submodules/Riru"]
+	path = submodules/Riru
+	url = https://github.com/RikkaApps/Riru.git
+[submodule "submodules/ZygiskNext"]
+	path = submodules/ZygiskNext
+	url = https://github.com/Dr-TSNG/ZygiskNext.git
+[submodule "submodules/Vector"]
+	path = submodules/Vector
+	url = https://github.com/JingMatrix/Vector.git
+[submodule "submodules/PlayIntegrityFork"]
+	path = submodules/PlayIntegrityFork
+	url = https://github.com/osm0sis/PlayIntegrityFork.git
+[submodule "submodules/bindhosts"]
+	path = submodules/bindhosts
+	url = https://github.com/bindhosts/bindhosts.git
+[submodule "submodules/CVE-2022-38694_unlock_bootloader"]
+	path = submodules/CVE-2022-38694_unlock_bootloader
+	url = https://github.com/TomKing062/CVE-2022-38694_unlock_bootloader.git
+[submodule "submodules/CVE-2022-38691_38692"]
+	path = submodules/CVE-2022-38691_38692
+	url = https://github.com/TomKing062/CVE-2022-38691_38692.git
+[submodule "submodules/action_big_resign_with_magisk"]
+	path = submodules/action_big_resign_with_magisk
+	url = https://github.com/TomKing062/action_big_resign_with_magisk.git
+[submodule "submodules/spreadtrum_flash"]
+	path = submodules/spreadtrum_flash
+	url = https://github.com/TomKing062/spreadtrum_flash.git
+[submodule "submodules/spd_dump"]
+	path = submodules/spd_dump
+	url = https://github.com/CE1CECL/spd_dump.git
+[submodule "submodules/action_spd_dump_it"]
+	path = submodules/action_spd_dump_it
+	url = https://github.com/TomKing062/action_spd_dump_it.git
+[submodule "submodules/ClashMetaForAndroid"]
+	path = submodules/ClashMetaForAndroid
+	url = https://github.com/MetaCubeX/ClashMetaForAndroid.git
+[submodule "submodules/FlClash"]
+	path = submodules/FlClash
+	url = https://github.com/concord-net/FlClash.git
+[submodule "submodules/kali-nethunter"]
+	path = submodules/kali-nethunter
+	url = https://github.com/offensive-security/kali-nethunter.git
