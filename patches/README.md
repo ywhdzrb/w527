@@ -4,7 +4,7 @@
 
 ## 4.14 日常内核（zdc-kernel）
 
-`kernel-4.14.patch` 是当前日常系统 `4.14.98-ywhdzrb`（#81）相对上游 ZeroDreamCat 树的全部改动（64 个文件，2.5 MB），对应 `.config` 为 `config-4.14`：
+`kernel-4.14.patch` 是当前日常系统 `4.14.98-ywhdzrb`（#82，fork 分支 `test` 最新 commit `4127fc52c`）相对上游 ZeroDreamCat 树的全部改动（68 个文件，2.5 MB），对应 `.config` 为 `config-4.14`：
 
 - ReSukiSU（KernelSU）手动 hook 集成（`CONFIG_KSU_MANUAL_HOOK*`）；`KernelSU` 子模块指向 ReSukiSU `239e1e88`，补丁尾部附 2 个 supercall 适配改动
 - 内核名 `4.14.98-ywhdzrb`（`EXTRAVERSION` 清空 + `CONFIG_LOCALVERSION`）
@@ -13,6 +13,7 @@
 - `fs/f2fs/super.c`、`fs/ext4/super.c` 接受并忽略 `inlinecrypt` 挂载选项（否则 vold 会把 /data 当损坏格式化）
 - `drivers/gpu/drm/sprd/sprd_panel.c` 背光在 bootloader 已点亮面板时也生效；`scripts/dtc/Makefile` 链接修正
 - 2026-12-22：`drivers/mmc/core/mmc.c` 禁用 eMMC cache（cache flush CMD6 超时会让 suspend 的 sync_filesystem 卡 ~30 秒，亮屏被 autosuspend_disable 阻塞）
+- 2026-12-23：`drivers/misc/sprdwcn/platform/{loopcheck,wcn_boot}.c`——loopcheck 超时先重试 3 次再 assert；`marlin_suspend/resume` 时 stop/start loopcheck（避免休眠期 CP2 睡下去导致 loopcheck 超时→assert→reset→`sprdwl_force_exit` 把 `sprdwl_ng` 永久打死、Wi‑Fi 失效）
 
 ### 基线与应用
 
