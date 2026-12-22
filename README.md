@@ -55,7 +55,7 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 | 原厂 4.14 与 5.10 boot 的启动/驱动对账 | [boot-5.10-audit.md](boot-5.10-audit.md) |
 | 4.14 → 5.10 API 适配与驱动清单 | [PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md)、[drivers-inventory.md](drivers-inventory.md) |
 | 原厂 4.14 驱动/ vendor 模块与 5.10 驱动对账 | [drivers-5.10-audit.md](drivers-5.10-audit.md) |
-| 5.10 内核改动补丁 | [patches/README.md](patches/README.md) |
+| 内核改动补丁（4.14 日常内核 / 5.10 移植） | [patches/README.md](patches/README.md) |
 | GPU 驱动源码与构建 | [gpu-rogue/README.md](gpu-rogue/README.md) |
 | 完整经历、踩坑、教训 | [fw-re/docs/journey.md](fw-re/docs/journey.md) |
 | 系统定制（内核名/开机/关机/第一屏/F9） | [CUSTOMIZATION.md](CUSTOMIZATION.md) |
@@ -71,7 +71,7 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 fw-re/            固件逆向文档与构建/恢复脚本
   docs/           分区表、签名、引导链、驱动、自建系统、全程记录
   tools/          make_boot / make_dtb_p31 / make_vendor_510 / sign_system / restore_* 等
-patches/          5.10 内核改动补丁与说明
+patches/          4.14（zdc-kernel）与 5.10 内核改动补丁、.config 与说明
 gpu-rogue/        PowerVR Rogue DDK 1.11@5471373 源码与 5.10 构建脚本
 qemu/             QEMU virt + Android 12 GSI 验证环境、HAL 源码、配置与 README
 5.10-archive/     5.10 移植过程存档与调试记录

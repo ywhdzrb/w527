@@ -1,4 +1,40 @@
-# 5.10 内核移植补丁
+# 内核补丁
+
+本目录保存两套内核的完整改动补丁：`kernel-4.14.patch`（日常系统 4.14 自定义内核 zdc-kernel，见下）与 `kernel-5.10.patch`（5.10 + Android 12 GSI 移植，见后文）。
+
+## 4.14 日常内核（zdc-kernel）
+
+`kernel-4.14.patch` 是当前日常系统 `4.14.98-ywhdzrb`（#81）相对上游 ZeroDreamCat 树的全部改动（64 个文件，2.5 MB），对应 `.config` 为 `config-4.14`：
+
+- ReSukiSU（KernelSU）手动 hook 集成（`CONFIG_KSU_MANUAL_HOOK*`）；`KernelSU` 子模块指向 ReSukiSU `239e1e88`，补丁尾部附 2 个 supercall 适配改动
+- 内核名 `4.14.98-ywhdzrb`（`EXTRAVERSION` 清空 + `CONFIG_LOCALVERSION`）
+- 缺失驱动补回：hyn 新架构触摸驱动（替换原 hynitron）、`as1509` 霍尔、`da217` 加速度/计步重写、`hx3918` 心率血氧、`dw_hyn`、`madev` 指纹 SPI、`map_user`、`bigfill`、`psdump`
+- 原厂 vendor 模块 ABI 对齐：`include/misc/wcn_bus.h`（`mchn_ops_t` 字段顺序、`sprdwcn_bus_ops.get_bus_status` 移到末尾）
+- `fs/f2fs/super.c`、`fs/ext4/super.c` 接受并忽略 `inlinecrypt` 挂载选项（否则 vold 会把 /data 当损坏格式化）
+- `drivers/gpu/drm/sprd/sprd_panel.c` 背光在 bootloader 已点亮面板时也生效；`scripts/dtc/Makefile` 链接修正
+- 2026-12-22：`drivers/mmc/core/mmc.c` 禁用 eMMC cache（cache flush CMD6 超时会让 suspend 的 sync_filesystem 卡 ~30 秒，亮屏被 autosuspend_disable 阻塞）
+
+### 基线与应用
+
+- 仓库：`https://github.com/ZeroDreamCat/android_uws6152_4.14.98.git`（分支 `test`）
+- 基线提交：`f2b04c419a479e3ebf6a82bad60ca7bde375c952`
+- 子模块 `KernelSU`：`https://github.com/ReSukiSU/ReSukiSU.git` @ `239e1e8871b8fcd51a6e5b3002e0ba522fdd99fb`
+
+```bash
+git clone https://github.com/ZeroDreamCat/android_uws6152_4.14.98.git zdc-kernel
+cd zdc-kernel
+git checkout f2b04c419a479e3ebf6a82bad60ca7bde375c952
+git submodule update --init --recursive
+(cd KernelSU && git checkout 239e1e8871b8fcd51a6e5b3002e0ba522fdd99fb)
+git apply ../patches/kernel-4.14.patch
+cp ../patches/config-4.14 .config
+export PATH=$HOME/ldwj/toolchains/aarch64-linux-android-4.9/bin:$PATH
+export KBUILD_BUILD_USER=ywhdzrb KBUILD_BUILD_HOST=arch
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-android- -j16 Image
+bash fw-re/tools/make_boot.sh arch/arm64/boot/Image root/images/boot-root-414-81.img
+```
+
+## 5.10 内核移植补丁
 
 `kernel-5.10.patch` 是相对 AOSP common `android13-5.10` 基线的完整改动补丁（16 MB，1119 个文件，含二进制 firmware/regulatory.db；含 5.10 MUSB 展讯移植、boot-5.10-audit 修复、full28 驱动补齐、full29 PMIC/ADI 等变体修复、full30 剩余驱动/软件缺口补齐、full31 遗留清零、full32 深度审计修复，以及 2026-12-20 真机首次启动修复：GICv3 16 SGI / Trusty IPI 13 映射、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复、`machine_restart()` 优先走平台 restart handler、RTC normal alarm + sc27xx PMIC poweroff 冷重启），包含新增的展讯 BSP 驱动与 5.10 API 适配。真机最终内核 `.config` 见 `realdevice/kernel-5.10.config`，不包含在补丁内。
 
