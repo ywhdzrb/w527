@@ -71081,10 +71081,10 @@ index 000000000..ac1691acd
 +#endif
 diff --git a/drivers/gpu/drm/sprd/sprd_dsi.c b/drivers/gpu/drm/sprd/sprd_dsi.c
 new file mode 100644
-index 000000000..cf96a8afd
+index 000000000..1d8140b4a
 --- /dev/null
 +++ b/drivers/gpu/drm/sprd/sprd_dsi.c
-@@ -0,0 +1,740 @@
+@@ -0,0 +1,734 @@
 +/*
 + *Copyright (C) 2018 Spreadtrum Communications Inc.
 + *
@@ -71161,7 +71161,6 @@ index 000000000..cf96a8afd
 +{
 +	struct sprd_dsi *dsi = encoder_to_dsi(encoder);
 +	struct sprd_dpu *dpu = crtc_to_dpu(encoder->crtc);
-+	static bool is_enabled = true;
 +
 +	DRM_INFO("%s()\n", __func__);
 +
@@ -71171,11 +71170,6 @@ index 000000000..cf96a8afd
 +		return;
 +
 +	pm_runtime_get_sync(dsi->dev.parent);
-+
-+	if (is_enabled) {
-+		is_enabled = false;
-+		return;
-+	}
 +
 +	sprd_dsi_resume(dsi);
 +	sprd_dphy_resume(dsi->phy);
@@ -76308,11 +76302,812 @@ index 36dc8038b..9f0d59e3d 100644
  	{ /* sentinel */ }
  };
  MODULE_DEVICE_TABLE(of, sprd_hwspinlock_of_match);
+diff --git a/drivers/i2c/busses/Kconfig b/drivers/i2c/busses/Kconfig
+index ea474b16e..cac05a209 100644
+--- a/drivers/i2c/busses/Kconfig
++++ b/drivers/i2c/busses/Kconfig
+@@ -1017,6 +1017,14 @@ config I2C_SPRD
+ 	  If you say yes to this option, support will be included for the
+ 	  Spreadtrum I2C interface.
+ 
++config I2C_SPRD_HW
++	tristate "SPRD I2C Driver (New I2C IP r9p0 support hw channel mode)"
++	depends on I2C=y && (ARCH_SPRD || COMPILE_TEST)
++	help
++	  Support for the Spreadtrum I2C controller. This driver only
++	  supports I2C IP version after R9P0 (hardware channel mode).
++	  If built as a module, it will be called i2c-sprd-hw.
++
+ config I2C_ST
+ 	tristate "STMicroelectronics SSC I2C support"
+ 	depends on ARCH_STI || COMPILE_TEST
+diff --git a/drivers/i2c/busses/Makefile b/drivers/i2c/busses/Makefile
+index 683c49fac..b4014c763 100644
+--- a/drivers/i2c/busses/Makefile
++++ b/drivers/i2c/busses/Makefile
+@@ -101,6 +101,7 @@ obj-$(CONFIG_I2C_SH_MOBILE)	+= i2c-sh_mobile.o
+ obj-$(CONFIG_I2C_SIMTEC)	+= i2c-simtec.o
+ obj-$(CONFIG_I2C_SIRF)		+= i2c-sirf.o
+ obj-$(CONFIG_I2C_SPRD)		+= i2c-sprd.o
++obj-$(CONFIG_I2C_SPRD_HW)	+= i2c-sprd-hw.o
+ obj-$(CONFIG_I2C_ST)		+= i2c-st.o
+ obj-$(CONFIG_I2C_STM32F4)	+= i2c-stm32f4.o
+ i2c-stm32f7-drv-objs := i2c-stm32f7.o i2c-stm32.o
+diff --git a/drivers/i2c/busses/i2c-sprd-hw.c b/drivers/i2c/busses/i2c-sprd-hw.c
+new file mode 100644
+index 000000000..4661444e6
+--- /dev/null
++++ b/drivers/i2c/busses/i2c-sprd-hw.c
+@@ -0,0 +1,642 @@
++/*
++ * Copyright (C) 2018 Spreadtrum Communications Inc.
++ *
++ * SPDX-License-Identifier: GPL-2.0
++ */
++
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/err.h>
++#include <linux/io.h>
++#include <linux/i2c.h>
++#include <linux/init.h>
++#include <linux/interrupt.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_device.h>
++#include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
++#include <linux/slab.h>
++#include <linux/iopoll.h>
++
++#define I2C_CTL			0x000
++#define I2C_STATUS		0x014
++#define ADDR_DVD0		0x020
++#define ADDR_DVD1		0x024
++#define ADDR_STA0_DVD		0x028
++#define ADDR_RST		0x02c
++
++#define HW_CTL			0x030
++#define HW_CHNL_PRIL		0x034
++#define HW_CHNL_PRIH		0x038
++#define CHNL_EN0		0x060
++#define CHNL_EN1		0x064
++#define ARM_CMD_WR		0x134
++#define ARM_DAT_WR		0x138
++#define ARM_RD_CMD		0x13c
++#define ARM_RD_DATA		0x140
++#define ARM_DEBUG0		0x144
++#define ARM_DEBUG1		0x148
++#define HW_RST			0x14c
++
++/* I2C_CTL */
++#define I2C_DVD_OPT		BIT(8)
++#define I2C_OUT_OPT		BIT(7)
++#define I2C_TRIM_OPT		BIT(6)
++#define I2C_HS_MODE		BIT(4)
++#define I2C_MODE		BIT(3)
++#define I2C_EN			BIT(2)
++#define I2C_INT_EN		BIT(1)
++#define I2C_START		BIT(0)
++
++/* I2C_STATUS */
++#define I2C_INT			BIT(2)
++#define I2C_RX_ACK		BIT(1)
++#define I2C_BUSY		BIT(0)
++
++/* ADDR_RST */
++#define I2C_RST			BIT(0)
++
++/* timeout (ms) for pm runtime autosuspend */
++#define SPRD_I2C_PM_TIMEOUT	1000
++
++/* HW_CTL */
++#define HW_CTL_VALUE		0x30
++#define PRIL_HIGH_APB		0x24
++
++/* ARM_CMD_WR */
++#define REG_ADDR_OFFSET		2
++#define SLAVE_ADDR_OFFSET	10
++#define ARM_RD_CMD_BUSY		BIT(31)
++
++/* ARM_DEBUG1 */
++#define CHNL_PENDING		BIT(6)
++#define CHNL_SEL		GENMASK(4, 0)
++#define TIMIMG_MAST_L		GENMASK(15, 0)
++#define TIMIMG_MAST_H		GENMASK(31, 16)
++#define CHNL_WRITE		0
++#define CHNL_READ		1
++
++#define I2C_TIMEOUT		1000	/* ms */
++/* Absolutely safe for status update at 100 kHz I2C: */
++#define I2C_WAIT		200
++
++/* Absolutely safe for wait pending update at 100kHz */
++#define I2C_100K_WRITE_WAIT	1500	/* us */
++
++/* Absolutely safe for wait pending update at 400kHz */
++#define I2C_400K_WRITE_WAIT	1000	/* us */
++
++/* Absolutely safe for wait pending update at 1MHz */
++#define I2C_1M_WRITE_WAIT	600	/* us */
++
++/* Absolutely safe for wait pending update at 3.4MHz */
++#define I2C_3M4_WRITE_WAIT	200	/* us */
++
++/* i2c default source clock */
++#define I2C_SOURCE_CLK_26M	26000000
++
++/* For 100KHz speed */
++#define I2C_CLK_100K	100000
++
++/* For 400KHz speed */
++#define I2C_CLK_400K	400000
++
++/* For 3.4MHz speed */
++#define I2C_CLK_3M4	3400000
++
++/* For 1MHz speed */
++#define I2C_CLK_1M	1000000
++
++/* For 3.4MHz clock adjustment */
++#define I2C_CLK_3M4_HIGH_ADJUST	1
++#define I2C_CLK_3M4_LOW_ADJUST	1
++
++/* i2c data structure */
++struct sprd_i2c_hw {
++	struct i2c_msg *msg;
++	struct i2c_adapter adap;
++	struct device *dev;
++	void __iomem *base;
++	struct clk *clk;
++	struct clk *clk_hw;
++	u32 src_clk;
++	int irq;
++	u32 bus_freq;
++	u8 *buf;
++	u32 count;
++	u32 write_wait_time;
++};
++
++static void sprd_i2c_hw_dump_reg(struct sprd_i2c_hw *i2c_dev)
++{
++	dev_err(&i2c_dev->adap.dev,
++		": ======dump i2c-%d reg=======\n", i2c_dev->adap.nr);
++	dev_err(&i2c_dev->adap.dev, ": I2C_CTRL:0x%x\n",
++		readl(i2c_dev->base + I2C_CTL));
++	dev_err(&i2c_dev->adap.dev, ": I2C_STATUS:0x%x\n",
++		readl(i2c_dev->base + I2C_STATUS));
++	dev_err(&i2c_dev->adap.dev, ": ADDR_DVD0:0x%x\n",
++		readl(i2c_dev->base + ADDR_DVD0));
++	dev_err(&i2c_dev->adap.dev, ": ADDR_DVD1:0x%x\n",
++		readl(i2c_dev->base + ADDR_DVD1));
++	dev_err(&i2c_dev->adap.dev, ": ADDR_STA0_DVD:0x%x\n",
++		readl(i2c_dev->base + ADDR_STA0_DVD));
++	dev_err(&i2c_dev->adap.dev, ": HW_CTL:0x%x\n",
++		readl(i2c_dev->base + HW_CTL));
++	dev_err(&i2c_dev->adap.dev, ": HW_CHNL_PRIL:0x%x\n",
++		readl(i2c_dev->base + HW_CHNL_PRIL));
++	dev_err(&i2c_dev->adap.dev, ": CHNL_EN0:0x%x\n",
++		readl(i2c_dev->base + CHNL_EN0));
++	dev_err(&i2c_dev->adap.dev, ": ARM_CMD_WR:0x%x\n",
++		readl(i2c_dev->base + ARM_CMD_WR));
++	dev_err(&i2c_dev->adap.dev, ": ARM_DAT_WR:0x%x\n",
++		readl(i2c_dev->base + ARM_DAT_WR));
++	dev_err(&i2c_dev->adap.dev, ": ARM_RD_CMD:0x%x\n",
++		readl(i2c_dev->base + ARM_RD_CMD));
++	dev_err(&i2c_dev->adap.dev, ": ARM_DEBUG0:0x%x\n",
++		readl(i2c_dev->base + ARM_DEBUG0));
++	dev_err(&i2c_dev->adap.dev, ": ARM_DEBUG1:0x%x\n",
++		readl(i2c_dev->base + ARM_DEBUG1));
++}
++
++static void sprd_i2c_hw_reset_fifo(struct sprd_i2c_hw *i2c_dev)
++{
++	writel(I2C_RST, i2c_dev->base + ADDR_RST);
++}
++
++static int sprd_i2c_hw_writebyte(struct sprd_i2c_hw *i2c_dev, u8 *buf, u32 len)
++{
++	u32 tmp, status;
++
++	/* only support 2 bytes, 1:reg address; 2:reg data. */
++	tmp = i2c_dev->msg->addr << SLAVE_ADDR_OFFSET |
++		buf[0] << REG_ADDR_OFFSET;
++
++	/* len: 2 write operation, len:1 read operation */
++	if (len == 2) {
++		writel(tmp, i2c_dev->base + ARM_CMD_WR);
++		writel(buf[1], i2c_dev->base + ARM_DAT_WR);
++	} else {
++		writel(tmp, i2c_dev->base + ARM_RD_CMD);
++		return 0;
++	}
++
++	/* waitting for write finish */
++	usleep_range(i2c_dev->write_wait_time, i2c_dev->write_wait_time + 50);
++
++	tmp = readl(i2c_dev->base + ARM_DEBUG1);
++	if (!(tmp & CHNL_PENDING))
++		return 0;
++
++	status = readl(i2c_dev->base + I2C_STATUS);
++	if (status & I2C_RX_ACK)  {
++		if ((tmp & CHNL_SEL) == CHNL_WRITE)
++			dev_err(&i2c_dev->adap.dev, "no ack error!\n");
++		else
++			dev_err(&i2c_dev->adap.dev, "hw channel no ack error!\n");
++
++		sprd_i2c_hw_dump_reg(i2c_dev);
++		return -EIO;
++	}
++
++	if ((tmp & CHNL_SEL) == CHNL_WRITE) {
++		dev_err(&i2c_dev->adap.dev, "bus error!\n");
++		sprd_i2c_hw_dump_reg(i2c_dev);
++		sprd_i2c_hw_reset_fifo(i2c_dev);
++		return -EIO;
++	}
++
++
++	return 0;
++}
++
++static void sprd_i2c_hw_chnl_priority(struct sprd_i2c_hw *i2c_dev)
++{
++	writel(PRIL_HIGH_APB, i2c_dev->base + HW_CHNL_PRIL);
++}
++
++static void sprd_i2c_hw_clear_ack(struct sprd_i2c_hw *i2c_dev)
++{
++	u32 tmp = readl(i2c_dev->base + I2C_STATUS);
++
++	if (tmp & I2C_RX_ACK)  {
++		dev_err(&i2c_dev->adap.dev, "no ack error!\n");
++		sprd_i2c_hw_reset_fifo(i2c_dev);
++		writel(tmp & ~I2C_RX_ACK, i2c_dev->base + I2C_STATUS);
++	}
++}
++
++static int sprd_i2c_hw_check_noack(struct sprd_i2c_hw *i2c_dev)
++{
++	u32 tmp = readl(i2c_dev->base + I2C_STATUS);
++
++	if (tmp & I2C_RX_ACK) {
++		dev_warn(&i2c_dev->adap.dev,
++			 "i2c report last time: no ack error!\n");
++		sprd_i2c_hw_dump_reg(i2c_dev);
++		writel(tmp & ~I2C_RX_ACK, i2c_dev->base + I2C_STATUS);
++		sprd_i2c_hw_reset_fifo(i2c_dev);
++
++		return -EIO;
++	}
++
++	return 0;
++}
++
++static int sprd_i2c_hw_readbyte(struct sprd_i2c_hw *i2c_dev, u8 *buf, u32 len)
++{
++	int data, i, err;
++
++	for (i = 0; i < len; i++) {
++		err = readl_poll_timeout_atomic(i2c_dev->base + ARM_RD_DATA,
++						data,
++						!(data & ARM_RD_CMD_BUSY),
++						I2C_WAIT, I2C_TIMEOUT);
++		if (err) {
++			dev_err(&i2c_dev->adap.dev,
++				"Timed out for reading data=0x%04x\n",
++				data);
++			sprd_i2c_hw_dump_reg(i2c_dev);
++			return  -ETIMEDOUT;
++		}
++
++		buf[i] = data;
++	}
++
++	return 0;
++}
++
++static int sprd_i2c_hw_handle_msg(struct i2c_adapter *i2c_adap,
++				  struct i2c_msg *pmsg)
++{
++	struct sprd_i2c_hw *i2c_dev = i2c_adap->algo_data;
++	int ret;
++
++	i2c_dev->msg = pmsg;
++	i2c_dev->buf = pmsg->buf;
++	i2c_dev->count = pmsg->len;
++
++	ret = sprd_i2c_hw_check_noack(i2c_dev);
++	if (ret)
++		return ret;
++
++	if (i2c_dev->count > 2) {
++		dev_err(&i2c_dev->adap.dev,
++			"i2c report: only support 1 byte transfer, bytes=%d !!!\n",
++			i2c_dev->count);
++		return -EINVAL;
++	}
++
++	if (pmsg->flags & I2C_M_RD)
++		ret = sprd_i2c_hw_readbyte(i2c_dev, i2c_dev->buf,
++						i2c_dev->count);
++	else
++		ret = sprd_i2c_hw_writebyte(i2c_dev, i2c_dev->buf,
++						i2c_dev->count);
++
++	/* Transmission is done and clear ack */
++	sprd_i2c_hw_clear_ack(i2c_dev);
++
++	return ret;
++}
++
++static int sprd_i2c_hw_master_xfer(struct i2c_adapter *i2c_adap,
++				   struct i2c_msg *msgs, int num)
++{
++	int im, ret;
++	struct sprd_i2c_hw *i2c_dev = i2c_adap->algo_data;
++
++	ret = pm_runtime_get_sync(i2c_dev->dev);
++	if (ret < 0)
++		return ret;
++
++	for (im = 0; ret >= 0 && im != num; im++) {
++		ret = sprd_i2c_hw_handle_msg(i2c_adap, &msgs[im]);
++		if (ret)
++			goto err_msg;
++	}
++
++err_msg:
++	pm_runtime_mark_last_busy(i2c_dev->dev);
++	pm_runtime_put_autosuspend(i2c_dev->dev);
++
++	return (ret >= 0) ? im : ret;
++}
++
++static u32 sprd_i2c_hw_func(struct i2c_adapter *adap)
++{
++	return I2C_FUNC_I2C | I2C_FUNC_SMBUS_EMUL;
++}
++
++static const struct i2c_algorithm sprd_i2c_hw_algo = {
++	.master_xfer = sprd_i2c_hw_master_xfer,
++	.functionality = sprd_i2c_hw_func,
++};
++
++static void  sprd_i2c_hw_set_clk(struct sprd_i2c_hw *i2c_dev, u32 freq)
++{
++	u32 apb_clk = i2c_dev->src_clk, high, low, div0, div1;
++	/*
++	 * From I2C databook, the prescale calculation formula:
++	 * prescale = freq_i2c / (4 * freq_scl) - 1;
++	 */
++	u32 i2c_dvd = apb_clk / (4 * freq) - 1;
++	/*
++	 * From I2C databook, the high period of SCL clock is recommended as
++	 * 40% (2/5), and the low period of SCL clock is recommended as 60%
++	 * (3/5), then the formula should be:
++	 * high = (prescale * 2 * 2) / 5
++	 * low = (prescale * 2 * 3) / 5
++	 *
++	 * For high spped mode, the SCL should be adjust after we get the
++	 * prescale, we should adjust the high period of SCL clock is recommended
++	 * more then 60ns, and the low period of SCL clock is recommended more
++	 * then 160ns, then the formula should be:
++	 * high = (((i2c_dvd -  I2C_CLK_3M4_HIGH_ADJUST) << 1) * 3) / 10;
++	 * low = (((i2c_dvd -  I2C_CLK_3M4_LOW_ADJUST) << 1) * 7) / 10;
++	 */
++	if (freq == I2C_CLK_3M4) {
++		high = (((i2c_dvd -  I2C_CLK_3M4_HIGH_ADJUST) << 1) * 3) / 10;
++		low = (((i2c_dvd -  I2C_CLK_3M4_LOW_ADJUST) << 1) * 7) / 10;
++	} else {
++		high = ((i2c_dvd << 1) * 2) / 5;
++		low = ((i2c_dvd << 1) * 3) / 5;
++	}
++
++	div0 = (high & TIMIMG_MAST_L) << 16 | (low & TIMIMG_MAST_L);
++	div1 =  (high & TIMIMG_MAST_H) | ((low & TIMIMG_MAST_H) >> 16);
++
++	writel(div0, i2c_dev->base + ADDR_DVD0);
++	writel(div1, i2c_dev->base + ADDR_DVD1);
++
++	/* Start hold timing = hold time(us) * source clock */
++	switch (freq) {
++	case I2C_CLK_3M4:
++		writel((18 * apb_clk) / 100000000, i2c_dev->base + ADDR_STA0_DVD);
++		i2c_dev->write_wait_time = I2C_3M4_WRITE_WAIT;
++		break;
++	case I2C_CLK_1M:
++		writel((8 * apb_clk) / 10000000, i2c_dev->base + ADDR_STA0_DVD);
++		i2c_dev->write_wait_time = I2C_1M_WRITE_WAIT;
++		break;
++	case I2C_CLK_400K:
++		writel((6 * apb_clk) / 10000000, i2c_dev->base + ADDR_STA0_DVD);
++		i2c_dev->write_wait_time = I2C_400K_WRITE_WAIT;
++		break;
++	case I2C_CLK_100K:
++		writel((4 * apb_clk) / 1000000, i2c_dev->base + ADDR_STA0_DVD);
++		i2c_dev->write_wait_time = I2C_100K_WRITE_WAIT;
++		break;
++	default:
++		dev_err(&i2c_dev->adap.dev, "Invalid bus freqence!");
++		break;
++	}
++}
++
++static void sprd_i2c_hw_enable(struct sprd_i2c_hw *i2c_dev)
++{
++	u32 tmp = I2C_DVD_OPT;
++
++	sprd_i2c_hw_clear_ack(i2c_dev);
++
++	writel(tmp, i2c_dev->base + I2C_CTL);
++	dev_dbg(&i2c_dev->adap.dev, "freq=%d\n", i2c_dev->bus_freq);
++
++	sprd_i2c_hw_set_clk(i2c_dev, i2c_dev->bus_freq);
++
++	tmp = readl(i2c_dev->base + I2C_CTL);
++	writel(tmp | I2C_EN | I2C_INT_EN, i2c_dev->base + I2C_CTL);
++	writel(HW_CTL_VALUE, i2c_dev->base + HW_CTL);
++}
++
++static int sprd_i2c_hw_clk_init(struct sprd_i2c_hw *i2c_dev)
++{
++	struct clk *clk_i2c, *clk_parent;
++
++	clk_i2c = devm_clk_get(i2c_dev->dev, "i2c");
++	if (IS_ERR(clk_i2c)) {
++		dev_warn(&i2c_dev->adap.dev,
++			 "i2c%d can't get the i2c clock\n",
++			 i2c_dev->adap.nr);
++		clk_i2c = NULL;
++	}
++
++	clk_parent = devm_clk_get(i2c_dev->dev, "source");
++	if (IS_ERR(clk_parent)) {
++		dev_warn(&i2c_dev->adap.dev,
++			 "i2c%d can't get the source clock\n",
++			 i2c_dev->adap.nr);
++		clk_parent = NULL;
++	}
++
++	if (!clk_set_parent(clk_i2c, clk_parent) && clk_i2c)
++		i2c_dev->src_clk = clk_get_rate(clk_i2c);
++	else
++		i2c_dev->src_clk = I2C_SOURCE_CLK_26M;
++
++	dev_dbg(&i2c_dev->adap.dev, "i2c%d set source clock is %d\n",
++		i2c_dev->adap.nr, i2c_dev->src_clk);
++
++	i2c_dev->clk = devm_clk_get(i2c_dev->dev, "enable");
++	if (IS_ERR(i2c_dev->clk)) {
++		dev_warn(&i2c_dev->adap.dev,
++			"i2c%d can't get the enable clock\n",
++			i2c_dev->adap.nr);
++		i2c_dev->clk = NULL;
++	}
++
++	i2c_dev->clk_hw = devm_clk_get(i2c_dev->dev, "clk_hw_i2c");
++	if (IS_ERR(i2c_dev->clk_hw)) {
++		dev_warn(&i2c_dev->adap.dev,
++			 "i2c%d can't get the clk_hw clock\n",
++			 i2c_dev->adap.nr);
++		i2c_dev->clk_hw = NULL;
++	}
++
++	return 0;
++}
++
++static int sprd_i2c_hw_probe(struct platform_device *pdev)
++{
++	int ret;
++	u32 prop;
++	struct sprd_i2c_hw *i2c_dev;
++	struct resource *res;
++	struct device_node *np = pdev->dev.of_node;
++
++	pdev->id = of_alias_get_id(np, "i2c");
++	if (pdev->id < 0)
++		return pdev->id;
++
++	i2c_dev = devm_kzalloc(&pdev->dev, sizeof(struct sprd_i2c_hw),
++			       GFP_KERNEL);
++	if (!i2c_dev)
++		return -ENOMEM;
++
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	i2c_dev->base = devm_ioremap_resource(&pdev->dev, res);
++	if (IS_ERR(i2c_dev->base))
++		return PTR_ERR(i2c_dev->base);
++
++	i2c_dev->irq = platform_get_irq(pdev, 0);
++	if (i2c_dev->irq < 0) {
++		dev_err(&pdev->dev, "failed to get irq resource\n");
++		return i2c_dev->irq;
++	}
++
++	i2c_set_adapdata(&i2c_dev->adap, i2c_dev);
++	snprintf(i2c_dev->adap.name, sizeof(i2c_dev->adap.name),
++		 "%s", "sprd-i2c-hw");
++
++	i2c_dev->bus_freq = 100000;
++	i2c_dev->adap.owner = THIS_MODULE;
++	i2c_dev->dev = &pdev->dev;
++	i2c_dev->adap.retries = 3;
++	i2c_dev->adap.algo = &sprd_i2c_hw_algo;
++	i2c_dev->adap.algo_data = i2c_dev;
++	i2c_dev->adap.dev.parent = &pdev->dev;
++	i2c_dev->adap.nr = pdev->id;
++	i2c_dev->adap.dev.of_node = pdev->dev.of_node;
++
++	if (!of_property_read_u32(pdev->dev.of_node, "clock-frequency", &prop))
++		i2c_dev->bus_freq = prop;
++
++	ret = sprd_i2c_hw_clk_init(i2c_dev);
++	if (ret)
++		return ret;
++
++	platform_set_drvdata(pdev, i2c_dev);
++
++	ret = clk_prepare_enable(i2c_dev->clk);
++	if (ret) {
++		dev_err(&pdev->dev, "failed to enable clk!\n");
++		return ret;
++	}
++
++	ret = clk_prepare_enable(i2c_dev->clk_hw);
++	if (ret) {
++		clk_disable_unprepare(i2c_dev->clk);
++		dev_err(&pdev->dev, "failed to enable clk_hw!\n");
++		return ret;
++	}
++
++	sprd_i2c_hw_enable(i2c_dev);
++	sprd_i2c_hw_chnl_priority(i2c_dev);
++
++	pm_runtime_set_autosuspend_delay(i2c_dev->dev, SPRD_I2C_PM_TIMEOUT);
++	pm_runtime_use_autosuspend(i2c_dev->dev);
++	pm_runtime_set_active(i2c_dev->dev);
++	pm_runtime_enable(i2c_dev->dev);
++
++	ret = pm_runtime_get_sync(i2c_dev->dev);
++	if (ret < 0) {
++		dev_err(&pdev->dev, "i2c%d pm runtime resume failed!\n",
++			pdev->id);
++		goto err_rpm_put;
++	}
++
++	ret = i2c_add_numbered_adapter(&i2c_dev->adap);
++	if (ret < 0) {
++		dev_err(&pdev->dev, "add_adapter failed!\n");
++		goto err_rpm_put;
++	}
++
++	pm_runtime_mark_last_busy(i2c_dev->dev);
++	pm_runtime_put_autosuspend(i2c_dev->dev);
++
++	return 0;
++
++err_rpm_put:
++	pm_runtime_put_noidle(i2c_dev->dev);
++	pm_runtime_disable(i2c_dev->dev);
++	clk_disable_unprepare(i2c_dev->clk_hw);
++	clk_disable_unprepare(i2c_dev->clk);
++	return ret;
++}
++
++static int sprd_i2c_hw_remove(struct platform_device *pdev)
++{
++	struct sprd_i2c_hw *i2c_dev = platform_get_drvdata(pdev);
++	int ret = pm_runtime_get_sync(i2c_dev->dev);
++
++	if (ret < 0)
++		return ret;
++
++	i2c_del_adapter(&i2c_dev->adap);
++	clk_disable_unprepare(i2c_dev->clk_hw);
++	clk_disable_unprepare(i2c_dev->clk);
++
++	pm_runtime_put_noidle(i2c_dev->dev);
++	pm_runtime_disable(i2c_dev->dev);
++	return 0;
++}
++
++static int __maybe_unused sprd_i2c_hw_suspend_noirq(struct device *pdev)
++{
++	return pm_runtime_force_suspend(pdev);
++}
++
++static int __maybe_unused sprd_i2c_hw_resume_noirq(struct device *pdev)
++{
++	return pm_runtime_force_resume(pdev);
++}
++
++static int __maybe_unused sprd_i2c_hw_runtime_suspend(struct device *pdev)
++{
++	struct sprd_i2c_hw *i2c_dev = dev_get_drvdata(pdev);
++
++	clk_disable_unprepare(i2c_dev->clk_hw);
++	clk_disable_unprepare(i2c_dev->clk);
++
++	return 0;
++}
++
++static int __maybe_unused sprd_i2c_hw_runtime_resume(struct device *pdev)
++{
++	struct sprd_i2c_hw *i2c_dev = dev_get_drvdata(pdev);
++	int ret = clk_prepare_enable(i2c_dev->clk);
++
++	if (ret) {
++		dev_err(pdev, "clk enable fail !!!\n");
++		return ret;
++	}
++
++	ret = clk_prepare_enable(i2c_dev->clk_hw);
++	if (ret) {
++		clk_disable_unprepare(i2c_dev->clk);
++		dev_err(pdev, "clk_hw enable fail !!!\n");
++		return ret;
++	}
++
++	return 0;
++}
++
++static const struct dev_pm_ops sprd_i2c_hw_pm_ops = {
++	SET_RUNTIME_PM_OPS(sprd_i2c_hw_runtime_suspend,
++			   sprd_i2c_hw_runtime_resume, NULL)
++
++	SET_NOIRQ_SYSTEM_SLEEP_PM_OPS(sprd_i2c_hw_suspend_noirq,
++				      sprd_i2c_hw_resume_noirq)
++};
++
++static const struct of_device_id sprd_i2c_hw_of_match[] = {
++	{ .compatible = "sprd,sharkl5-hw-i2c", },
++	{ .compatible = "sprd,roc1-hw-i2c", },
++	{ .compatible = "sprd,sharkl3-hw-i2c", },
++	{ .compatible = "sprd,orca-hw-i2c", },
++	{},
++};
++
++static struct platform_driver sprd_i2c_hw_driver = {
++	.probe = sprd_i2c_hw_probe,
++	.remove = sprd_i2c_hw_remove,
++	.driver = {
++		.name = "sprd-i2c-r9p0",
++		.of_match_table = sprd_i2c_hw_of_match,
++		.pm = &sprd_i2c_hw_pm_ops,
++	},
++};
++
++module_platform_driver(sprd_i2c_hw_driver);
 diff --git a/drivers/i2c/busses/i2c-sprd.c b/drivers/i2c/busses/i2c-sprd.c
-index a520aa06d..a93f54590 100644
+index a520aa06d..462888782 100644
 --- a/drivers/i2c/busses/i2c-sprd.c
 +++ b/drivers/i2c/busses/i2c-sprd.c
-@@ -640,6 +640,7 @@ static const struct dev_pm_ops sprd_i2c_pm_ops = {
+@@ -89,6 +89,8 @@ struct sprd_i2c {
+ 	u32 count;
+ 	int irq;
+ 	int err;
++	bool is_suspended;
++	bool xfer_active;
+ };
+ 
+ static void sprd_i2c_set_count(struct sprd_i2c *i2c_dev, u32 count)
+@@ -278,8 +280,12 @@ static int sprd_i2c_handle_msg(struct i2c_adapter *i2c_adap,
+ 
+ 	time_left = wait_for_completion_timeout(&i2c_dev->complete,
+ 				msecs_to_jiffies(I2C_XFER_TIMEOUT));
+-	if (!time_left)
++	if (!time_left) {
++		/* 清掉残留的中断状态与 START，避免超时后中断一直挂起 */
++		sprd_i2c_clear_start(i2c_dev);
++		sprd_i2c_clear_irq(i2c_dev);
+ 		return -ETIMEDOUT;
++	}
+ 
+ 	return i2c_dev->err;
+ }
+@@ -294,6 +300,7 @@ static int sprd_i2c_master_xfer(struct i2c_adapter *i2c_adap,
+ 	if (ret < 0)
+ 		return ret;
+ 
++	WRITE_ONCE(i2c_dev->xfer_active, true);
+ 	for (im = 0; im < num - 1; im++) {
+ 		ret = sprd_i2c_handle_msg(i2c_adap, &msgs[im], 0);
+ 		if (ret)
+@@ -303,6 +310,8 @@ static int sprd_i2c_master_xfer(struct i2c_adapter *i2c_adap,
+ 	ret = sprd_i2c_handle_msg(i2c_adap, &msgs[im++], 1);
+ 
+ err_msg:
++	WRITE_ONCE(i2c_dev->msg, NULL);
++	WRITE_ONCE(i2c_dev->xfer_active, false);
+ 	pm_runtime_mark_last_busy(i2c_dev->dev);
+ 	pm_runtime_put_autosuspend(i2c_dev->dev);
+ 
+@@ -369,10 +378,24 @@ static void sprd_i2c_enable(struct sprd_i2c *i2c_dev)
+ static irqreturn_t sprd_i2c_isr_thread(int irq, void *dev_id)
+ {
+ 	struct sprd_i2c *i2c_dev = dev_id;
+-	struct i2c_msg *msg = i2c_dev->msg;
+-	bool ack = !(readl(i2c_dev->base + I2C_STATUS) & I2C_RX_ACK);
++	struct i2c_msg *msg;
++	u32 status;
++	bool ack;
+ 	u32 i2c_tran;
+ 
++	if (READ_ONCE(i2c_dev->is_suspended) ||
++	    !READ_ONCE(i2c_dev->xfer_active))
++		return IRQ_NONE;
++
++	msg = READ_ONCE(i2c_dev->msg);
++	if (!msg)
++		return IRQ_NONE;
++
++	status = readl(i2c_dev->base + I2C_STATUS);
++	if (!(status & I2C_INT))
++		return IRQ_NONE;
++	ack = !(status & I2C_RX_ACK);
++
+ 	if (msg->flags & I2C_M_RD)
+ 		i2c_tran = i2c_dev->count >= I2C_FIFO_FULL_THLD;
+ 	else
+@@ -413,10 +436,29 @@ static irqreturn_t sprd_i2c_isr_thread(int irq, void *dev_id)
+ static irqreturn_t sprd_i2c_isr(int irq, void *dev_id)
+ {
+ 	struct sprd_i2c *i2c_dev = dev_id;
+-	struct i2c_msg *msg = i2c_dev->msg;
+-	bool ack = !(readl(i2c_dev->base + I2C_STATUS) & I2C_RX_ACK);
++	struct i2c_msg *msg;
++	u32 status;
++	bool ack;
+ 	u32 i2c_tran;
+ 
++	/*
++	 * runtime suspend 会关闭控制器时钟：此时访问寄存器会触发
++	 * synchronous external abort。空闲期间的中断（含共享中断/spurious）
++	 * 必须在碰任何寄存器之前直接丢弃。
++	 */
++	if (READ_ONCE(i2c_dev->is_suspended) ||
++	    !READ_ONCE(i2c_dev->xfer_active))
++		return IRQ_NONE;
++
++	msg = READ_ONCE(i2c_dev->msg);
++	if (!msg)
++		return IRQ_NONE;
++
++	status = readl(i2c_dev->base + I2C_STATUS);
++	if (!(status & I2C_INT))
++		return IRQ_NONE;
++	ack = !(status & I2C_RX_ACK);
++
+ 	if (msg->flags & I2C_M_RD)
+ 		i2c_tran = i2c_dev->count >= I2C_FIFO_FULL_THLD;
+ 	else
+@@ -610,6 +652,14 @@ static int __maybe_unused sprd_i2c_resume_noirq(struct device *dev)
+ static int __maybe_unused sprd_i2c_runtime_suspend(struct device *dev)
+ {
+ 	struct sprd_i2c *i2c_dev = dev_get_drvdata(dev);
++	u32 ctl;
++
++	/* 先标记 suspend，ISR 之后不再访问寄存器 */
++	WRITE_ONCE(i2c_dev->is_suspended, true);
++
++	/* 关闭控制器与中断使能，避免关时钟后仍有 pending 中断 */
++	ctl = readl(i2c_dev->base + I2C_CTL);
++	writel(ctl & ~(I2C_INT_EN | I2C_EN), i2c_dev->base + I2C_CTL);
+ 
+ 	clk_disable_unprepare(i2c_dev->clk);
+ 
+@@ -626,6 +676,7 @@ static int __maybe_unused sprd_i2c_runtime_resume(struct device *dev)
+ 		return ret;
+ 
+ 	sprd_i2c_enable(i2c_dev);
++	WRITE_ONCE(i2c_dev->is_suspended, false);
+ 
+ 	return 0;
+ }
+@@ -640,6 +691,7 @@ static const struct dev_pm_ops sprd_i2c_pm_ops = {
  
  static const struct of_device_id sprd_i2c_of_match[] = {
  	{ .compatible = "sprd,sc9860-i2c", },
@@ -76335,23 +77130,24 @@ index 4f6c1ebe1..0e500c2e3 100644
  obj-$(CONFIG_DMARD09)	+= dmard09.o
 diff --git a/drivers/iio/accel/da217.c b/drivers/iio/accel/da217.c
 new file mode 100644
-index 000000000..9dcfaaa77
+index 000000000..3161ba8a9
 --- /dev/null
 +++ b/drivers/iio/accel/da217.c
-@@ -0,0 +1,381 @@
+@@ -0,0 +1,538 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * DA217/MIR3DA 3-Axis Accelerometer + Step Counter Driver
 + *
 + * 对接 W527 手表传感器 HAL（sensors.ums312.so）：
 + *   - input "accelerometer"：EV_ABS ABS_X/Y/Z，±2g 量程（-2048..2047 mg）
-+ *   - input "step_counter"：EV_ABS ABS_X，0..65535
-+ *   - class "xr-gsensor"/"device"：HAL 从 /sys/class/xr-gsensor/device/ 读计步与开关
++ *   - input "step_counter"：EV_REL REL_X（与原厂及 HAL ScSensor 对齐）
++ *   - class "xr-gsensor"/"device"：/sys/class/xr-gsensor/device/scsensor 读写计步开关
 + *
 + * 寄存器协议来自原厂镜像 mir3da 驱动反汇编（DA217，I2C 0x26，CHIP_ID=0x13）：
 + *   0x00 SPI/复位控制，0x01 CHIP_ID，0x02..0x07 XYZ LSB/MSB
-+ *   0x0D..0x12 计步数据块（前两字节为步数，高字节在前）
++ *   0x0D..0x12 计步数据块（前两字节为步数，高字节在前；0x12 为 0x0E 才有效）
 + *   0x11 MODE_BW（0x1E 普通模式 500Hz，0x9E 挂起）
++ *   0x2F..0x33 计步初始化序列（0x33 bit7 为计步使能）
 + *
 + * 轮询用 delayed work：i2c 读必须能睡眠，中断上下文不适合。
 + */
@@ -76377,6 +77173,10 @@ index 000000000..9dcfaaa77
 +#define DA217_REG_ACC_Z_MSB    0x07
 +#define DA217_REG_STEP_BLOCK   0x0D
 +#define DA217_REG_MODE_BW      0x11
++#define DA217_REG_STEP_CFG1    0x2F
++#define DA217_REG_STEP_EN      0x33
++#define DA217_STEP_MARKER      0x0E
++#define DA217_STEP_EN_BIT      0x80
 +
 +#define DA217_CHIP_ID          0x13
 +#define DA217_MODE_ENABLE      0x1E   /* 普通模式，BW=500Hz */
@@ -76386,16 +77186,35 @@ index 000000000..9dcfaaa77
 +#define DA217_POLL_INTERVAL    10     /* ms */
 +#define DA217_STEP_INTERVAL    100    /* ms，步数寄存器更新慢 */
 +
++/* 原厂 mir3da_probe 硬编码 layout=6：翻转 Y、Z，X 不变；
++ * 表项来自原厂 mir3da_direction_remap（顺序：翻 X/Y/Z、交换 XY）。 */
++#define DA217_DEFAULT_DIRECTION 6
++
++struct da217_direction {
++    u8 flip_x;
++    u8 flip_y;
++    u8 flip_z;
++    u8 swap_xy;
++};
++
++static const struct da217_direction da217_directions[] = {
++    { 0, 0, 0, 0 }, { 0, 1, 0, 1 }, { 1, 1, 0, 0 }, { 1, 0, 0, 1 },
++    { 1, 0, 1, 0 }, { 0, 0, 1, 1 }, { 0, 1, 1, 0 }, { 1, 1, 1, 1 },
++};
++
 +struct da217_data {
 +    struct i2c_client *client;
 +    struct input_dev *input;
 +    struct input_dev *step_input;
 +    struct delayed_work work;
++    struct delayed_work step_work;
 +    struct class *cls;
 +    struct device *dev;
 +    bool enable;
++    bool step_enable;
 +    int delay_ms;
-+    u16 last_steps;
++    u16 step_value;
++    int direction;
 +};
 +
 +static int da217_soft_reset(struct i2c_client *client)
@@ -76418,6 +77237,42 @@ index 000000000..9dcfaaa77
 +{
 +    return i2c_smbus_write_byte_data(client, DA217_REG_MODE_BW,
 +                                     on ? DA217_MODE_ENABLE : DA217_MODE_DISABLE);
++}
++
++/* 原厂 mir3da_step_count_init 的寄存器序列 */
++static int da217_step_config(struct da217_data *data)
++{
++    static const u8 step_regs[][2] = {
++        { DA217_REG_STEP_CFG1 + 0, 0x74 },
++        { DA217_REG_STEP_CFG1 + 1, 0xE2 },
++        { DA217_REG_STEP_CFG1 + 2, 0x46 },
++        { DA217_REG_STEP_CFG1 + 3, 0x33 },
++        { DA217_REG_STEP_CFG1 + 4, 0xA2 },
++    };
++    int i, ret;
++
++    for (i = 0; i < ARRAY_SIZE(step_regs); i++) {
++        ret = i2c_smbus_write_byte_data(data->client, step_regs[i][0],
++                                        step_regs[i][1]);
++        if (ret < 0)
++            return ret;
++    }
++    return 0;
++}
++
++/* 原厂 mir3da_set_step_enable：0x33 bit7 */
++static int da217_set_step_enable(struct da217_data *data, bool on)
++{
++    int val;
++
++    val = i2c_smbus_read_byte_data(data->client, DA217_REG_STEP_EN);
++    if (val < 0)
++        return val;
++    if (on)
++        val |= DA217_STEP_EN_BIT;
++    else
++        val &= ~DA217_STEP_EN_BIT;
++    return i2c_smbus_write_byte_data(data->client, DA217_REG_STEP_EN, val);
 +}
 +
 +/* 读 XYZ：12 位右对齐，每轴 LSB 低 4 位有效，MSB 8 位。
@@ -76448,9 +77303,30 @@ index 000000000..9dcfaaa77
 +    ret = i2c_smbus_read_i2c_block_data(data->client, DA217_REG_STEP_BLOCK, 6, buf);
 +    if (ret < 0)
 +        return ret;
-+    /* 原厂 mir3da_read_step 逻辑：首字节为高字节 */
++    /* 原厂 mir3da_read_step：第 6 字节（0x12）为有效标记 0x0E，步数高字节在前 */
++    if (buf[5] != DA217_STEP_MARKER)
++        return -EAGAIN;
 +    *steps = (u16)((buf[0] << 8) | buf[1]);
 +    return 0;
++}
++
++/* 按原厂 mir3da_direction_remap 的规则变换坐标轴，与 Android 侧 HAL 期望一致 */
++static void da217_remap_axes(struct da217_data *data, s16 *x, s16 *y, s16 *z)
++{
++    const struct da217_direction *dir = &da217_directions[data->direction];
++    s16 tmp;
++
++    if (dir->flip_x)
++        *x = -*x;
++    if (dir->flip_y)
++        *y = -*y;
++    if (dir->flip_z)
++        *z = -*z;
++    if (dir->swap_xy) {
++        tmp = *x;
++        *x = *y;
++        *y = tmp;
++    }
 +}
 +
 +static void da217_work_handler(struct work_struct *work)
@@ -76458,30 +77334,42 @@ index 000000000..9dcfaaa77
 +    struct da217_data *data = container_of(to_delayed_work(work),
 +                                           struct da217_data, work);
 +    s16 x, y, z;
-+    static unsigned int step_div;
 +
 +    if (!data->enable)
 +        return;
 +
 +    if (da217_read_accel(data, &x, &y, &z) == 0) {
++        da217_remap_axes(data, &x, &y, &z);
 +        input_report_abs(data->input, ABS_X, x);
 +        input_report_abs(data->input, ABS_Y, y);
 +        input_report_abs(data->input, ABS_Z, z);
 +        input_sync(data->input);
 +    }
 +
-+    if (++step_div >= DA217_STEP_INTERVAL / DA217_POLL_INTERVAL) {
-+        u16 steps;
-+        step_div = 0;
-+        if (da217_read_steps(data, &steps) == 0 && steps != data->last_steps) {
-+            data->last_steps = steps;
-+            input_report_abs(data->step_input, ABS_X, steps);
-+            input_sync(data->step_input);
-+        }
-+    }
-+
 +    if (data->enable)
 +        schedule_delayed_work(&data->work, msecs_to_jiffies(data->delay_ms));
++}
++
++/* 原厂 mir3da_work_sc_func：独立轮询步数并通过 EV_REL REL_X 上报；
++ * 读寄存器失败时沿用上一次有效值。 */
++static void da217_step_work_handler(struct work_struct *work)
++{
++    struct da217_data *data = container_of(to_delayed_work(work),
++                                           struct da217_data, step_work);
++    u16 steps;
++
++    if (!data->step_enable)
++        return;
++
++    if (da217_read_steps(data, &steps) == 0)
++        data->step_value = steps;
++
++    input_report_abs(data->step_input, ABS_X, data->step_value);
++    input_sync(data->step_input);
++
++    if (data->step_enable)
++        schedule_delayed_work(&data->step_work,
++                              msecs_to_jiffies(DA217_STEP_INTERVAL));
 +}
 +
 +static ssize_t gsensor_show(struct device *dev, struct device_attribute *attr, char *buf)
@@ -76505,22 +77393,51 @@ index 000000000..9dcfaaa77
 +        schedule_delayed_work(&data->work, msecs_to_jiffies(data->delay_ms));
 +    } else {
 +        cancel_delayed_work_sync(&data->work);
-+        da217_enable(data->client, false);
++        if (!data->step_enable)
++            da217_enable(data->client, false);
 +    }
 +    return count;
 +}
 +static DEVICE_ATTR_RW(gsensor);
 +
++/* 原厂 mir3da_enable_sc_show/store：HAL ScSensor 写 1/0 开关计步并读回开关状态 */
 +static ssize_t scsensor_show(struct device *dev, struct device_attribute *attr, char *buf)
 +{
 +    struct da217_data *data = dev_get_drvdata(dev);
-+    u16 steps;
 +
-+    if (da217_read_steps(data, &steps))
-+        return -EIO;
-+    return sprintf(buf, "%u\n", steps);
++    return sprintf(buf, "%d\n", data->step_enable ? 1 : 0);
 +}
-+static DEVICE_ATTR_RO(scsensor);
++
++static ssize_t scsensor_store(struct device *dev, struct device_attribute *attr,
++                              const char *buf, size_t count)
++{
++    struct da217_data *data = dev_get_drvdata(dev);
++    int val;
++    bool on;
++
++    if (kstrtoint(buf, 10, &val))
++        return -EINVAL;
++    on = val != 0;
++
++    if (on == data->step_enable)
++        return count;
++
++    if (on) {
++        da217_enable(data->client, true);
++        da217_set_step_enable(data, true);
++        data->step_enable = true;
++        schedule_delayed_work(&data->step_work,
++                              msecs_to_jiffies(DA217_STEP_INTERVAL));
++    } else {
++        data->step_enable = false;
++        cancel_delayed_work_sync(&data->step_work);
++        da217_set_step_enable(data, false);
++        if (!data->enable)
++            da217_enable(data->client, false);
++    }
++    return count;
++}
++static DEVICE_ATTR_RW(scsensor);
 +
 +static ssize_t delay_show(struct device *dev, struct device_attribute *attr, char *buf)
 +{
@@ -76558,12 +77475,35 @@ index 000000000..9dcfaaa77
 +}
 +static DEVICE_ATTR_RW(enable);
 +
++static ssize_t direction_remap_show(struct device *dev,
++                                    struct device_attribute *attr, char *buf)
++{
++    struct da217_data *data = dev_get_drvdata(dev);
++    return sprintf(buf, "%d\n", data->direction);
++}
++
++static ssize_t direction_remap_store(struct device *dev,
++                                     struct device_attribute *attr,
++                                     const char *buf, size_t count)
++{
++    struct da217_data *data = dev_get_drvdata(dev);
++    int val;
++
++    if (kstrtoint(buf, 10, &val) || val < 0 ||
++        val >= ARRAY_SIZE(da217_directions))
++        return -EINVAL;
++    data->direction = val;
++    return count;
++}
++static DEVICE_ATTR_RW(direction_remap);
++
 +static struct attribute *da217_attrs[] = {
 +    &dev_attr_gsensor.attr,
 +    &dev_attr_enable.attr,
 +    &dev_attr_scsensor.attr,
 +    &dev_attr_delay.attr,
 +    &dev_attr_gsensorname.attr,
++    &dev_attr_direction_remap.attr,
 +    NULL,
 +};
 +
@@ -76591,13 +77531,17 @@ index 000000000..9dcfaaa77
 +    data->client = client;
 +    data->enable = true;
 +    data->delay_ms = DA217_POLL_INTERVAL;
-+    data->last_steps = 0xFFFF;
++    data->direction = DA217_DEFAULT_DIRECTION;
 +
 +    ret = da217_soft_reset(client);
 +    if (ret)
 +        return ret;
 +
 +    ret = da217_enable(client, true);
++    if (ret)
++        return ret;
++
++    ret = da217_step_config(data);
 +    if (ret)
 +        return ret;
 +
@@ -76626,6 +77570,7 @@ index 000000000..9dcfaaa77
 +    data->step_input->name = "step_counter";
 +    data->step_input->id.bustype = BUS_I2C;
 +    data->step_input->dev.parent = &client->dev;
++    /* HAL ScSensor 只解析 EV_ABS/ABS_X 上报步数（EV_REL 会报 unknown event） */
 +    __set_bit(EV_ABS, data->step_input->evbit);
 +    input_set_abs_params(data->step_input, ABS_X, 0, 65535, 0, 0);
 +
@@ -76650,6 +77595,7 @@ index 000000000..9dcfaaa77
 +        dev_err(&client->dev, "sysfs group failed: %d\n", ret);
 +
 +    INIT_DELAYED_WORK(&data->work, da217_work_handler);
++    INIT_DELAYED_WORK(&data->step_work, da217_step_work_handler);
 +    schedule_delayed_work(&data->work, msecs_to_jiffies(data->delay_ms));
 +
 +    i2c_set_clientdata(client, data);
@@ -76662,6 +77608,7 @@ index 000000000..9dcfaaa77
 +    struct da217_data *data = i2c_get_clientdata(client);
 +
 +    cancel_delayed_work_sync(&data->work);
++    cancel_delayed_work_sync(&data->step_work);
 +    da217_enable(client, false);
 +    if (!IS_ERR_OR_NULL(data->dev)) {
 +        sysfs_remove_group(&data->dev->kobj, &da217_attr_group);
@@ -76678,7 +77625,9 @@ index 000000000..9dcfaaa77
 +    struct da217_data *data = i2c_get_clientdata(client);
 +
 +    cancel_delayed_work_sync(&data->work);
-+    da217_enable(client, false);
++    cancel_delayed_work_sync(&data->step_work);
++    if (!data->enable && !data->step_enable)
++        da217_enable(client, false);
 +    return 0;
 +}
 +
@@ -76694,6 +77643,9 @@ index 000000000..9dcfaaa77
 +
 +    if (data->enable)
 +        schedule_delayed_work(&data->work, msecs_to_jiffies(data->delay_ms));
++    if (data->step_enable)
++        schedule_delayed_work(&data->step_work,
++                              msecs_to_jiffies(DA217_STEP_INTERVAL));
 +    return 0;
 +}
 +
@@ -77976,49 +78928,58 @@ index 000000000..d3e16596b
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/input/misc/dw_hyn.c b/drivers/input/misc/dw_hyn.c
 new file mode 100644
-index 000000000..0ea1f4cd8
+index 000000000..f9919b35f
 --- /dev/null
 +++ b/drivers/input/misc/dw_hyn.c
-@@ -0,0 +1,126 @@
+@@ -0,0 +1,143 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * DW 触摸定制节点（/sys/devices/virtual/dw-tp/device/）
 + *
 + * 原厂 dw_hyn_dev_init 反汇编：
 + *   class "dw-tp"，device "device"，三个属性：
-+ *     hyn_gesture_mode   （rw，写 '1'/'0' 或 1/0，操作 hyn_ts_data->gesture_mode）
-+ *     hyn_gesture_2click （rw，同上，操作 gesture_2click）
++ *     hyn_gesture_mode   （rw，写 '1'/'0' 或 1/0，操作 hyn_ts_data->gesture_is_enable）
++ *     hyn_gesture_2click （rw，同上，操作 hyn_ts_data->gesture_2click）
 + *     tpname             （ro，显示 "hyn_ts"）
 + *
-+ * 原厂直接写 hyn 触摸驱动私有结构字段；这里用本模块全局变量保存，
-+ * 触摸驱动（hyn 新架构）可读取使用。
++ * 原厂直接写 hyn 触摸驱动私有结构字段；现在 hyn 驱动已导出全局 hyn_data，
++ * 直接写真实字段（此前只写本模块自己的变量，对驱动不生效）。
++ * hyn_gesture_mode 是压掌检测（palm → KEY_F11）的总开关：cst92xx_report
++ * 只在 gesture_is_enable 非 0 时把触摸帧里的 palm 标志转成 KEY_F11。
 + */
 +
 +#include <linux/module.h>
 +#include <linux/device.h>
 +#include <linux/slab.h>
 +
-+static int dw_gesture_mode;
-+static int dw_gesture_2click;
++#include "../touchscreen/hynitron/hyn_core.h"
 +
 +static ssize_t dw_show_hyn_gesture_mode(struct device *dev,
 +                                        struct device_attribute *attr, char *buf)
 +{
-+    return sprintf(buf, "%d\n", dw_gesture_mode);
++    struct hyn_ts_data *ts = hyn_data;
++
++    return sprintf(buf, "%d\n", ts ? (int)ts->gesture_is_enable : 0);
 +}
 +
 +static ssize_t dw_store_hyn_gesture_mode(struct device *dev,
 +                                         struct device_attribute *attr,
 +                                         const char *buf, size_t count)
 +{
++    struct hyn_ts_data *ts = hyn_data;
++    u8 v;
++
 +    if (buf[0] == '1' || buf[0] == 1)
-+        dw_gesture_mode = 1;
++        v = 1;
 +    else if (buf[0] == '0' || buf[0] == 0)
-+        dw_gesture_mode = 0;
++        v = 0;
 +    else
 +        return count;
 +
-+    dev_info(dev, "gesture_mode = %d\n", dw_gesture_mode);
++    if (ts) {
++        ts->gesture_is_enable = v;
++        dev_info(dev, "gesture_is_enable = %d\n", v);
++    }
 +    return count;
 +}
 +static DEVICE_ATTR(hyn_gesture_mode, 0664,
@@ -78027,21 +78988,29 @@ index 000000000..0ea1f4cd8
 +static ssize_t dw_show_hyn_gesture_2click(struct device *dev,
 +                                          struct device_attribute *attr, char *buf)
 +{
-+    return sprintf(buf, "%d\n", dw_gesture_2click);
++    struct hyn_ts_data *ts = hyn_data;
++
++    return sprintf(buf, "%d\n", ts ? (int)ts->gesture_2click : 0);
 +}
 +
 +static ssize_t dw_store_hyn_gesture_2click(struct device *dev,
 +                                           struct device_attribute *attr,
 +                                           const char *buf, size_t count)
 +{
++    struct hyn_ts_data *ts = hyn_data;
++    u8 v;
++
 +    if (buf[0] == '1' || buf[0] == 1)
-+        dw_gesture_2click = 1;
++        v = 1;
 +    else if (buf[0] == '0' || buf[0] == 0)
-+        dw_gesture_2click = 0;
++        v = 0;
 +    else
 +        return count;
 +
-+    dev_info(dev, "gesture_2click = %d\n", dw_gesture_2click);
++    if (ts) {
++        ts->gesture_2click = v;
++        dev_info(dev, "gesture_2click = %d\n", v);
++    }
 +    return count;
 +}
 +static DEVICE_ATTR(hyn_gesture_2click, 0664,
@@ -90811,7 +91780,7 @@ index 000000000..100effacd
 +#endif /*CAPACITIVE_HYNITRON_CST1XX_UPDATE_H__*/
 diff --git a/drivers/input/touchscreen/hynitron/hyn_cfg.h b/drivers/input/touchscreen/hynitron/hyn_cfg.h
 new file mode 100755
-index 000000000..2cbde0c0e
+index 000000000..b6ccc6076
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_cfg.h
 @@ -0,0 +1,46 @@
@@ -90839,7 +91808,7 @@ index 000000000..2cbde0c0e
 +#define HYN_GKI_VER           (0) //GKI version need enable
 +#define HYN_APK_DEBUG_EN      (1)
 +
-+#define HYN_GESTURE_EN        (0) //gesture
++#define HYN_GESTURE_EN        (1) //gesture（原厂量产内核开启了手势/压掌 KEY_F11 上报）
 +
 +#define HYN_PROX_TYEP         (0) //0:disable 1:default 2:mtk_sensor 3:mtk_alps 4:Spread misc
 +
@@ -117355,10 +118324,10 @@ index 000000000..a6e07fe29
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst92xx.c b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst92xx.c
 new file mode 100755
-index 000000000..b4c382e6c
+index 000000000..aa238d5d5
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst92xx.c
-@@ -0,0 +1,926 @@
+@@ -0,0 +1,928 @@
 +#include "../hyn_core.h"
 +#include "cst92xx_fw.h"
 +
@@ -118076,7 +119045,9 @@ index 000000000..b4c382e6c
 +    }
 +
 +    ges_state = i2c_buf[4]>>4;
-+    if(ges_state){ //gesture
++    /* 原厂 cst92xx_report：仅手势模式开启(gesture_is_enable，dw-tp hyn_gesture_mode)时识别手势帧，
++     * 关闭时该帧按普通触摸解析。否则正常触摸数据会被误判为手势。 */
++    if(ges_state && hyn_92xxdata->gesture_is_enable){ //gesture
 +        if((i2c_buf[4]&0x80) == 0x80){ //palm
 +            hyn_92xxdata->gesture_id = IDX_F11;//IDX_Z;// palm 
 +        }
@@ -118287,14 +119258,14 @@ index 000000000..b4c382e6c
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_core.c b/drivers/input/touchscreen/hynitron/hyn_core.c
 new file mode 100755
-index 000000000..5ff43ad6b
+index 000000000..6588cd490
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_core.c
 @@ -0,0 +1,1078 @@
 +#include "hyn_core.h"
 +#define HYN_DRIVER_NAME  "hyn_ts"
 +
-+static struct hyn_ts_data *hyn_data = NULL;
++struct hyn_ts_data *hyn_data = NULL;
 +static const struct hyn_ts_fuc* hyn_fun = NULL;
 +static const struct of_device_id hyn_of_match_table[] = {
 +    {.compatible = "hyn,66xx", .data = &cst66xx_fuc,},   /*suport 36xx 35xx 66xx 68xx 148E*/
@@ -119371,10 +120342,10 @@ index 000000000..5ff43ad6b
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_core.h b/drivers/input/touchscreen/hynitron/hyn_core.h
 new file mode 100755
-index 000000000..bd2326416
+index 000000000..5a9021775
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_core.h
-@@ -0,0 +1,394 @@
+@@ -0,0 +1,397 @@
 +#ifndef HYNITRON_CORE_H
 +#define HYNITRON_CORE_H
 +
@@ -119676,6 +120647,7 @@ index 000000000..bd2326416
 +    u8 state_is_sunpend;
 +
 +    u8 gesture_is_enable;
++    u8 gesture_2click;
 +    u8 gesture_id;
 +    const void *hyn_fuc_used;
 +
@@ -119767,6 +120739,8 @@ index 000000000..bd2326416
 +
 +extern const struct hyn_ts_fuc cst76xx_fuc;
 +extern const struct hyn_ts_fuc cst840u_fuc;
++
++extern struct hyn_ts_data *hyn_data;
 +
 +#endif
 diff --git a/drivers/input/touchscreen/hynitron/hyn_lib/hyn_fs_node.c b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_fs_node.c
@@ -120048,10 +121022,10 @@ index 000000000..4c9d20a8b
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_lib/hyn_gesture.c b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_gesture.c
 new file mode 100755
-index 000000000..9284b1bb8
+index 000000000..fdeec32aa
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_gesture.c
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,100 @@
 +
 +#include "../hyn_core.h"
 +
@@ -120120,6 +121094,7 @@ index 000000000..9284b1bb8
 +    }
 +    
 +    ts_data->gesture_id = 0xFF;
++    ts_data->gesture_2click = 0;
 +    ts_data->gesture_is_enable = ENABLE;
 +
 +    ret = sysfs_create_group(&ts_data->dev->kobj, &hyn_gesture_group);
@@ -122404,10 +123379,10 @@ index 2ec634354..b1bae845c 100644
 +obj-$(CONFIG_SPRD_MMDVFS) += sprd_camera/mmdvfs/
 diff --git a/drivers/misc/hx3918.c b/drivers/misc/hx3918.c
 new file mode 100644
-index 000000000..5667b9783
+index 000000000..a0317a647
 --- /dev/null
 +++ b/drivers/misc/hx3918.c
-@@ -0,0 +1,752 @@
+@@ -0,0 +1,1370 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * HX3918 心率/血氧传感器驱动（W527 手表）
@@ -122445,6 +123420,7 @@ index 000000000..5667b9783
 +#include <linux/device.h>
 +#include <linux/slab.h>
 +#include <linux/mutex.h>
++#include <linux/string.h>
 +
 +#define HX3918_REG_CHIP_ID     0x00
 +#define HX3918_REG_RESET       0x01
@@ -122476,20 +123452,36 @@ index 000000000..5667b9783
 +    int spo2;
 +    int sbp, dbp;
 +    int mode;
-+
-+    /* PPG 样本环形缓冲：滑动窗口做峰值检测 */
-+    s16 ppg_buf[512];
-+    int ppg_head;
-+    int ppg_count;
-+    unsigned long last_peak_jiffies;
-+    int last_interval_ms;
++    /* 原厂 tyhx_hrs_alg 频域核心（逆向）：
++     * 110-bin 滑动 DFT（200 样本窗，25Hz），10-bit 相位累加器，
++     * 步进 (i+28) → 25*60/1024 = 1.4648 bpm/bin，覆盖 40..200 bpm；
++     * 心率取频谱主峰，不做时域波峰计数（重搏波不会再翻倍） */
++    u16 dft_phase[110];
++    u16 dft_phase2[110]; /* 减法相位（原厂 ST[0x12a]，比加法相位晚 200 样本起算） */
++    s32 dft_re[110];
++    s32 dft_im[110];
++    s32 dft_ring[200];
++    int dft_ring_pos;
++    int dft_ring_cnt;
++    s32 dft_prev;        /* 上一 bin 能量（局部极大判定） */
++    s32 dft_prev2;       /* 上上 bin 能量 */
++    s32 dft_maxv;
++    s32 pk_energy[6];    /* 前 6 谱峰能量，升序：[5] 最强 */
++    u16 pk_bpm[6];       /* 对应心率 = (bin+27)*750>>9 */
++    u8  pk_bin[6];
++    u8  pk_qual[6];      /* 峰值稳定计数（原厂 bufA6） */
++    u8  prev_pos[6];     /* 上一样本各槽 bpm 低字节（原厂 ST[0xf2d]） */
++    u8  prev_qual[6];    /* 上一样本稳定计数（原厂 ST[0xf33]） */
++    int hr_s1;           /* 原厂 ST[1]：本样本心率估计 */
++    int hr_s2;           /* 原厂 ST[2]：上一样本值 */
++    int hr_smooth8;      /* 原厂 ST[0x4]：平滑状态（心率×8） */
++    int hr_out;          /* 原厂 ST[0]：平滑输出 */
++    int ac_d1, ac_d2;    /* ac[n-1], ac[n-2]（原厂 ST[0xc]/[0x10]） */
++    int y1_d1, y1_d2;    /* y1[n-1], y1[n-2]（原厂 ST[0x20]/[0x24]） */
 +
 +    /* 原厂算法状态（tyhx_hrs_alg 逆向）：
-+     * 信号强度 IIR sig = (sig*3 + amp*8) >> 2，强度 = sig >> 3
 +     * 预热 400 样本（25Hz 约 16 秒）后才判定心率有效性 */
-+    int sig_strength;
-+    unsigned int sample_count;
-+    int hr_state;   /* 0 未开始，1 结果有效，2 结果无效 */
++    unsigned int sample_count;   /* 原厂 ST[0x8] */
 +
 +    /* 两级 IIR 带通（原厂 tyhx_hrs_alg 系数）：
 +     *   y1 = ac - ((-109*y1_1 + 51*y1_2) >> 6)
@@ -122499,6 +123491,14 @@ index 000000000..5667b9783
 +    int iir2_y1, iir2_y2;
 +    int baseline;       /* 自适应基线 DC */
 +    bool baseline_init;
++    /* 原厂 tyhx_hrs_alg 每样本前置处理状态（tyhx-algorithm.md §2） */
++    int hist[4];        /* 原始样本历史 hist[0..3]，去毛刺用 */
++    int last_ac;        /* 上一次 AC 值，基线突变校正 */
++    int last_sample;    /* 上一个样本，超限检测 */
++    int limit_cnt;      /* 超限计数（上限 10） */
++    int bad_timer;      /* 信号不良倒计时（超限触发置 50） */
++    int ac_hist[15];    /* AC 历史（每 3 样本移位，count>25） */
++    int sig_strength;   /* 原厂 +0xfa8 = ac >> 3 */
 +    bool iir_ready;      /* 心率测量已初始化 */
 +    bool first_read;     /* FIFO 首个样本需丢弃（原厂 +0xba1 标志） */
 +
@@ -122511,6 +123511,15 @@ index 000000000..5667b9783
 +    int spo2_n[2];
 +    int spo2_val;
 +    int spo2_r_x1000;
++
++    /* 血氧模式（原厂 hx3918_spo2_ppg_init 寄存器序列 + 4 通道 FIFO） */
++    int chip_mode;   /* 0=HR/血压模式, 1=SpO2 模式 */
++    s32 spo2_rbuf[128];   /* 原始通道值（红光候选） */
++    s32 spo2_ibuf[128];   /* 原始通道值（红外候选） */
++    s32 spo2_gbuf[128];   /* 原始通道值（绿光候选） */
++    int spo2_ring_pos;
++    int spo2_ring_cnt;
++    int spo2_dbg_tick;
 +};
 +
 +static struct hx3918_data *hx3918data;
@@ -122577,18 +123586,22 @@ index 000000000..5667b9783
 +}
 +
 +/* 原厂 hx3918_hrs_ppg_init 的寄存器序列（从镜像反汇编逐条提取）。
-+ * 0x1C/0x20/0x23 原厂从配置结构取值，默认 0x00。 */
++ * 0x1C/0x20/0x23 是 LED 驱动配置：原厂 0x1C 读常量区 0x8a1e3d0 字节=0x10，
++ * 0x20=0x20，0x23=0xaf。此前全写 0 导致心率模式 LED 完全不亮（无绿光）。 */
 +static const u8 hx3918_init_seq[][2] = {
 +    {0x16, 0x0f}, {0x17, 0xf5}, {0x18, 0x00}, {0x19, 0x05},
-+    {0x1a, 0x00}, {0x1b, 0x5e}, {0x1c, 0x00}, {0x1d, 0x10},
-+    {0x1e, 0x40}, {0x1f, 0x40}, {0x20, 0x00}, {0x21, 0x00},
-+    {0x23, 0x00}, {0x24, 0x55}, {0x25, 0x55}, {0x26, 0x40},
++    {0x1a, 0x00}, {0x1b, 0x5e}, {0x1c, 0x10}, {0x1d, 0x10},
++    {0x1e, 0x40}, {0x1f, 0x40}, {0x20, 0x20}, {0x21, 0x00},
++    {0x23, 0xaf}, {0x24, 0x55}, {0x25, 0x55}, {0x26, 0x40},
 +    {0x27, 0x00}, {0x28, 0x00}, {0x29, 0x00}, {0x2a, 0x20},
 +    {0x2b, 0x10}, {0x2c, 0x00}, {0x2d, 0x00}, {0x2e, 0x00},
 +    {0x2f, 0x00}, {0x36, 0x18}, {0x4e, 0x00}, {0x6d, 0x00},
 +    {0xf0, 0x22}, {0xf1, 0x28}, {0xf2, 0x04}, {0xf3, 0x70},
 +    {0xf4, 0x32}, {0xf5, 0x89}, {0xf6, 0x2b}, {0xf7, 0x85},
 +    {0xf8, 0x27}, {0xf9, 0x00}, {0xfa, 0x88}, {0xfb, 0x40},
++    /* 原厂 hrs_ppg_init 在 0xFB 之后还会再写一次 0xF6=0x2B（LED 控制区），
++     * 之前提取序列时漏了这条，导致 PPG 采集中 LED 不亮 */
++    {0xf6, 0x2b},
 +    {0x3d, 0x83}, {0x3e, 0x20}, {0x3c, 0x1f}, {0x37, 0x00},
 +    {0x3b, 0x00}, {0x3b, 0x10}, {0x4d, 0x01}, {0x4d, 0x00},
 +};
@@ -122597,10 +123610,31 @@ index 000000000..5667b9783
 +{
 +    int i;
 +
++    /* 原厂 hx3918_ppg_on(): 写 0x01=0 并延时 5ms */
++    hx3918_i2c_write(data, 0x01, 0x00);
++    msleep(5);
++
 +    for (i = 0; i < ARRAY_SIZE(hx3918_init_seq); i++) {
 +        if (hx3918_i2c_write(data, hx3918_init_seq[i][0], hx3918_init_seq[i][1]))
 +            return -EIO;
++        /* 原厂在两次 0x4D(0x01/0x00) 之后各延时 5ms */
++        if (hx3918_init_seq[i][0] == 0x4d)
++            msleep(5);
 +    }
++    /* 注：原厂 hx3918_hrs_cal_init()（0x18=0x40/0x19=0x01/0x3d=0/0x36=0x08/0x4d 脉冲）
++     * 只在校准阶段临时使用；常驻写会让 LED 常亮，故测量态不写这组寄存器 */
++
++    /* 原厂 Init_hrs_PPG_Calibration_Routine() 初始 state + hx3918_hrs_updata_reg():
++     *   state[4]=0x40 -> 0x28 (绿光 LED 电流)
++     *   state[6]=0/state[7]=0 -> 0x2e/0x2f (红/红外 LED 电流)
++     *   state[8]=0x05 -> 0x1e/0x1f
++     * 之前这些寄存器停留在 init 序列里的 0（0x28=0 → LED 电流 0），所以 PPG 采集时灯不亮 */
++    hx3918_i2c_write(data, 0x28, 0x40);
++    hx3918_i2c_write(data, 0x2e, 0x00);
++    hx3918_i2c_write(data, 0x2f, 0x00);
++    hx3918_i2c_write(data, 0x1e, 0x05);
++    hx3918_i2c_write(data, 0x1f, 0x05);
++
 +    dev_info(&data->client->dev, "hrs init sequence done (%d regs)\n",
 +             (int)ARRAY_SIZE(hx3918_init_seq));
 +    return 0;
@@ -122670,25 +123704,266 @@ index 000000000..5667b9783
 +    return ns;
 +}
 +
-+/* PPG 峰值检测心率估计：
-+ * - 样本进环形缓冲（512 点，25Hz 约 20 秒）
-+ * - 滑动窗口内去直流后找局部峰（相邻差分由负转正）
-+ * - 峰值间隔 300ms~2000ms 视为有效心跳，取最近 4 个间隔中值
-+ * 原厂 tyhx 算法库（27KB 单函数）未逐指令移植，这里是行为级替代。
++/* 原厂 tyhx_hrs_alg 心率算法（频域，逆向自原厂 vmlinux 0xffffff80085f6790）
++ *
++ * 原厂不是时域数波峰，而是对 IIR 带通输出做滑动 DFT：
++ *   1) 110 个 bin（i=0..109），i 的 10-bit 相位累加器每样本步进 (i+28)：
++ *        频率 = (i+28)*25/1024 Hz，换算 bpm = (i+28)*25*60/1024
++ *        = (i+28)*1.4648，覆盖约 40..200 bpm
++ *   2) 正弦表为 256 项四分之一波表（0..255，原厂 rodata 0xffffff8008a1e418），
++ *      相位按象限折叠出 sin/cos
++ *   3) 200 样本窗（环形缓冲，25Hz≈8s）：每样本 acc += (y2>>3)*sin/cos，
++ *      同时减去窗口最旧样本的贡献
++ *   4) 每样本算 E[i] = (Re>>18)^2 + (Im>>18)^2，局部极大插入
++ *      能量最大的 6 个谱峰（升序，[5] 最强），bpm = (bin+27)*750>>9
++ *   5) 心率取最强谱峰（原厂 ST[1]）：
++ *        count<=640 或 60<=hr<100：直接取（无峰则 80）
++ *        否则要求 E>4000 且稳定计数>5 且 E[5] > 2*E[4]
++ *        次强峰若是 2 倍频（|hr5-2*hr4|<=3）且 hr4<=54 则取 hr4（防谐波锁定）
++ *   6) 输出 3:1 指数平滑：s8=(3*s8 + hr*8)>>2，out = s8>>3
++ * 频域取主频不会被重搏波重复计数，修复时域峰值法的 2 倍读数偏差。
 + */
-+#define HX3918_WIN 256
-+#define HX3918_WARMUP_SAMPLES 400  /* 原厂状态机：count >= 400 才判定 */
++#define HX3918_DFT_BINS   110
++#define HX3918_DFT_WIN    200
++#define HX3918_DFT_PEAKS  6
++#define HX3918_WARMUP_SAMPLES 225  /* 原厂 alg_ram[0xc74]=2 在 count==0xe1 置位 */
 +
-+/* 两级级联 IIR 带通，系数取自原厂 tyhx_hrs_alg（0x85f70d8 与 0x85f71d0 段） */
++static const u8 hx3918_sin_tbl[256] = {
++	0x00, 0x01, 0x03, 0x04, 0x06, 0x07, 0x09, 0x0a, 0x0c, 0x0e, 0x0f, 0x11, 0x12, 0x14, 0x15, 0x17,
++	0x19, 0x1a, 0x1c, 0x1d, 0x1f, 0x20, 0x22, 0x24, 0x25, 0x27, 0x28, 0x2a, 0x2b, 0x2d, 0x2e, 0x30,
++	0x31, 0x33, 0x35, 0x36, 0x38, 0x39, 0x3b, 0x3c, 0x3e, 0x3f, 0x41, 0x42, 0x44, 0x45, 0x47, 0x48,
++	0x4a, 0x4b, 0x4d, 0x4e, 0x50, 0x51, 0x53, 0x54, 0x56, 0x57, 0x59, 0x5a, 0x5c, 0x5d, 0x5f, 0x60,
++	0x61, 0x63, 0x64, 0x66, 0x67, 0x69, 0x6a, 0x6c, 0x6d, 0x6e, 0x70, 0x71, 0x73, 0x74, 0x75, 0x77,
++	0x78, 0x7a, 0x7b, 0x7c, 0x7e, 0x7f, 0x80, 0x82, 0x83, 0x84, 0x86, 0x87, 0x88, 0x8a, 0x8b, 0x8c,
++	0x8e, 0x8f, 0x90, 0x92, 0x93, 0x94, 0x95, 0x97, 0x98, 0x99, 0x9b, 0x9c, 0x9d, 0x9e, 0x9f, 0xa1,
++	0xa2, 0xa3, 0xa4, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xab, 0xad, 0xae, 0xaf, 0xb0, 0xb1, 0xb2, 0xb3,
++	0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbb, 0xbc, 0xbd, 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xc3, 0xc4,
++	0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xcb, 0xcc, 0xcd, 0xce, 0xcf, 0xd0, 0xd1, 0xd2, 0xd3, 0xd3,
++	0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xd9, 0xda, 0xdb, 0xdc, 0xdd, 0xdd, 0xde, 0xdf, 0xe0, 0xe1,
++	0xe1, 0xe2, 0xe3, 0xe3, 0xe4, 0xe5, 0xe6, 0xe6, 0xe7, 0xe8, 0xe8, 0xe9, 0xea, 0xea, 0xeb, 0xeb,
++	0xec, 0xed, 0xed, 0xee, 0xee, 0xef, 0xef, 0xf0, 0xf1, 0xf1, 0xf2, 0xf2, 0xf3, 0xf3, 0xf4, 0xf4,
++	0xf4, 0xf5, 0xf5, 0xf6, 0xf6, 0xf7, 0xf7, 0xf7, 0xf8, 0xf8, 0xf9, 0xf9, 0xf9, 0xfa, 0xfa, 0xfa,
++	0xfb, 0xfb, 0xfb, 0xfb, 0xfc, 0xfc, 0xfc, 0xfc, 0xfd, 0xfd, 0xfd, 0xfd, 0xfe, 0xfe, 0xfe, 0xfe,
++	0xfe, 0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++};
++
++static void hx3918_dft_reset(struct hx3918_data *data)
++{
++	memset(data->dft_phase, 0, sizeof(data->dft_phase));
++	memset(data->dft_phase2, 0, sizeof(data->dft_phase2));
++	data->ac_d1 = data->ac_d2 = 0;
++	data->y1_d1 = data->y1_d2 = 0;
++	memset(data->dft_re, 0, sizeof(data->dft_re));
++	memset(data->dft_im, 0, sizeof(data->dft_im));
++	memset(data->dft_ring, 0, sizeof(data->dft_ring));
++	memset(data->pk_energy, 0, sizeof(data->pk_energy));
++	memset(data->pk_bpm, 0, sizeof(data->pk_bpm));
++	memset(data->pk_bin, 0, sizeof(data->pk_bin));
++	memset(data->pk_qual, 0, sizeof(data->pk_qual));
++	memset(data->prev_pos, 0, sizeof(data->prev_pos));
++	memset(data->prev_qual, 0, sizeof(data->prev_qual));
++	data->dft_ring_pos = 0;
++	data->dft_ring_cnt = 0;
++	data->dft_prev = 0;
++	data->dft_prev2 = 0;
++	data->dft_maxv = 0;
++	data->hr_s1 = 0;
++	data->hr_s2 = 0;
++	data->hr_smooth8 = 0;
++	data->hr_out = 0;
++}
++
++/* 每样本：滑动 DFT + 谱峰维护 + 原厂心率选择 + 平滑 */
++static void hx3918_dft_push(struct hx3918_data *data, int y2)
++{
++	s32 outv, d;
++	s32 prev2 = data->dft_prev2, prev = data->dft_prev;
++	int i, k;
++	int w6, w4, a6, a4, q5, hr;
++
++	outv = (data->dft_ring_cnt >= HX3918_DFT_WIN) ?
++	       data->dft_ring[data->dft_ring_pos] : 0;
++	d = y2 >> 3;
++	/* 原厂循环 A（count>25）：新样本乘 e^{jθ} 累加，相位步进 (i+28) */
++	if (data->sample_count > 25) {
++		for (i = 0; i < HX3918_DFT_BINS; i++) {
++			u32 ph = (u32)data->dft_phase[i] + i + 28;
++			int idx, q, s, c;
++
++			ph &= 0xffff;
++			if (ph > 0x3ff)
++				ph -= 0x400;
++			data->dft_phase[i] = (u16)ph;
++			idx = ph & 0xff;
++			q = ph >> 8;
++			s = hx3918_sin_tbl[idx];
++			c = hx3918_sin_tbl[255 - idx];
++			if (q == 1) {
++				int t = s;
++				s = c;
++				c = -t;
++			} else if (q == 2) {
++				s = -s;
++				c = -c;
++			} else if (q == 3) {
++				int t = s;
++				s = -c;
++				c = t;
++			}
++			data->dft_re[i] += d * c;
++			data->dft_im[i] += d * s;
++		}
++	}
++	/* 原厂循环 B（count>225）：减去窗口最旧样本；相位用独立累加器（滞后 200 样本起算，
++	 * 等价于用旧样本自己的相位，而不是当前相位） */
++	if (data->sample_count > 225 && data->dft_ring_cnt >= HX3918_DFT_WIN) {
++		s32 oldv = outv >> 3;
++
++		for (i = 0; i < HX3918_DFT_BINS; i++) {
++			u32 ph = (u32)data->dft_phase2[i] + i + 28;
++			int idx, q, s, c;
++
++			ph &= 0xffff;
++			if (ph > 0x3ff)
++				ph -= 0x400;
++			data->dft_phase2[i] = (u16)ph;
++			idx = ph & 0xff;
++			q = ph >> 8;
++			s = hx3918_sin_tbl[idx];
++			c = hx3918_sin_tbl[255 - idx];
++			if (q == 1) {
++				int t = s;
++				s = c;
++				c = -t;
++			} else if (q == 2) {
++				s = -s;
++				c = -c;
++			} else if (q == 3) {
++				int t = s;
++				s = -c;
++				c = t;
++			}
++			data->dft_re[i] -= oldv * c;
++			data->dft_im[i] -= oldv * s;
++		}
++	}
++	data->dft_ring[data->dft_ring_pos] = y2;
++	data->dft_ring_pos++;
++	if (data->dft_ring_pos >= HX3918_DFT_WIN)
++		data->dft_ring_pos = 0;
++	if (data->dft_ring_cnt < HX3918_DFT_WIN)
++		data->dft_ring_cnt++;
++
++	/* 能量谱 + 前 6 谱峰（升序，[5] 最强） */
++	for (i = 0; i < HX3918_DFT_BINS; i++) {
++		s32 er = data->dft_re[i] >> 18;
++		s32 ei = data->dft_im[i] >> 18;
++		s32 val = er * er + ei * ei;
++		int pos = ((i + 27) * 750) >> 9;
++
++		if (val < prev && prev >= prev2 && pos > 40 &&
++		    prev > data->pk_energy[HX3918_DFT_PEAKS - 1]) {
++			int j = HX3918_DFT_PEAKS - 1;
++
++			while (j > 0 && data->pk_energy[j - 1] > prev)
++				j--;
++			for (k = HX3918_DFT_PEAKS - 1; k > j; k--) {
++				data->pk_energy[k] = data->pk_energy[k - 1];
++				data->pk_bpm[k] = data->pk_bpm[k - 1];
++				data->pk_bin[k] = data->pk_bin[k - 1];
++			}
++			data->pk_energy[j] = prev;
++			data->pk_bpm[j] = (u16)pos;
++			data->pk_bin[j] = (u8)i;
++		}
++		prev2 = prev;
++		prev = val;
++		if (val > data->dft_maxv)
++			data->dft_maxv = val;
++	}
++	data->dft_prev2 = prev2;
++	data->dft_prev = prev;
++
++	/* 谱峰稳定计数（原厂 bufA6 老化）：上一样本 ±5bpm 内的峰继承计数+1，上限 30 */
++	{
++		u8 nq[HX3918_DFT_PEAKS];
++
++		for (i = 0; i < HX3918_DFT_PEAKS; i++) {
++			nq[i] = 0;
++			if (data->pk_bin[i] == 0)
++				continue;	/* bin 0 视为空槽（原厂 arr60[i]==0） */
++			nq[i] = 1;
++			for (k = 0; k < HX3918_DFT_PEAKS; k++) {
++				int dp = (int)data->pk_bpm[i] - (int)data->prev_pos[k];
++
++				if (dp >= -5 && dp <= 5) {
++					int qq = data->prev_qual[k] + 1;
++
++					nq[i] = (qq > 30) ? 30 : qq;
++					break;
++				}
++			}
++		}
++		for (i = 0; i < HX3918_DFT_PEAKS; i++) {
++			data->pk_qual[i] = nq[i];
++			data->prev_pos[i] = (u8)data->pk_bpm[i];
++			data->prev_qual[i] = nq[i];
++		}
++	}
++
++	/* 原厂 mode 0 路径的心率选择 */
++	w6 = data->pk_bpm[5];
++	w4 = data->pk_bpm[4];
++	a6 = data->pk_energy[5];
++	a4 = data->pk_energy[4];
++	q5 = data->pk_qual[5];
++
++	if (data->sample_count <= 640 || (w6 >= 60 && w6 < 100)) {
++		hr = (w6 == 0) ? 80 : w6;
++	} else {
++		if (a6 > 4000 && q5 > 5 && a6 > 2 * a4)
++			hr = w6;
++		else
++			hr = data->hr_s2;
++		if (q5 > 20 && a6 > 2 * a4)
++			hr = w6;
++	}
++	if (w6 - 2 * w4 >= -3 && w6 - 2 * w4 <= 3 && a6 < 2 * a4 && w4 <= 54)
++		hr = w4;
++
++	data->hr_s2 = data->hr_s1;
++	data->hr_s1 = hr & 0xff;
++
++	if (data->hr_smooth8 == 0)
++		data->hr_smooth8 = (data->hr_s1 << 3) & 0xffff;
++	else
++		data->hr_smooth8 = (3 * data->hr_smooth8 + (data->hr_s1 << 3)) >> 2;
++	data->hr_out = (data->hr_smooth8 >> 3) & 0xff;
++}
++
++/* 原厂 tyhx_hrs_alg 预处理：两次二阶差分 + 两级 IIR（0x85f6a88-0x85f7250 段）
++ *   d1 = ac[n] - ac[n-2]                              (ST[0xc]/[0x10])
++ *   y1 = d1 - ((-109*y1[n-1] + 51*y1[n-2]) >> 6)      (ST[0x14]/[0x18] -> ST[0x1c])
++ *   d2 = y1[n] - y1[n-2]                              (ST[0x20]/[0x24])
++ *   y2 = d2 - ((-83*y2[n-1] + 42*y2[n-2]) >> 6)       (ST[0x28]/[0x2c] -> ST[0x30])
++ * 差分器 (1-z^-2) 抑制 DC/低频漂移（没有它频谱主峰会被低频漂移锁死在 bin 1 ≈41bpm） */
 +static int hx3918_iir_filter(struct hx3918_data *data, int ac)
 +{
-+    int y1 = ac - ((-109 * data->iir1_y1 + 51 * data->iir1_y2) >> 6);
-+    int y2;
++    int d1, y1, d2, y2;
 +
++    d1 = ac - data->ac_d2;
++    data->ac_d2 = data->ac_d1;
++    data->ac_d1 = ac;
++
++    y1 = d1 - ((-109 * data->iir1_y1 + 51 * data->iir1_y2) >> 6);
 +    data->iir1_y2 = data->iir1_y1;
 +    data->iir1_y1 = y1;
 +
-+    y2 = y1 - ((-83 * data->iir2_y1 + 42 * data->iir2_y2) >> 6);
++    d2 = y1 - data->y1_d2;
++    data->y1_d2 = data->y1_d1;
++    data->y1_d1 = y1;
++
++    y2 = d2 - ((-83 * data->iir2_y1 + 42 * data->iir2_y2) >> 6);
 +    data->iir2_y2 = data->iir2_y1;
 +    data->iir2_y1 = y2;
 +
@@ -122697,95 +123972,367 @@ index 000000000..5667b9783
 +
 +static int hx3918_ppg_push(struct hx3918_data *data, int v)
 +{
-+    int base, amp, ac;
++    int ac, h;
 +
-+    /* 原厂 0x85f6a2c 段：先减自适应基线得到 AC，再进 IIR */
++    data->sample_count++;
++
++    /* 2. 样本历史移位 */
++    data->hist[3] = data->hist[2];
++    data->hist[2] = data->hist[1];
++    data->hist[1] = data->hist[0];
++    data->hist[0] = v;
++
++    /* 3. 去毛刺（count > 8）：突变 > 20000 沿用上一有效值 */
++    if (data->sample_count > 8) {
++        if (abs(data->hist[1] - data->hist[2]) > 20000 ||
++            abs(data->hist[1] - v) > 20000)
++            v = data->hist[1];
++    }
++
++    /* 4. 自适应基线（count > 9）：AC 突变 > 20000 时用 last_ac 校正基线 */
 +    if (!data->baseline_init) {
 +        data->baseline = v;
 +        data->baseline_init = true;
 +    }
-+    data->baseline = (data->baseline * 31 + v) >> 5;
 +    ac = v - data->baseline;
++    if (abs(ac - data->last_ac) > 20000)
++        data->baseline = v - data->last_ac;
++    ac = v - data->baseline;
++    data->last_ac = ac;
 +
-+    data->ppg_buf[data->ppg_head] = (s16)hx3918_iir_filter(data, ac);
-+    data->ppg_head = (data->ppg_head + 1) % ARRAY_SIZE(data->ppg_buf);
-+    if (data->ppg_count < ARRAY_SIZE(data->ppg_buf))
-+        data->ppg_count++;
-+    data->sample_count++;
++    /* 5. 超限检测：|sample-last| > 50000 计数++（上限 10），
++     *    否则递减；计数 > 4 且 count > 320 置不良倒计时 50 */
++    if (abs(v - data->last_sample) > 50000) {
++        if (data->limit_cnt < 10)
++            data->limit_cnt++;
++    } else if (data->limit_cnt > 0) {
++        data->limit_cnt--;
++    }
++    if (data->limit_cnt > 4 && data->sample_count > 320)
++        data->bad_timer = 50;
++    if (data->bad_timer > 0)
++        data->bad_timer--;
++    data->last_sample = v;
 +
-+    /* 信号强度：滑动均值作基线，瞬时偏差作幅度（对齐原厂 IIR 公式） */
-+    base = data->sig_strength >> 3;
-+    amp = abs(ac - base);
-+    data->sig_strength = (data->sig_strength * 3 + amp * 8) >> 2;
++    /* 7. AC 历史（count > 25 且 count % 3 == 0，15 元素移位） */
++    if (data->sample_count > 25 && (data->sample_count % 3) == 0) {
++        for (h = 0; h < 14; h++)
++            data->ac_hist[h] = data->ac_hist[h + 1];
++        data->ac_hist[14] = ac;
++    }
++
++    /* 原厂 +0xfa8：信号强度原始值 = ac >> 3 */
++    data->sig_strength = ac >> 3;
++
++    /* 原厂 count==9：差分历史初始化为 hist[1]（少一拍的旧样本） */
++    if (data->sample_count == 9) {
++        data->ac_d1 = data->hist[1];
++        data->ac_d2 = data->hist[1];
++    }
++
++    /* 10. 差分 + 两级 IIR 带通（原厂系数）→ 110-bin 滑动 DFT 频谱 */
++    hx3918_dft_push(data, hx3918_iir_filter(data, ac));
 +
 +    return 0;
 +}
 +
 +static int hx3918_estimate_heartrate(struct hx3918_data *data)
 +{
-+    int i, n = min(data->ppg_count, HX3918_WIN);
-+    int base = 0;
-+    int pos_x4[64], np = 0;
-+    int start = (data->ppg_head - n + ARRAY_SIZE(data->ppg_buf)) % ARRAY_SIZE(data->ppg_buf);
-+    int strength = data->sig_strength >> 3;
++	/* 原厂 get_results：alg_ram[0xc74]==2（count==225 置位）后才返回心率；
++	 * 信号强度为 0 或超限不良倒计时中视为未佩戴 */
++	if (data->sample_count < HX3918_WARMUP_SAMPLES ||
++	    data->sig_strength == 0 || data->bad_timer > 0) {
++		data->wear = 0;
++		return 0;
++	}
++	data->wear = 1;
++	return data->hr_out;
++}
 +
-+    /* 预热与佩戴：信号强度太低视为未佩戴（原厂状态机 +0xf68） */
-+    if (data->sample_count < HX3918_WARMUP_SAMPLES || strength < 3) {
-+        data->wear = 0;
-+        data->hr_state = 0;
++static void hx3918_ppg_state_reset(struct hx3918_data *data)
++{
++    data->sig_strength = 0;
++    data->sample_count = 0;
++    data->limit_cnt = 0;
++    data->bad_timer = 0;
++    data->last_ac = 0;
++    data->last_sample = 0;
++    data->hist[0] = data->hist[1] = data->hist[2] = data->hist[3] = 0;
++    memset(data->ac_hist, 0, sizeof(data->ac_hist));
++    hx3918_dft_reset(data);
++    data->iir1_y1 = data->iir1_y2 = 0;
++    data->iir2_y1 = data->iir2_y2 = 0;
++    data->baseline = 0;
++    data->baseline_init = false;
++    data->first_read = false;
++    data->wear = false;
++}
++
++/* 原厂 hx3918_spo2_ppg_init 寄存器序列（红/红外模式） */
++static const struct hx3918_spo2_reg {
++    u8 reg;
++    u8 val;
++    u8 delay_ms;
++} hx3918_spo2_init_seq[] = {
++    { 0x16, 0x0f, 0 },
++    { 0x17, 0xff, 0 },
++    { 0x18, 0x00, 0 },
++    { 0x19, 0x05, 0 },
++    { 0x1a, 0x00, 0 },
++    { 0x1b, 0x5e, 0 },
++    { 0x1c, 0x40, 0 },
++    { 0x1d, 0x40, 0 },
++    { 0x1e, 0x40, 0 },
++    { 0x1f, 0x40, 0 },
++    { 0x20, 0x9c, 0 },
++    { 0x21, 0x00, 0 },
++    { 0x23, 0x7f, 0 },
++    { 0x24, 0x55, 0 },
++    { 0x25, 0x55, 0 },
++    { 0x26, 0x00, 0 },
++    { 0x27, 0x00, 0 },
++    { 0x28, 0x00, 0 },
++    { 0x29, 0x40, 0 },
++    { 0x2a, 0x04, 0 },
++    { 0x2b, 0x12, 0 },
++    { 0x2c, 0x00, 0 },
++    { 0x2d, 0x00, 0 },
++    { 0x2e, 0x00, 0 },
++    { 0x2f, 0x00, 0 },
++    { 0x36, 0x18, 0 },
++    { 0x4e, 0x00, 0 },
++    { 0x6d, 0x00, 0 },
++    { 0xf0, 0x22, 0 },
++    { 0xf1, 0x28, 0 },
++    { 0xf2, 0x04, 0 },
++    { 0xf3, 0x70, 0 },
++    { 0xf4, 0x32, 0 },
++    { 0xf5, 0x89, 0 },
++    { 0xf6, 0x2b, 0 },
++    { 0xf7, 0x85, 0 },
++    { 0xf8, 0x27, 0 },
++    { 0xf9, 0x00, 0 },
++    { 0xfa, 0x88, 0 },
++    { 0xfb, 0x40, 0 },
++    { 0xf6, 0x2b, 0 },
++    { 0x3d, 0x80, 0 },
++    { 0x3e, 0x20, 0 },
++    { 0x3c, 0x1f, 0 },
++    { 0x37, 0x00, 0 },
++    { 0x3b, 0x00, 0 },
++    { 0x3b, 0x10, 0 },
++    { 0x4d, 0x01, 5 },
++    { 0x4d, 0x00, 5 }
++
++};
++
++static void hx3918_spo2_ppg_init(struct hx3918_data *data)
++{
++    int i;
++
++    hx3918_i2c_write(data, HX3918_REG_RESET, 0x00);
++    msleep(5);
++    for (i = 0; i < ARRAY_SIZE(hx3918_spo2_init_seq); i++) {
++        hx3918_i2c_write(data, hx3918_spo2_init_seq[i].reg,
++                         hx3918_spo2_init_seq[i].val);
++        if (hx3918_spo2_init_seq[i].delay_ms)
++            msleep(hx3918_spo2_init_seq[i].delay_ms);
++    }
++}
++
++/* 原厂血氧模式 FIFO 读取：stride=4（每组 4 个 3 字节样本），返回组数。
++ * 组内 4 个原始值按 21 位有符号解析，调用方再减 260000 基线。 */
++static int hx3918_spo2_fifo_groups(struct hx3918_data *data, int out[][4],
++                                   int max_groups)
++{
++    u8 cnt = 0, save = 0;
++    u8 *buf;
++    int n, groups, i, ret;
++    int vals[128];
++    u8 seq[128];
++
++    ret = hx3918_i2c_read(data, HX3918_REG_FIFO_CNT, &cnt, 1);
++    if (ret)
++        return 0;
++    cnt &= 0x7F;
++    if (cnt < 8)
++        return 0;
++    n = ((cnt - 4) / 4) * 4;
++    if (n <= 0 || n > 128)
++        return 0;
++
++    buf = kzalloc(n * 3, GFP_KERNEL);
++    if (!buf)
++        return 0;
++
++    if (!data->first_read) {
++        hx3918_i2c_read(data, HX3918_REG_FIFO_DATA, buf, 3);
++        data->first_read = true;
++    }
++    ret = hx3918_i2c_read(data, HX3918_REG_FIFO_DATA, buf, n * 3);
++    if (ret) {
++        kfree(buf);
 +        return 0;
 +    }
-+    data->wear = 1;
-+
-+    if (n < HX3918_WIN)
-+        return 0;
-+
-+    for (i = 0; i < n; i++)
-+        base += data->ppg_buf[(start + i) % ARRAY_SIZE(data->ppg_buf)];
-+    base /= n;
-+
-+    /* 峰值检测 + 抛物线插值（原厂 6 点窗口拐点检测的等价实现），
-+     * 峰值位置放大 4 倍存放，消除 25Hz 采样的整数量化误差 */
-+    for (i = 1; i < n - 1 && np < ARRAY_SIZE(pos_x4); i++) {
-+        int v0 = data->ppg_buf[(start + i - 1) % ARRAY_SIZE(data->ppg_buf)] - base;
-+        int v1 = data->ppg_buf[(start + i) % ARRAY_SIZE(data->ppg_buf)] - base;
-+        int v2 = data->ppg_buf[(start + i + 1) % ARRAY_SIZE(data->ppg_buf)] - base;
-+        int denom, delta4;
-+
-+        if (!(v1 > v0 && v1 >= v2 && (base <= 0 || v1 > base / 50)))
-+            continue;
-+        denom = v0 - 2 * v1 + v2;
-+        delta4 = denom ? (2 * (v0 - v2)) / denom : 0;
-+        pos_x4[np++] = i * 4 + delta4;
++    for (i = 0; i < n; i++) {
++        u8 *p = buf + i * 3;
++        u32 v = p[0] | ((u32)p[1] << 8);
++        if (p[2] & 0x10)
++            v = (v | ((u32)(p[2] & 0x0F) << 16)) - 0x100000;
++        else
++            v = v | ((u32)(p[2] & 0x1F) << 16);
++        vals[i] = (int)v;
++        seq[i] = (p[2] >> 5) & 0x3;
 +    }
-+
-+    if (np < 2) {
-+        data->hr_state = 2;
-+        return 0;
-+    }
++    kfree(buf);
 +
 +    {
-+        int sum_gap = 0, ng = 0;
-+        for (i = 1; i < np; i++) {
-+            int g = pos_x4[i] - pos_x4[i - 1];
-+            if (g >= 24 && g <= 200) {  /* 6~50 样本，30~250 bpm */
-+                sum_gap += g;
-+                ng++;
-+            }
-+        }
-+        if (ng < 2) {
-+            data->hr_state = 2;
-+            return 0;
-+        }
-+        {
-+            int avg4 = sum_gap / ng;
-+            int bpm = 25 * 60 * 4 / avg4;
-+            if (bpm < 45) bpm = 45;
-+            if (bpm > 180) bpm = 180;
-+            data->hr_state = 1;
-+            return bpm;
++        static int dbg_seq;
++        if (dbg_seq < 8) {
++            dbg_seq++;
++            pr_err("SPO2SEQ n=%d cnt=%d seq=%d%d%d%d%d%d%d%d\n", n, cnt,
++                   seq[0], seq[1], seq[2], seq[3], seq[4], seq[5], seq[6], seq[7]);
 +        }
 +    }
++    /* FIFO 样本带 2 位序号（0..3），按完整 0,1,2,3 分组，避免相位错位 */
++    groups = 0;
++    for (i = 0; i + 3 < n && groups < max_groups; ) {
++        if (seq[i] == 0 && seq[i + 1] == 1 &&
++            seq[i + 2] == 2 && seq[i + 3] == 3) {
++            out[groups][0] = vals[i];
++            out[groups][1] = vals[i + 1];
++            out[groups][2] = vals[i + 2];
++            out[groups][3] = vals[i + 3];
++            groups++;
++            i += 4;
++        } else {
++            i++;
++        }
++    }
++
++    hx3918_i2c_read(data, HX3918_REG_FIFO_CTRL, &save, 1);
++    hx3918_i2c_write(data, HX3918_REG_FIFO_CTRL, 0x00);
++    msleep(5);
++    hx3918_i2c_write(data, HX3918_REG_FIFO_CTRL, save);
++    return groups;
++}
++
++static void hx3918_spo2_reset_ring(struct hx3918_data *data)
++{
++    data->spo2_ring_pos = 0;
++    data->spo2_ring_cnt = 0;
++    data->spo2_val = 0;
++    data->spo2_r_x1000 = 0;
++}
++
++/* 统计窗口内均值/峰峰值；返回 0 表示有效 */
++static int hx3918_win_stats(const s32 *buf, int n, int *avg, int *ac)
++{
++    s32 sum = 0, mn = S32_MAX, mx = S32_MIN;
++    int i;
++
++    if (n < 32)
++        return -1;
++    for (i = 0; i < n; i++) {
++        sum += buf[i];
++        if (buf[i] < mn) mn = buf[i];
++        if (buf[i] > mx) mx = buf[i];
++    }
++    *avg = (int)(sum / n);
++    *ac = (int)((mx - mn) / 2);
++    return 0;
++}
++
++static void hx3918_spo2_process(struct hx3918_data *data, int groups_in[][4],
++                                int groups)
++{
++    int g, n, hr;
++    int avg[3], ac[3];
++
++    for (g = 0; g < groups; g++) {
++        int ch_green = groups_in[g][2] - 260000;
++        int ch_red = groups_in[g][3];
++        int ch_ir = groups_in[g][1];
++
++        hx3918_ppg_push(data, ch_green);
++
++        data->spo2_gbuf[data->spo2_ring_pos] = groups_in[g][2];
++        data->spo2_rbuf[data->spo2_ring_pos] = ch_red;
++        data->spo2_ibuf[data->spo2_ring_pos] = ch_ir;
++        data->spo2_ring_pos = (data->spo2_ring_pos + 1) % 128;
++        if (data->spo2_ring_cnt < 128)
++            data->spo2_ring_cnt++;
++    }
++
++    hr = hx3918_estimate_heartrate(data);
++    if (hr > 0)
++        data->heartrate = hr;
++    data->wear = (hr > 0) || data->wear;
++
++    n = data->spo2_ring_cnt < 128 ? data->spo2_ring_cnt : 128;
++    if (n >= 64) {
++        hx3918_win_stats(data->spo2_gbuf, n, &avg[0], &ac[0]);
++        hx3918_win_stats(data->spo2_ibuf, n, &avg[1], &ac[1]);
++        hx3918_win_stats(data->spo2_rbuf, n, &avg[2], &ac[2]);
++
++        /* R = (AC_red/DC_red)/(AC_ir/DC_ir)，SpO2 = 110 - 25R */
++        if (avg[2] > 0 && avg[1] > 0 && ac[1] > 0) {
++            long r_x1000 = (long)ac[2] * 1000 * avg[1] /
++                           ((long)avg[2] * ac[1]);
++            int val = 110 - (int)(25 * r_x1000 / 1000);
++            if (val > 100) val = 100;
++            if (val < 70) val = 70;
++            data->spo2_r_x1000 = (int)r_x1000;
++            data->spo2_val = val;
++            data->wear = true;
++        }
++        if (++data->spo2_dbg_tick >= 20) {
++            long q21 = (avg[2] > 0 && ac[1] > 0) ?
++                (long)ac[2] * 1000 * avg[1] / ((long)avg[2] * ac[1]) : -1;
++            long q20 = (avg[2] > 0 && ac[0] > 0) ?
++                (long)ac[2] * 1000 * avg[0] / ((long)avg[2] * ac[0]) : -1;
++            long q10 = (avg[1] > 0 && ac[0] > 0) ?
++                (long)ac[1] * 1000 * avg[0] / ((long)avg[1] * ac[0]) : -1;
++            data->spo2_dbg_tick = 0;
++            pr_err("SPO2DBG n=%d c0=%d/%d c1=%d/%d c2=%d/%d q21=%ld q20=%ld q10=%ld rx=%d spo2=%d hr=%d\n",
++                   n, avg[1], ac[1], avg[0], ac[0], avg[2], ac[2],
++                   q21, q20, q10, data->spo2_r_x1000, data->spo2_val,
++                   data->heartrate);
++        }
++    }
++}
++
++/* 原厂 tyhx_bp_age_fn 模型（exinf 默认全 0 时的分段公式）。
++ * 原厂 exinf（年龄/身高/体重/性别）在 4.14 内核里没有用户态写入入口，
++ * 默认清零；这里忠实复刻该输入下的 SBP/DBP 计算：
++ *   sp+26 = 收缩压，sp+24 = 舒张压；结果取低 8 位。 */
++static void hx3918_update_bp(struct hx3918_data *data)
++{
++    int hr = data->heartrate & 0xff;
++    int t, sbp, dbp;
++
++    if (hr <= 0)
++        return;
++    t = (hr - 0x46) * 3 / 2;
++    if (hr <= 0x40) {
++        if (hr <= 0x39) {
++            sbp = 0x82 + t;
++            dbp = hr + 0x0f;
++        } else {
++            sbp = 0x78 + t;
++            dbp = hr + 0x05;
++        }
++    } else if (hr <= 0x55) {
++        sbp = 0x6e + t;
++        dbp = (hr % 10) + 0x44;
++    } else {
++        sbp = 0x5f + t;
++        dbp = (hr % 10) + 0x49;
++    }
++    if (sbp > 0x8c)
++        sbp = (hr % 10) + 0x87;
++    data->sbp = sbp & 0xff;
++    data->dbp = dbp & 0xff;
 +}
 +
 +static void hx3918_work_handler(struct work_struct *work)
@@ -122797,63 +124344,59 @@ index 000000000..5667b9783
 +
 +    mutex_lock(&data->lock);
 +
-+    if (data->heartrate_en || data->spo2_en) {
++    if (data->spo2_en) {
++        int grp[32][4];
++
++        n = hx3918_spo2_fifo_groups(data, grp, ARRAY_SIZE(grp));
++        if (n > 0) {
++            hx3918_spo2_process(data, grp, n);
++            input_report_rel(data->input, REL_X, data->wear ? 1 : 0);
++            input_report_rel(data->input, REL_Y, data->spo2_val);
++            input_report_rel(data->input, REL_Z, data->heartrate);
++            input_sync(data->input);
++        }
++    } else if (data->heartrate_en || data->blood_en) {
 +        n = hx3918_fifo_read(data, samples, ARRAY_SIZE(samples));
 +        if (n > 0) {
-+            static unsigned int dbg_cnt;
-+            dbg_cnt++;
-+            if (dbg_cnt % 25 == 1)
-+                pr_info("hx3918: fifo=%d sig=%d state=%d s0=%d s1=%d\n",
-+                        n, data->sig_strength >> 3, data->hr_state,
-+                        samples[0], n > 1 ? samples[1] : 0);
-+
 +            for (k = 0; k < n; k++)
 +                hx3918_ppg_push(data, samples[k]);
 +
-+            if (data->heartrate_en) {
++            {
 +                int hr = hx3918_estimate_heartrate(data);
 +                data->wear = hr > 0;
 +                if (hr > 0)
 +                    data->heartrate = hr;
-+                /* 原厂 hx3918_hrs_ppg_Int_handle：EV_REL REL_X=佩戴，REL_Y=心率 */
-+                input_report_rel(data->input, REL_X, data->wear ? 1 : 0);
-+                input_report_rel(data->input, REL_Y, data->heartrate);
-+                input_sync(data->input);
 +            }
 +
-+            if (data->spo2_en) {
-+                for (k = 0; k < n; k++) {
-+                    int v = samples[k];
-+                    int ch = k & 1;
-+                    if (data->spo2_n[ch] == 0 || v < data->spo2_min[ch])
-+                        data->spo2_min[ch] = v;
-+                    if (data->spo2_n[ch] == 0 || v > data->spo2_max[ch])
-+                        data->spo2_max[ch] = v;
-+                    data->spo2_sum[ch] += v;
-+                    data->spo2_n[ch]++;
-+                }
-+                if (data->spo2_n[0] > 25 && data->spo2_n[1] > 25) {
-+                    s32 dcr = data->spo2_sum[1] / data->spo2_n[1];
-+                    s32 dci = data->spo2_sum[0] / data->spo2_n[0];
-+                    s32 acr = (data->spo2_max[1] - data->spo2_min[1]) / 2;
-+                    s32 aci = (data->spo2_max[0] - data->spo2_min[0]) / 2;
-+                    if (dcr > 0 && dci > 0 && aci > 0) {
-+                        data->spo2_r_x1000 = (acr * dci * 1000) / (dcr * aci);
-+                        data->spo2_val = 110 - 25 * data->spo2_r_x1000 / 1000;
-+                        if (data->spo2_val > 100) data->spo2_val = 100;
-+                        if (data->spo2_val < 70) data->spo2_val = 70;
-+                    }
-+                    data->spo2_sum[0] = data->spo2_sum[1] = 0;
-+                    data->spo2_n[0] = data->spo2_n[1] = 0;
-+                }
++            if (data->blood_en) {
++                /* 血压由心率算法结果 + 用户信息模型给出 */
++                hx3918_update_bp(data);
++                input_report_rel(data->input, REL_X, data->wear ? 1 : 0);
++                input_report_rel(data->input, REL_Y, data->sbp);
++                input_report_rel(data->input, REL_Z, data->dbp);
++            } else {
++                input_report_rel(data->input, REL_X, data->wear ? 1 : 0);
++                input_report_rel(data->input, REL_Y, data->heartrate);
 +            }
++            input_sync(data->input);
 +        }
 +    }
 +
 +    mutex_unlock(&data->lock);
 +
-+    if (data->heartrate_en || data->spo2_en)
++    if (data->heartrate_en || data->spo2_en || data->blood_en)
 +        schedule_delayed_work(&data->work, msecs_to_jiffies(HX3918_POLL_INTERVAL));
++}
++
++/* HAL 写这些开关属性时用单字节 0x00/0x01（__write_chk 1 字节），
++ * 手动 echo 则是 ASCII "0"/"1"；两种格式都要接受。 */
++static int hx3918_parse_switch(const char *buf, size_t count, int *val)
++{
++    if (count >= 1 && (buf[0] == 0 || buf[0] == 1)) {
++        *val = buf[0];
++        return 0;
++    }
++    return kstrtoint(buf, 10, val);
 +}
 +
 +static ssize_t heartrate_show(struct device *dev, struct device_attribute *attr, char *buf)
@@ -122869,21 +124412,29 @@ index 000000000..5667b9783
 +    struct hx3918_data *data = dev_get_drvdata(dev);
 +    int val;
 +
-+    if (kstrtoint(buf, 10, &val))
++    if (hx3918_parse_switch(buf, count, &val))
 +        return -EINVAL;
 +
 +    mutex_lock(&data->lock);
 +    data->heartrate_en = val != 0;
-+    if (data->heartrate_en && !data->iir_ready) {
++    if (data->heartrate_en) {
++        /* 原厂：写 heartrate=1 时初始化 HR 模式（含 LED 电流与校准初值） */
 +        hx3918_hrs_init(data);
++        hx3918_ppg_state_reset(data);
++        data->chip_mode = 0;
 +        data->iir_ready = true;
++    } else if (!data->spo2_en && !data->blood_en) {
++        /* 原厂 hx3918_ppg_off(): 关闭 PPG/LED */
++        hx3918_i2c_write(data, 0x2b, 0x00);
++        hx3918_i2c_write(data, 0x16, 0x00);
++        hx3918_i2c_write(data, 0x01, 0x01);
 +    }
 +    mutex_unlock(&data->lock);
 +
 +    if (data->heartrate_en)
 +        schedule_delayed_work(&data->work, msecs_to_jiffies(HX3918_POLL_INTERVAL));
-+    else
-+        cancel_delayed_work(&data->work);
++    else if (!data->spo2_en && !data->blood_en)
++        cancel_delayed_work_sync(&data->work);
 +
 +    return count;
 +}
@@ -122894,7 +124445,32 @@ index 000000000..5667b9783
 +    struct hx3918_data *data = dev_get_drvdata(dev);
 +    return sprintf(buf, "%d,%d\n", data->sbp, data->dbp);
 +}
-+static DEVICE_ATTR_RO(blood);
++
++/* 原厂 blood 属性可写：HAL VPSensor 写 1/0 开关血压测量 */
++static ssize_t blood_store(struct device *dev, struct device_attribute *attr,
++                           const char *buf, size_t count)
++{
++    struct hx3918_data *data = dev_get_drvdata(dev);
++    int val;
++
++    if (hx3918_parse_switch(buf, count, &val))
++        return -EINVAL;
++    mutex_lock(&data->lock);
++    data->blood_en = val != 0;
++    if (data->blood_en && data->chip_mode != 0) {
++        hx3918_hrs_init(data);
++        hx3918_ppg_state_reset(data);
++        data->chip_mode = 0;
++        data->iir_ready = true;
++    }
++    mutex_unlock(&data->lock);
++    if (data->blood_en)
++        schedule_delayed_work(&data->work, msecs_to_jiffies(HX3918_POLL_INTERVAL));
++    else if (!data->heartrate_en && !data->spo2_en)
++        cancel_delayed_work_sync(&data->work);
++    return count;
++}
++static DEVICE_ATTR_RW(blood);
 +
 +static ssize_t wear_status_show(struct device *dev, struct device_attribute *attr, char *buf)
 +{
@@ -122932,17 +124508,23 @@ index 000000000..5667b9783
 +{
 +    struct hx3918_data *data = dev_get_drvdata(dev);
 +    int val;
-+    if (kstrtoint(buf, 10, &val))
++    if (hx3918_parse_switch(buf, count, &val))
 +        return -EINVAL;
 +    mutex_lock(&data->lock);
 +    data->heartrate_en = val != 0;
-+    if (data->heartrate_en && !data->iir_ready) {
-+        hx3918_hrs_init(data);
++    if (data->heartrate_en) {
++        if (data->chip_mode != 0) {
++            hx3918_hrs_init(data);
++            hx3918_ppg_state_reset(data);
++            data->chip_mode = 0;
++        }
 +        data->iir_ready = true;
 +    }
 +    mutex_unlock(&data->lock);
 +    if (data->heartrate_en)
 +        schedule_delayed_work(&data->work, msecs_to_jiffies(HX3918_POLL_INTERVAL));
++    else if (!data->spo2_en && !data->blood_en)
++        cancel_delayed_work_sync(&data->work);
 +    return count;
 +}
 +static DEVICE_ATTR_RW(heartrate_enable);
@@ -122958,13 +124540,27 @@ index 000000000..5667b9783
 +{
 +    struct hx3918_data *data = dev_get_drvdata(dev);
 +    int val;
-+    if (kstrtoint(buf, 10, &val))
++    if (hx3918_parse_switch(buf, count, &val))
 +        return -EINVAL;
 +    mutex_lock(&data->lock);
 +    data->spo2_en = val != 0;
++    if (data->spo2_en) {
++        if (data->chip_mode != 1) {
++            hx3918_spo2_ppg_init(data);
++            hx3918_ppg_state_reset(data);
++            data->chip_mode = 1;
++        }
++        hx3918_spo2_reset_ring(data);
++    } else if (data->chip_mode == 1) {
++        hx3918_hrs_init(data);
++        hx3918_ppg_state_reset(data);
++        data->chip_mode = 0;
++    }
 +    mutex_unlock(&data->lock);
 +    if (data->spo2_en)
 +        schedule_delayed_work(&data->work, msecs_to_jiffies(HX3918_POLL_INTERVAL));
++    else if (!data->heartrate_en && !data->blood_en)
++        cancel_delayed_work_sync(&data->work);
 +    return count;
 +}
 +static DEVICE_ATTR_RW(spo2_enable);
@@ -123097,12 +124693,9 @@ index 000000000..5667b9783
 +
 +    INIT_DELAYED_WORK(&data->work, hx3918_work_handler);
 +
-+    /* 原厂驱动常驻测量：HAL 只读 heartrate 节点和 input 事件，
-+     * 不写任何开关，因此 probe 后直接初始化并启动采集 */
-+    hx3918_hrs_init(data);
-+    data->iir_ready = true;
-+    data->heartrate_en = true;
-+    schedule_delayed_work(&data->work, msecs_to_jiffies(HX3918_POLL_INTERVAL));
++    /* HAL 的 PPGSensor 在测量时写 heartrate=1/0（见 heartrate_store），
++     * probe 不初始化，避免开机后 LED 常亮 */
++    data->chip_mode = -1;
 +
 +    i2c_set_clientdata(client, data);
 +    dev_info(&client->dev, "hx3918 heartrate sensor probed\n");
@@ -123162,10 +124755,10 @@ index 000000000..5667b9783
 +MODULE_LICENSE("GPL v2");
 diff --git a/drivers/misc/madev.c b/drivers/misc/madev.c
 new file mode 100644
-index 000000000..5f2af47c3
+index 000000000..ecf811d60
 --- /dev/null
 +++ b/drivers/misc/madev.c
-@@ -0,0 +1,371 @@
+@@ -0,0 +1,365 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * madev.c - MicroArray 指纹 SPI 桥驱动（W527 / spi2 fingerprint@2）
@@ -123264,15 +124857,6 @@ index 000000000..5f2af47c3
 +	mutex_lock(&d->lock);
 +	ret = madev_spi_sync(d, count);
 +	if (ret == 0) {
-+		if (count >= 100 && d->debug_reads < 4) {
-+			d->debug_reads++;
-+			dev_info(&d->spi->dev,
-+				 "rd%zu tx=%02x%02x%02x%02x rx=%02x%02x%02x%02x%02x%02x%02x%02x\n",
-+				 count, d->tx_buf[0], d->tx_buf[1], d->tx_buf[2],
-+				 d->tx_buf[3], d->rx_buf[0], d->rx_buf[1], d->rx_buf[2],
-+				 d->rx_buf[3], d->rx_buf[4], d->rx_buf[5], d->rx_buf[6],
-+				 d->rx_buf[7]);
-+		}
 +		if (copy_to_user(buf, d->rx_buf, count))
 +			ret = -EFAULT;
 +		else
@@ -123294,13 +124878,16 @@ index 000000000..5f2af47c3
 +		return 0;
 +
 +	mutex_lock(&d->lock);
++	/* 原厂行为：write 只把命令写入 tx_buf 并把尾部清零，不立刻做 SPI 传输；
++	 * 真正的全双工传输在 read 里用 (命令 + 补齐的 0) 一次完成。 */
++	memset(d->tx_buf, 0, MADEV_BUF_SIZE);
 +	if (copy_from_user(d->tx_buf, buf, count)) {
 +		mutex_unlock(&d->lock);
 +		return -EFAULT;
 +	}
-+	ret = madev_spi_sync(d, count);
++	ret = count;
 +	mutex_unlock(&d->lock);
-+	return ret == 0 ? count : ret;
++	return ret;
 +}
 +
 +/* 等待某个事件（原厂行为：阻塞直到中断到来） */
@@ -230308,10 +231895,10 @@ index 000000000..3bfb78d53
 +MODULE_DESCRIPTION("sprd gnss pmnotify ctl driver");
 diff --git a/drivers/misc/sprdwcn/platform/loopcheck.c b/drivers/misc/sprdwcn/platform/loopcheck.c
 new file mode 100644
-index 000000000..4daf08d0e
+index 000000000..d669022f0
 --- /dev/null
 +++ b/drivers/misc/sprdwcn/platform/loopcheck.c
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,154 @@
 +#include <linux/completion.h>
 +#include <linux/delay.h>
 +#include <linux/kernel.h>
@@ -230337,6 +231924,9 @@ index 000000000..4daf08d0e
 +};
 +
 +static struct wcn_loopcheck loopcheck;
++/* allow transient loopcheck ACK loss (e.g. around suspend) before assert/reset */
++#define LOOPCHECK_MAX_FAIL 3
++static unsigned int loopcheck_fail;
 +
 +static int loopcheck_send(char *buf, unsigned int len)
 +{
@@ -230392,14 +231982,23 @@ index 000000000..4daf08d0e
 +	if (!test_bit(WCN_LOOPCHECK_OPEN, &loopcheck.status))
 +		return;
 +	if (!timeleft) {
++		if (loopcheck_fail < LOOPCHECK_MAX_FAIL) {
++			loopcheck_fail++;
++			WCN_ERR("didn't get loopcheck ack, retry %u/%u\n",
++				loopcheck_fail, LOOPCHECK_MAX_FAIL);
++			queue_delayed_work(loopcheck.workqueue, &loopcheck.work, HZ);
++			return;
++		}
 +		set_bit(WCN_LOOPCHECK_FAIL, &loopcheck.status);
 +		WCN_ERR("didn't get loopcheck ack\n");
 +		mdbg_assert_interface("WCN loopcheck erro!");
 +		clear_bit(WCN_LOOPCHECK_FAIL, &loopcheck.status);
++		loopcheck_fail = 0;
 +
 +		return;
 +	}
 +
++	loopcheck_fail = 0;
 +	ret = queue_delayed_work(loopcheck.workqueue, &loopcheck.work,
 +				 LOOPCHECK_TIMER_INTERVAL * HZ);
 +}
@@ -234553,10 +236152,10 @@ index 000000000..1d3eca37d
 +
 diff --git a/drivers/misc/sprdwcn/platform/wcn_boot.c b/drivers/misc/sprdwcn/platform/wcn_boot.c
 new file mode 100755
-index 000000000..038c43b34
+index 000000000..3f3153895
 --- /dev/null
 +++ b/drivers/misc/sprdwcn/platform/wcn_boot.c
-@@ -0,0 +1,2891 @@
+@@ -0,0 +1,2897 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Copyright (C) 2020 Unisoc Communications Inc.
@@ -237372,8 +238971,10 @@ index 000000000..038c43b34
 +
 +static int marlin_suspend(struct device *dev)
 +{
-+
 +	pr_info("[%s]enter\n", __func__);
++	/* CP2 sleeps during suspend: loopcheck ACK would time out and
++	 * falsely trigger assert/reset (kills sprdwl via force_exit). */
++	stop_loopcheck();
 +
 +	return 0;
 +}
@@ -237398,6 +238999,10 @@ index 000000000..038c43b34
 +
 +static int marlin_resume(struct device *dev)
 +{
++	pr_info("[%s]enter\n", __func__);
++	if (marlin_get_power())
++		start_loopcheck();
++
 +	return 0;
 +}
 +
@@ -259811,10 +261416,10 @@ index 90287c319..63375af37 100644
 -MODULE_LICENSE("GPL v2");
 +builtin_platform_driver(sc27xx_poweroff_driver);
 diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
-index 602d968c4..d62f29a18 100644
+index 602d968c4..c54e73cf7 100644
 --- a/drivers/power/supply/Kconfig
 +++ b/drivers/power/supply/Kconfig
-@@ -731,6 +731,20 @@ config FUEL_GAUGE_SC27XX
+@@ -731,6 +731,26 @@ config FUEL_GAUGE_SC27XX
  	  Say Y here to enable support for fuel gauge with SC27XX
  	  PMIC chips.
  
@@ -259824,6 +261429,12 @@ index 602d968c4..d62f29a18 100644
 +	help
 +	  Say Y here to enable support for fast charging with SC2730
 +	  PMIC chips.
++
++config CHARGER_FAN54015
++	tristate "Fairchild FAN54015 Charger"
++	depends on I2C || COMPILE_TEST
++	help
++	  Say Y to include support for Fairchild FAN54015 Battery Charger.
 +
 +config CHARGER_ETA6947
 +	tristate "ETA6947 battery charger driver"
@@ -259836,13 +261447,14 @@ index 602d968c4..d62f29a18 100644
  	tristate "Microchip UCS1002 USB Port Power Controller"
  	depends on I2C
 diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
-index dd4b86318..01d6e66d6 100644
+index dd4b86318..d98c8ca67 100644
 --- a/drivers/power/supply/Makefile
 +++ b/drivers/power/supply/Makefile
-@@ -98,3 +98,5 @@ obj-$(CONFIG_CHARGER_BD70528)	+= bd70528-charger.o
+@@ -98,3 +98,6 @@ obj-$(CONFIG_CHARGER_BD70528)	+= bd70528-charger.o
  obj-$(CONFIG_CHARGER_BD99954)	+= bd99954-charger.o
  obj-$(CONFIG_CHARGER_WILCO)	+= wilco-charger.o
  obj-$(CONFIG_RN5T618_POWER)	+= rn5t618_power.o
++obj-$(CONFIG_CHARGER_FAN54015)	+= fan54015-charger.o
 +obj-$(CONFIG_CHARGER_ETA6947)	+= eta6947-charger.o
 +obj-$(CONFIG_FAST_CHARGER_SC2730)	+= sc2730_fast_charger.o
 diff --git a/drivers/power/supply/charger-manager.c b/drivers/power/supply/charger-manager.c
@@ -264081,6 +265693,1134 @@ index 000000000..23e1bbb1e
 +MODULE_AUTHOR("ZeroDreamCat <neko@0w0.cafe>");
 +MODULE_DESCRIPTION("ETA6947 Charger Driver");
 +MODULE_LICENSE("GPL v2");
+diff --git a/drivers/power/supply/fan54015-charger.c b/drivers/power/supply/fan54015-charger.c
+new file mode 100644
+index 000000000..7d7e83aca
+--- /dev/null
++++ b/drivers/power/supply/fan54015-charger.c
+@@ -0,0 +1,1122 @@
++/*
++ * Driver for the FAIRCHILD fan54015 charger.
++ * Author: Mark A. Greer <mgreer@animalcreek.com>
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 as
++ * published by the Free Software Foundation.
++ */
++#include <linux/gpio/consumer.h>
++#include <linux/interrupt.h>
++#include <linux/i2c.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_platform.h>
++#include <linux/platform_device.h>
++#include <linux/power_supply.h>
++#include <linux/power/charger-manager.h>
++#include <linux/regmap.h>
++#include <linux/regulator/driver.h>
++#include <linux/regulator/machine.h>
++#include <linux/slab.h>
++#include <linux/usb/phy.h>
++#include <uapi/linux/usb/charger.h>
++
++#define FAN54015_REG_0					0x0
++#define FAN54015_REG_1					0x1
++#define FAN54015_REG_2					0x2
++#define FAN54015_REG_3					0x3
++#define FAN54015_REG_4					0x4
++#define FAN54015_REG_5					0x5
++#define FAN54015_REG_6					0x6
++#define FAN54015_REG_10					0x10
++
++#define FAN54015_BATTERY_NAME				"sc27xx-fgu"
++#define BIT_DP_DM_BC_ENB				BIT(0)
++#define FAN54015_OTG_VALID_MS				500
++#define FAN54015_FEED_WATCHDOG_VALID_MS			50
++
++#define FAN54015_REG_HZ_MODE_MASK			GENMASK(1, 1)
++#define FAN54015_REG_OPA_MODE_MASK			GENMASK(0, 0)
++
++#define FAN54015_REG_SAFETY_VOL_MASK			GENMASK(3, 0)
++#define FAN54015_REG_SAFETY_CUR_MASK			GENMASK(6, 4)
++
++#define FAN54015_REG_RESET_MASK				GENMASK(7, 7)
++#define FAN54015_REG_RESET				BIT(7)
++
++#define FAN54015_REG_WEAK_VOL_THRESHOLD_MASK		GENMASK(5, 4)
++
++#define FAN54015_REG_IO_LEVEL_MASK			GENMASK(5, 5)
++
++#define FAN54015_REG_VSP_MASK				GENMASK(2, 0)
++#define FAN54015_REG_VSP				(BIT(2) | BIT(0))
++
++#define FAN54015_REG_TERMINAL_CURRENT_MASK		GENMASK(3, 3)
++#define FAN54015_REG_TERMINAL_VOLTAGE_MASK		GENMASK(7, 2)
++#define FAN54015_REG_TERMINAL_VOLTAGE_SHIFT		2
++
++#define FAN54015_REG_CHARGE_CONTROL_MASK		GENMASK(2, 2)
++#define FAN54015_REG_CHARGE_DISABLE			BIT(2)
++#define FAN54015_REG_CHARGE_ENABLE			0
++
++#define FAN54015_REG_CURRENT_MASK			GENMASK(6, 4)
++#define FAN54015_REG_CURRENT_MASK_SHIFT			4
++
++#define FAN54015_REG_LIMIT_CURRENT_MASK			GENMASK(7, 6)
++#define FAN54015_REG_LIMIT_CURRENT_SHIFT		6
++
++#define FAN54015_DISABLE_PIN_MASK_2730			BIT(0)
++#define FAN54015_DISABLE_PIN_MASK_2721			BIT(15)
++#define FAN54015_DISABLE_PIN_MASK_2720			BIT(0)
++
++struct fan54015_charger_info {
++	struct i2c_client *client;
++	struct device *dev;
++	struct usb_phy *usb_phy;
++	struct notifier_block usb_notify;
++	struct power_supply *psy_usb;
++	struct power_supply_charge_current cur;
++	struct work_struct work;
++	struct mutex lock;
++	bool charging;
++	u32 limit;
++	struct delayed_work otg_work;
++	struct delayed_work wdt_work;
++	struct regmap *pmic;
++	u32 charger_detect;
++	u32 charger_pd;
++	u32 charger_pd_mask;
++	struct gpio_desc *gpiod;
++	struct extcon_dev *edev;
++};
++
++static int
++fan54015_charger_set_limit_current(struct fan54015_charger_info *info,
++				   u32 limit_cur);
++
++static bool fan54015_charger_is_bat_present(struct fan54015_charger_info *info)
++{
++	struct power_supply *psy;
++	union power_supply_propval val;
++	bool present = false;
++	int ret;
++
++	psy = power_supply_get_by_name(FAN54015_BATTERY_NAME);
++	if (!psy) {
++		dev_err(info->dev, "Failed to get psy of sc27xx_fgu\n");
++		return present;
++	}
++	ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_PRESENT,
++					&val);
++	if (ret == 0 && val.intval)
++		present = true;
++	power_supply_put(psy);
++
++	if (ret)
++		dev_err(info->dev,
++			"Failed to get property of present:%d\n", ret);
++
++	return present;
++}
++
++static int fan54015_read(struct fan54015_charger_info *info, u8 reg, u8 *data)
++{
++	int ret;
++
++	ret = i2c_smbus_read_byte_data(info->client, reg);
++	if (ret < 0)
++		return ret;
++
++	*data = ret;
++	return 0;
++}
++
++static int fan54015_write(struct fan54015_charger_info *info, u8 reg, u8 data)
++{
++	return i2c_smbus_write_byte_data(info->client, reg, data);
++}
++
++static int fan54015_update_bits(struct fan54015_charger_info *info, u8 reg,
++		u8 mask, u8 data)
++{
++	u8 v;
++	int ret;
++
++	ret = fan54015_read(info, reg, &v);
++	if (ret < 0)
++		return ret;
++
++	v &= ~mask;
++	v |= (data & mask);
++
++	return fan54015_write(info, reg, v);
++}
++
++static int
++fan54015_charger_set_safety_vol(struct fan54015_charger_info *info, u32 vol)
++{
++	u8 reg_val;
++
++	if (vol < 4200)
++		vol = 4200;
++	if (vol > 4440)
++		vol = 4440;
++	reg_val = (vol - 4200) / 20 + 1;
++
++	return fan54015_update_bits(info, FAN54015_REG_6,
++				    FAN54015_REG_SAFETY_VOL_MASK, reg_val);
++}
++
++static int
++fan54015_charger_set_termina_vol(struct fan54015_charger_info *info, u32 vol)
++{
++	u8 reg_val;
++
++	if (vol < 3500)
++		reg_val = 0x0;
++	else if (vol >= 4440)
++		reg_val = 0x2e;
++	else
++		reg_val = (vol - 3499) / 20;
++
++	return fan54015_update_bits(info, FAN54015_REG_2,
++				    FAN54015_REG_TERMINAL_VOLTAGE_MASK,
++				    reg_val << FAN54015_REG_TERMINAL_VOLTAGE_SHIFT);
++}
++
++
++static int
++fan54015_charger_set_safety_cur(struct fan54015_charger_info *info, u32 cur)
++{
++	u8 reg_val = 0;
++
++	if (cur < 650000)
++		reg_val = 0x0;
++	else if (cur >= 650000 && cur < 750000)
++		reg_val = 0x1;
++	else if (cur >= 750000 && cur < 850000)
++		reg_val = 0x2;
++	else if (cur >= 850000 && cur < 1050000)
++		reg_val = 0x3;
++	else if (cur >= 1050000 && cur < 1150000)
++		reg_val = 0x4;
++	else if (cur >= 1150000 && cur < 1350000)
++		reg_val = 0x5;
++	else if (cur >= 1350000 && cur < 1450000)
++		reg_val = 0x6;
++	else if (cur >= 1450000)
++		reg_val = 0x7;
++
++	return fan54015_update_bits(info, FAN54015_REG_6,
++				    FAN54015_REG_SAFETY_CUR_MASK,
++				    reg_val << FAN54015_REG_CURRENT_MASK_SHIFT);
++}
++
++static int fan54015_charger_hw_init(struct fan54015_charger_info *info)
++{
++	struct power_supply_battery_info bat_info = { };
++	int voltage_max_microvolt, current_max_ua;
++	int ret;
++
++	ret = power_supply_get_battery_info(info->psy_usb, &bat_info);
++	if (ret) {
++		dev_warn(info->dev, "no battery information is supplied\n");
++
++		/*
++		 * If no battery information is supplied, we should set
++		 * default charge termination current to 100 mA, and default
++		 * charge termination voltage to 4.2V.
++		 */
++		info->cur.sdp_limit = 500000;
++		info->cur.sdp_cur = 500000;
++		info->cur.dcp_limit = 5000000;
++		info->cur.dcp_cur = 500000;
++		info->cur.cdp_limit = 5000000;
++		info->cur.cdp_cur = 1500000;
++		info->cur.unknown_limit = 5000000;
++		info->cur.unknown_cur = 500000;
++	} else {
++		info->cur.sdp_limit = bat_info.cur.sdp_limit;
++		info->cur.sdp_cur = bat_info.cur.sdp_cur;
++		info->cur.dcp_limit = bat_info.cur.dcp_limit;
++		info->cur.dcp_cur = bat_info.cur.dcp_cur;
++		info->cur.cdp_limit = bat_info.cur.cdp_limit;
++		info->cur.cdp_cur = bat_info.cur.cdp_cur;
++		info->cur.unknown_limit = bat_info.cur.unknown_limit;
++		info->cur.unknown_cur = bat_info.cur.unknown_cur;
++
++		voltage_max_microvolt =
++			bat_info.constant_charge_voltage_max_uv / 1000;
++		current_max_ua = bat_info.constant_charge_current_max_ua / 1000;
++		power_supply_put_battery_info(info->psy_usb, &bat_info);
++
++		ret = fan54015_charger_set_safety_vol(info, voltage_max_microvolt);
++		if (ret) {
++			dev_err(info->dev, "set fan54015 safety vol failed\n");
++			return ret;
++		}
++
++		ret = fan54015_charger_set_safety_cur(info, info->cur.dcp_cur);
++		if (ret) {
++			dev_err(info->dev, "set fan54015 safety cur failed\n");
++			return ret;
++		}
++
++		ret = fan54015_update_bits(info, FAN54015_REG_4,
++					   FAN54015_REG_RESET_MASK,
++					   FAN54015_REG_RESET);
++		if (ret) {
++			dev_err(info->dev, "reset fan54015 failed\n");
++			return ret;
++		}
++
++		ret = fan54015_update_bits(info, FAN54015_REG_1,
++					   FAN54015_REG_WEAK_VOL_THRESHOLD_MASK, 0);
++		if (ret) {
++			dev_err(info->dev, "set fan54015 weak voltage threshold failed\n");
++			return ret;
++		}
++		ret = fan54015_update_bits(info, FAN54015_REG_5,
++					   FAN54015_REG_IO_LEVEL_MASK, 0);
++		if (ret) {
++			dev_err(info->dev, "set fan54015 io level failed\n");
++			return ret;
++		}
++
++		ret = fan54015_update_bits(info, FAN54015_REG_5,
++					   FAN54015_REG_VSP_MASK,
++					   FAN54015_REG_VSP);
++		if (ret) {
++			dev_err(info->dev, "set fan54015 vsp failed\n");
++			return ret;
++		}
++
++		ret = fan54015_update_bits(info, FAN54015_REG_1,
++					   FAN54015_REG_TERMINAL_CURRENT_MASK, 0);
++		if (ret) {
++			dev_err(info->dev, "set fan54015 terminal cur failed\n");
++			return ret;
++		}
++
++		ret = fan54015_update_bits(info,
++					   FAN54015_REG_0,
++					   FAN54015_REG_RESET_MASK,
++					   FAN54015_REG_RESET);
++		if (ret) {
++			dev_err(info->dev, "feed fan54015 watchdog failed\n");
++			return ret;
++		}
++		ret = fan54015_charger_set_termina_vol(info, voltage_max_microvolt);
++		if (ret) {
++			dev_err(info->dev, "set fan54015 terminal vol failed\n");
++			return ret;
++		}
++
++		ret = fan54015_charger_set_limit_current(info,
++							 info->cur.unknown_cur);
++		if (ret)
++			dev_err(info->dev, "set fan54015 limit current failed\n");
++	}
++
++	return ret;
++}
++
++static int fan54015_charger_start_charge(struct fan54015_charger_info *info)
++{
++	int ret;
++
++	ret = regmap_update_bits(info->pmic, info->charger_pd,
++				 info->charger_pd_mask, 0);
++	if (ret)
++		dev_err(info->dev, "enable fan54015 charge failed\n");
++
++	return ret;
++}
++
++static void fan54015_charger_stop_charge(struct fan54015_charger_info *info)
++{
++	int ret;
++
++	ret = regmap_update_bits(info->pmic, info->charger_pd,
++				 info->charger_pd_mask,
++				 info->charger_pd_mask);
++	if (ret)
++		dev_err(info->dev, "disable fan54015 charge failed\n");
++}
++
++static int fan54015_charger_set_current(struct fan54015_charger_info *info,
++					u32 cur)
++{
++	u8 reg_val = 0;
++
++	if (cur < 650000)
++		reg_val = 0x0;
++	else if (cur >= 650000 && cur < 750000)
++		reg_val = 0x1;
++	else if (cur >= 750000 && cur < 850000)
++		reg_val = 0x2;
++	else if (cur >= 850000 && cur < 1050000)
++		reg_val = 0x3;
++	else if (cur >= 1050000 && cur < 1150000)
++		reg_val = 0x4;
++	else if (cur >= 1150000 && cur < 1350000)
++		reg_val = 0x5;
++	else if (cur >= 1350000 && cur < 1450000)
++		reg_val = 0x6;
++	else if (cur >= 1450000)
++		reg_val = 0x7;
++
++	return fan54015_update_bits(info, FAN54015_REG_4,
++				    FAN54015_REG_CURRENT_MASK | FAN54015_REG_RESET_MASK,
++				    reg_val << FAN54015_REG_CURRENT_MASK_SHIFT);
++}
++
++static int fan54015_charger_get_current(struct fan54015_charger_info *info,
++					u32 *cur)
++{
++	u8 reg_val;
++	int ret;
++
++	ret = fan54015_read(info, FAN54015_REG_4, &reg_val);
++	if (ret < 0)
++		return ret;
++
++	reg_val &= FAN54015_REG_CURRENT_MASK;
++	reg_val = reg_val >> FAN54015_REG_CURRENT_MASK_SHIFT;
++
++	switch (reg_val) {
++	case 0:
++		*cur = 550000;
++		break;
++	case 1:
++		*cur = 650000;
++		break;
++	case 2:
++		*cur = 750000;
++		break;
++	case 3:
++		*cur = 850000;
++		break;
++	case 4:
++		*cur = 1050000;
++		break;
++	case 5:
++		*cur = 1150000;
++		break;
++	case 6:
++		*cur = 1350000;
++		break;
++	case 7:
++		*cur = 1450000;
++		break;
++	default:
++		*cur = 550000;
++	}
++	return 0;
++}
++
++static int
++fan54015_charger_set_limit_current(struct fan54015_charger_info *info,
++				   u32 limit_cur)
++{
++	u8 reg_val = 0;
++	int ret;
++
++	if (limit_cur <= 100000)
++		reg_val = 0x0;
++	else if (limit_cur > 100000 && limit_cur <= 500000)
++		reg_val = 0x1;
++	else if (limit_cur > 500000 && limit_cur <= 800000)
++		reg_val = 0x2;
++	else if (limit_cur > 800000)
++		reg_val = 0x3;
++
++	ret = fan54015_update_bits(info, FAN54015_REG_1,
++				   FAN54015_REG_LIMIT_CURRENT_MASK,
++				   reg_val << FAN54015_REG_LIMIT_CURRENT_SHIFT);
++	if (ret)
++		dev_err(info->dev, "set fan54015 limit cur failed\n");
++
++	return ret;
++}
++
++static u32
++fan54015_charger_get_limit_current(struct fan54015_charger_info *info,
++				   u32 *limit_cur)
++{
++	u8 reg_val;
++	int ret;
++
++	ret = fan54015_read(info, FAN54015_REG_1, &reg_val);
++	if (ret < 0)
++		return ret;
++
++	reg_val &= FAN54015_REG_LIMIT_CURRENT_MASK;
++	reg_val = reg_val >> FAN54015_REG_LIMIT_CURRENT_SHIFT;
++
++	switch (reg_val) {
++	case 0:
++		*limit_cur = 100000;
++		break;
++	case 1:
++		*limit_cur = 500000;
++		break;
++	case 2:
++		*limit_cur = 800000;
++		break;
++	case 3:
++		*limit_cur = 2000000;
++		break;
++	default:
++		*limit_cur = 100000;
++	}
++
++	return 0;
++}
++
++static int fan54015_charger_get_health(struct fan54015_charger_info *info,
++				     u32 *health)
++{
++	*health = POWER_SUPPLY_HEALTH_GOOD;
++
++	return 0;
++}
++
++static int fan54015_charger_get_online(struct fan54015_charger_info *info,
++				     u32 *online)
++{
++	if (info->limit)
++		*online = true;
++	else
++		*online = false;
++
++	return 0;
++}
++
++static int fan54015_charger_feed_watchdog(struct fan54015_charger_info *info,
++					  u32 val)
++{
++	int ret;
++
++	ret = fan54015_update_bits(info, FAN54015_REG_0,
++				   FAN54015_REG_RESET_MASK, FAN54015_REG_RESET);
++	if (ret)
++		dev_err(info->dev, "reset fan54015 failed\n");
++
++	return ret;
++}
++
++static int fan54015_charger_get_status(struct fan54015_charger_info *info)
++{
++	if (info->charging == true)
++		return POWER_SUPPLY_STATUS_CHARGING;
++	else
++		return POWER_SUPPLY_STATUS_NOT_CHARGING;
++}
++
++static int fan54015_charger_set_status(struct fan54015_charger_info *info,
++				       int val)
++{
++	int ret = 0;
++
++	if (!val && info->charging) {
++		fan54015_charger_stop_charge(info);
++		info->charging = false;
++	} else if (val && !info->charging) {
++		ret = fan54015_charger_start_charge(info);
++		if (ret)
++			dev_err(info->dev, "start charge failed\n");
++		else
++			info->charging = true;
++	}
++
++	return ret;
++}
++
++static void fan54015_charger_work(struct work_struct *data)
++{
++	struct fan54015_charger_info *info =
++		container_of(data, struct fan54015_charger_info, work);
++	int limit_cur, cur, ret;
++	bool present = fan54015_charger_is_bat_present(info);
++
++	mutex_lock(&info->lock);
++
++	if (info->limit > 0 && !info->charging && present) {
++		/* set current limitation and start to charge */
++		switch (info->usb_phy->chg_type) {
++		case SDP_TYPE:
++			limit_cur = info->cur.sdp_limit;
++			cur = info->cur.sdp_cur;
++			break;
++		case DCP_TYPE:
++			limit_cur = info->cur.dcp_limit;
++			cur = info->cur.dcp_cur;
++			break;
++		case CDP_TYPE:
++			limit_cur = info->cur.cdp_limit;
++			cur = info->cur.cdp_cur;
++			break;
++		default:
++			limit_cur = info->cur.unknown_limit;
++			cur = info->cur.unknown_cur;
++		}
++
++		ret = fan54015_charger_set_limit_current(info, limit_cur);
++		if (ret)
++			goto out;
++
++		ret = fan54015_charger_set_current(info, cur);
++		if (ret)
++			goto out;
++
++		ret = fan54015_charger_start_charge(info);
++		if (ret)
++			goto out;
++
++		info->charging = true;
++	} else if ((!info->limit && info->charging) || !present) {
++		/* Stop charging */
++		info->charging = false;
++		fan54015_charger_stop_charge(info);
++	}
++
++out:
++	mutex_unlock(&info->lock);
++	dev_info(info->dev, "battery present = %d, charger type = %d\n",
++		 present, info->usb_phy->chg_type);
++	cm_notify_event(info->psy_usb, CM_EVENT_CHG_START_STOP, NULL);
++}
++
++
++static int fan54015_charger_usb_change(struct notifier_block *nb,
++				       unsigned long limit, void *data)
++{
++	struct fan54015_charger_info *info =
++		container_of(nb, struct fan54015_charger_info, usb_notify);
++
++	info->limit = limit;
++
++	schedule_work(&info->work);
++	return NOTIFY_OK;
++}
++
++static int fan54015_charger_usb_get_property(struct power_supply *psy,
++					     enum power_supply_property psp,
++					     union power_supply_propval *val)
++{
++	struct fan54015_charger_info *info = power_supply_get_drvdata(psy);
++	u32 cur, online, health;
++	enum usb_charger_type type;
++	int ret = 0;
++
++	mutex_lock(&info->lock);
++
++	switch (psp) {
++	case POWER_SUPPLY_PROP_STATUS:
++		if (info->limit)
++			val->intval = fan54015_charger_get_status(info);
++		else
++			val->intval = POWER_SUPPLY_STATUS_DISCHARGING;
++		break;
++
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++		if (!info->charging) {
++			val->intval = 0;
++		} else {
++			ret = fan54015_charger_get_current(info, &cur);
++			if (ret)
++				goto out;
++
++			val->intval = cur;
++		}
++		break;
++
++	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
++		if (!info->charging) {
++			val->intval = 0;
++		} else {
++			ret = fan54015_charger_get_limit_current(info, &cur);
++			if (ret)
++				goto out;
++
++			val->intval = cur;
++		}
++		break;
++
++	case POWER_SUPPLY_PROP_ONLINE:
++		ret = fan54015_charger_get_online(info, &online);
++		if (ret)
++			goto out;
++
++		val->intval = online;
++
++		break;
++
++	case POWER_SUPPLY_PROP_HEALTH:
++		if (info->charging) {
++			val->intval = 0;
++		} else {
++			ret = fan54015_charger_get_health(info, &health);
++			if (ret)
++				goto out;
++
++			val->intval = health;
++		}
++		break;
++
++	case POWER_SUPPLY_PROP_USB_TYPE:
++		type = info->usb_phy->charger_detect(info->usb_phy);
++
++		switch (type) {
++		case SDP_TYPE:
++			val->intval = POWER_SUPPLY_USB_TYPE_SDP;
++			break;
++
++		case DCP_TYPE:
++			val->intval = POWER_SUPPLY_USB_TYPE_DCP;
++			break;
++
++		case CDP_TYPE:
++			val->intval = POWER_SUPPLY_USB_TYPE_CDP;
++			break;
++
++		default:
++			val->intval = POWER_SUPPLY_USB_TYPE_UNKNOWN;
++		}
++
++		break;
++
++	default:
++		ret = -EINVAL;
++	}
++
++out:
++	mutex_unlock(&info->lock);
++	return ret;
++}
++
++static int fan54015_charger_usb_set_property(struct power_supply *psy,
++				enum power_supply_property psp,
++				const union power_supply_propval *val)
++{
++	struct fan54015_charger_info *info = power_supply_get_drvdata(psy);
++	int ret;
++
++	mutex_lock(&info->lock);
++
++	switch (psp) {
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++		ret = fan54015_charger_set_current(info, val->intval);
++		if (ret < 0)
++			dev_err(info->dev, "set charge current failed\n");
++		break;
++	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
++		ret = fan54015_charger_set_limit_current(info, val->intval);
++		if (ret < 0)
++			dev_err(info->dev, "set input current limit failed\n");
++		break;
++
++	case POWER_SUPPLY_PROP_STATUS:
++		ret = fan54015_charger_set_status(info, val->intval);
++		if (ret < 0)
++			dev_err(info->dev, "set charge status failed\n");
++		break;
++
++	case POWER_SUPPLY_PROP_FEED_WATCHDOG:
++		ret = fan54015_charger_feed_watchdog(info, val->intval);
++		if (ret < 0)
++			dev_err(info->dev, "feed charger watchdog failed\n");
++		break;
++
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX:
++		ret = fan54015_charger_set_termina_vol(info, val->intval / 1000);
++		if (ret < 0)
++			dev_err(info->dev, "failed to set terminate voltage\n");
++		break;
++
++	default:
++		ret = -EINVAL;
++	}
++
++	mutex_unlock(&info->lock);
++	return ret;
++}
++
++static int fan54015_charger_property_is_writeable(struct power_supply *psy,
++						enum power_supply_property psp)
++{
++	int ret;
++
++	switch (psp) {
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
++	case POWER_SUPPLY_PROP_STATUS:
++		ret = 1;
++		break;
++
++	default:
++		ret = 0;
++	}
++
++	return ret;
++}
++
++static enum power_supply_usb_type fan54015_charger_usb_types[] = {
++	POWER_SUPPLY_USB_TYPE_UNKNOWN,
++	POWER_SUPPLY_USB_TYPE_SDP,
++	POWER_SUPPLY_USB_TYPE_DCP,
++	POWER_SUPPLY_USB_TYPE_CDP,
++	POWER_SUPPLY_USB_TYPE_C,
++	POWER_SUPPLY_USB_TYPE_PD,
++	POWER_SUPPLY_USB_TYPE_PD_DRP,
++	POWER_SUPPLY_USB_TYPE_APPLE_BRICK_ID
++};
++
++static enum power_supply_property fan54015_usb_props[] = {
++	POWER_SUPPLY_PROP_STATUS,
++	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
++	POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT,
++	POWER_SUPPLY_PROP_ONLINE,
++	POWER_SUPPLY_PROP_HEALTH,
++	POWER_SUPPLY_PROP_USB_TYPE,
++};
++
++static const struct power_supply_desc fan54015_charger_desc = {
++	.name			= "fan54015_charger",
++	.type			= POWER_SUPPLY_TYPE_USB,
++	.properties		= fan54015_usb_props,
++	.num_properties		= ARRAY_SIZE(fan54015_usb_props),
++	.get_property		= fan54015_charger_usb_get_property,
++	.set_property		= fan54015_charger_usb_set_property,
++	.property_is_writeable	= fan54015_charger_property_is_writeable,
++	.usb_types		= fan54015_charger_usb_types,
++	.num_usb_types		= ARRAY_SIZE(fan54015_charger_usb_types),
++};
++
++static void fan54015_charger_detect_status(struct fan54015_charger_info *info)
++{
++	int min, max;
++
++	/*
++	 * If the USB charger status has been USB_CHARGER_PRESENT before
++	 * registering the notifier, we should start to charge with getting
++	 * the charge current.
++	 */
++	if (info->usb_phy->chg_state != USB_CHARGER_PRESENT)
++		return;
++
++	usb_phy_get_charger_current(info->usb_phy, &min, &max);
++	info->limit = min;
++	schedule_work(&info->work);
++}
++
++static void
++fan54015_charger_feed_watchdog_work(struct work_struct *work)
++{
++	struct delayed_work *dwork = to_delayed_work(work);
++	struct fan54015_charger_info *info = container_of(dwork,
++							  struct fan54015_charger_info,
++							  wdt_work);
++	int ret;
++
++	ret = fan54015_update_bits(info, FAN54015_REG_0,
++				   FAN54015_REG_RESET_MASK,
++				   FAN54015_REG_RESET);
++	if (ret) {
++		dev_err(info->dev, "reset fan54015 failed\n");
++		return;
++	}
++	schedule_delayed_work(&info->wdt_work, HZ * 15);
++}
++
++#ifdef CONFIG_REGULATOR
++static void fan54015_charger_otg_work(struct work_struct *work)
++{
++	struct delayed_work *dwork = to_delayed_work(work);
++	struct fan54015_charger_info *info = container_of(dwork,
++			struct fan54015_charger_info, otg_work);
++	int ret;
++
++	if (!extcon_get_state(info->edev, EXTCON_USB)) {
++		ret = fan54015_update_bits(info, FAN54015_REG_1,
++					   FAN54015_REG_HZ_MODE_MASK |
++					   FAN54015_REG_OPA_MODE_MASK,
++					   FAN54015_REG_OPA_MODE_MASK);
++		if (ret)
++			dev_err(info->dev, "restart fan54015 charger otg failed\n");
++	}
++
++	schedule_delayed_work(&info->otg_work, msecs_to_jiffies(1500));
++}
++
++static int fan54015_charger_enable_otg(struct regulator_dev *dev)
++{
++	struct fan54015_charger_info *info = rdev_get_drvdata(dev);
++	int ret;
++
++	/*
++	 * Disable charger detection function in case
++	 * affecting the OTG timing sequence.
++	 */
++	ret = regmap_update_bits(info->pmic, info->charger_detect,
++				 BIT_DP_DM_BC_ENB, BIT_DP_DM_BC_ENB);
++	if (ret) {
++		dev_err(info->dev, "failed to disable bc1.2 detect function.\n");
++		return ret;
++	}
++
++	ret = fan54015_update_bits(info, FAN54015_REG_1,
++				   FAN54015_REG_HZ_MODE_MASK |
++				   FAN54015_REG_OPA_MODE_MASK,
++				   FAN54015_REG_OPA_MODE_MASK);
++	if (ret) {
++		dev_err(info->dev, "enable fan54015 otg failed\n");
++		regmap_update_bits(info->pmic, info->charger_detect,
++				   BIT_DP_DM_BC_ENB, 0);
++		return ret;
++	}
++
++	schedule_delayed_work(&info->wdt_work,
++			      msecs_to_jiffies(FAN54015_FEED_WATCHDOG_VALID_MS));
++	schedule_delayed_work(&info->otg_work,
++			      msecs_to_jiffies(FAN54015_OTG_VALID_MS));
++
++	return 0;
++}
++
++static int fan54015_charger_disable_otg(struct regulator_dev *dev)
++{
++	struct fan54015_charger_info *info = rdev_get_drvdata(dev);
++	int ret;
++
++	cancel_delayed_work_sync(&info->wdt_work);
++	cancel_delayed_work_sync(&info->otg_work);
++	ret = fan54015_update_bits(info, FAN54015_REG_1,
++				   FAN54015_REG_HZ_MODE_MASK |
++				   FAN54015_REG_OPA_MODE_MASK,
++				   0);
++	if (ret) {
++		dev_err(info->dev, "disable fan54015 otg failed\n");
++		return ret;
++	}
++
++	/* Enable charger detection function to identify the charger type */
++	return regmap_update_bits(info->pmic, info->charger_detect,
++				  BIT_DP_DM_BC_ENB, 0);
++}
++
++static int fan54015_charger_vbus_is_enabled(struct regulator_dev *dev)
++{
++	struct fan54015_charger_info *info = rdev_get_drvdata(dev);
++	int ret;
++	u8 val;
++
++	ret = fan54015_read(info, FAN54015_REG_1, &val);
++	if (ret) {
++		dev_err(info->dev, "failed to get fan54015 otg status\n");
++		return ret;
++	}
++
++	val &= FAN54015_REG_OPA_MODE_MASK;
++
++	return val;
++}
++
++static const struct regulator_ops fan54015_charger_vbus_ops = {
++	.enable = fan54015_charger_enable_otg,
++	.disable = fan54015_charger_disable_otg,
++	.is_enabled = fan54015_charger_vbus_is_enabled,
++};
++
++static const struct regulator_desc fan54015_charger_vbus_desc = {
++	.name = "otg-vbus",
++	.of_match = "otg-vbus",
++	.type = REGULATOR_VOLTAGE,
++	.owner = THIS_MODULE,
++	.ops = &fan54015_charger_vbus_ops,
++	.fixed_uV = 5000000,
++	.n_voltages = 1,
++};
++
++static int
++fan54015_charger_register_vbus_regulator(struct fan54015_charger_info *info)
++{
++	struct regulator_config cfg = { };
++	struct regulator_dev *reg;
++	int ret = 0;
++
++	cfg.dev = info->dev;
++	cfg.driver_data = info;
++	reg = devm_regulator_register(info->dev,
++				      &fan54015_charger_vbus_desc, &cfg);
++	if (IS_ERR(reg)) {
++		ret = PTR_ERR(reg);
++		dev_err(info->dev, "Can't register regulator:%d\n", ret);
++	}
++
++	return ret;
++}
++
++#else
++static int
++fan54015_charger_register_vbus_regulator(struct fan54015_charger_info *info)
++{
++	return 0;
++}
++#endif
++
++static int fan54015_charger_probe(struct i2c_client *client,
++		const struct i2c_device_id *id)
++{
++	struct i2c_adapter *adapter = to_i2c_adapter(client->dev.parent);
++	struct device *dev = &client->dev;
++	struct power_supply_config charger_cfg = { };
++	struct fan54015_charger_info *info;
++	struct device_node *regmap_np;
++	struct platform_device *regmap_pdev;
++	int ret;
++
++	if (!i2c_check_functionality(adapter, I2C_FUNC_SMBUS_BYTE_DATA)) {
++		dev_err(dev, "No support for SMBUS_BYTE_DATA\n");
++		return -ENODEV;
++	}
++
++	info = devm_kzalloc(dev, sizeof(*info), GFP_KERNEL);
++	if (!info)
++		return -ENOMEM;
++	info->client = client;
++	info->dev = dev;
++	mutex_init(&info->lock);
++	INIT_WORK(&info->work, fan54015_charger_work);
++
++	info->usb_phy = devm_usb_get_phy_by_phandle(dev, "phys", 0);
++	if (IS_ERR(info->usb_phy)) {
++		dev_err(dev, "failed to find USB phy\n");
++		return PTR_ERR(info->usb_phy);
++	}
++
++	info->edev = extcon_get_edev_by_phandle(info->dev, 0);
++	if (IS_ERR(info->edev)) {
++		dev_err(dev, "failed to find vbus extcon device.\n");
++		return PTR_ERR(info->edev);
++	}
++
++	ret = fan54015_charger_register_vbus_regulator(info);
++	if (ret) {
++		dev_err(dev, "failed to register vbus regulator.\n");
++		return ret;
++	}
++
++	regmap_np = of_find_compatible_node(NULL, NULL, "sprd,sc27xx-syscon");
++	if (!regmap_np) {
++		dev_err(dev, "unable to get syscon node\n");
++		return -ENODEV;
++	}
++
++	ret = of_property_read_u32_index(regmap_np, "reg", 1,
++					 &info->charger_detect);
++	if (ret) {
++		dev_err(dev, "failed to get charger_detect\n");
++		return -EINVAL;
++	}
++
++	ret = of_property_read_u32_index(regmap_np, "reg", 2,
++					 &info->charger_pd);
++	if (ret) {
++		dev_err(dev, "failed to get charger_pd reg\n");
++		return ret;
++	}
++
++	if (of_device_is_compatible(regmap_np->parent, "sprd,sc2730"))
++		info->charger_pd_mask = FAN54015_DISABLE_PIN_MASK_2730;
++	else if (of_device_is_compatible(regmap_np->parent, "sprd,sc2721"))
++		info->charger_pd_mask = FAN54015_DISABLE_PIN_MASK_2721;
++	else if (of_device_is_compatible(regmap_np->parent, "sprd,sc2720"))
++		info->charger_pd_mask = FAN54015_DISABLE_PIN_MASK_2720;
++	else {
++		dev_err(dev, "failed to get charger_pd mask\n");
++		return -EINVAL;
++	}
++
++	regmap_pdev = of_find_device_by_node(regmap_np);
++	if (!regmap_pdev) {
++		of_node_put(regmap_np);
++		dev_err(dev, "unable to get syscon device\n");
++		return -ENODEV;
++	}
++
++	of_node_put(regmap_np);
++	info->pmic = dev_get_regmap(regmap_pdev->dev.parent, NULL);
++	if (!info->pmic) {
++		dev_err(dev, "unable to get pmic regmap device\n");
++		return -ENODEV;
++	}
++
++	info->usb_notify.notifier_call = fan54015_charger_usb_change;
++	ret = usb_register_notifier(info->usb_phy, &info->usb_notify);
++	if (ret) {
++		dev_err(dev, "failed to register notifier:%d\n", ret);
++		return ret;
++	}
++
++	charger_cfg.drv_data = info;
++	charger_cfg.of_node = dev->of_node;
++	info->psy_usb = devm_power_supply_register(dev,
++						   &fan54015_charger_desc,
++						   &charger_cfg);
++	if (IS_ERR(info->psy_usb)) {
++		dev_err(dev, "failed to register power supply\n");
++		usb_unregister_notifier(info->usb_phy, &info->usb_notify);
++		return PTR_ERR(info->psy_usb);
++	}
++
++	ret = fan54015_charger_hw_init(info);
++	if (ret) {
++		usb_unregister_notifier(info->usb_phy, &info->usb_notify);
++		return ret;
++	}
++	fan54015_charger_detect_status(info);
++	INIT_DELAYED_WORK(&info->otg_work, fan54015_charger_otg_work);
++	INIT_DELAYED_WORK(&info->wdt_work,
++			  fan54015_charger_feed_watchdog_work);
++	dev_info(info->dev, "probe charger type = %d  chg_state = %d\n",info->usb_phy->chg_type, info->usb_phy->chg_state);
++	return 0;
++}
++
++static int fan54015_charger_remove(struct i2c_client *client)
++{
++	struct fan54015_charger_info *info = i2c_get_clientdata(client);
++
++	usb_unregister_notifier(info->usb_phy, &info->usb_notify);
++
++	return 0;
++}
++
++static const struct i2c_device_id fan54015_i2c_id[] = {
++	{"fan54015_chg", 0},
++	{}
++};
++
++static const struct of_device_id fan54015_charger_of_match[] = {
++	{ .compatible = "fairchild, fan54015_chg", },
++	{ }
++};
++
++MODULE_DEVICE_TABLE(of, fan54015_charger_of_match);
++
++static struct i2c_driver fan54015_charger_driver = {
++	.driver = {
++		.name = "fan54015_chg",
++		.of_match_table = fan54015_charger_of_match,
++	},
++	.probe = fan54015_charger_probe,
++	.remove = fan54015_charger_remove,
++	.id_table = fan54015_i2c_id,
++};
++
++module_i2c_driver(fan54015_charger_driver);
++MODULE_DESCRIPTION("FAN54015 Charger Driver");
++MODULE_LICENSE("GPL v2");
 diff --git a/drivers/power/supply/power_supply_core.c b/drivers/power/supply/power_supply_core.c
 index 2f9bfe5eb..c6aaffeac 100644
 --- a/drivers/power/supply/power_supply_core.c
@@ -265646,13 +268386,21 @@ index b23456d38..55223766b 100644
  };
  MODULE_DEVICE_TABLE(of, sprd_pwm_of_match);
 diff --git a/drivers/regulator/Kconfig b/drivers/regulator/Kconfig
-index e16967d9f..354173838 100644
+index e16967d9f..77d4e8a01 100644
 --- a/drivers/regulator/Kconfig
 +++ b/drivers/regulator/Kconfig
-@@ -982,6 +982,13 @@ config REGULATOR_S5M8767
+@@ -982,6 +982,21 @@ config REGULATOR_S5M8767
  	 via I2C bus. S5M8767A have 9 Bucks and 28 LDOs output and
  	 supports DVS mode with 8bits of output voltage control.
  
++config REGULATOR_SC2703
++	tristate "Powerventure Semiconductor SC2703 regulator"
++	depends on I2C
++	select REGMAP_I2C
++	help
++	  Say y here to support the BUCK and LCD regulator found on
++	  Powerventure Semiconductor SC2703L/P.
++
 +config REGULATOR_SC2730
 +	tristate "Spreadtrum SC2730 power regulator driver"
 +	depends on MFD_SC27XX_PMIC || COMPILE_TEST
@@ -265664,17 +268412,694 @@ index e16967d9f..354173838 100644
  	tristate "Spreadtrum SC2731 power regulator driver"
  	depends on MFD_SC27XX_PMIC || COMPILE_TEST
 diff --git a/drivers/regulator/Makefile b/drivers/regulator/Makefile
-index aeed0b607..e02c3fb33 100644
+index aeed0b607..25790a7ca 100644
 --- a/drivers/regulator/Makefile
 +++ b/drivers/regulator/Makefile
-@@ -121,6 +121,7 @@ obj-$(CONFIG_REGULATOR_RTMV20)	+= rtmv20-regulator.o
+@@ -121,6 +121,8 @@ obj-$(CONFIG_REGULATOR_RTMV20)	+= rtmv20-regulator.o
  obj-$(CONFIG_REGULATOR_S2MPA01) += s2mpa01.o
  obj-$(CONFIG_REGULATOR_S2MPS11) += s2mps11.o
  obj-$(CONFIG_REGULATOR_S5M8767) += s5m8767.o
++obj-$(CONFIG_REGULATOR_SC2703) += sc2703-regulator.o sc2703-lcd-regulator.o
 +obj-$(CONFIG_REGULATOR_SC2730) += sc2730-regulator.o
  obj-$(CONFIG_REGULATOR_SC2731) += sc2731-regulator.o
  obj-$(CONFIG_REGULATOR_SKY81452) += sky81452-regulator.o
  obj-$(CONFIG_REGULATOR_SLG51000) += slg51000-regulator.o
+diff --git a/drivers/regulator/sc2703-lcd-regulator.c b/drivers/regulator/sc2703-lcd-regulator.c
+new file mode 100644
+index 000000000..684f7d803
+--- /dev/null
++++ b/drivers/regulator/sc2703-lcd-regulator.c
+@@ -0,0 +1,121 @@
++/*
++ * LCD regulator driver for SC2703.
++ * Copyright (C) 2018 Spreadtrum Communications Inc.
++ *
++ * This software is licensed under the terms of the GNU General Public
++ * License version 2, as published by the Free Software Foundation, and
++ * may be copied, distributed, and modified under those terms.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ */
++
++#include <linux/mfd/sc2703/sc2703-disp.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/regmap.h>
++#include <linux/regulator/driver.h>
++#include <linux/regulator/machine.h>
++#include <linux/regulator/of_regulator.h>
++
++static int lcd_regulator_enable(struct regulator_dev *rdev)
++{
++	pr_info("sc2703-lcd-regulator: enable\n");
++	return regulator_enable_regmap(rdev);
++}
++
++static int lcd_regulator_disable(struct regulator_dev *rdev)
++{
++	pr_info("sc2703-lcd-regulator: disable\n");
++	return regulator_disable_regmap(rdev);
++}
++
++static struct regulator_ops lcd_regulator_ops = {
++	.enable = lcd_regulator_enable,
++	.disable = lcd_regulator_disable,
++	.is_enabled = regulator_is_enabled_regmap,
++};
++
++static const struct regulator_desc lcd_regulator_desc = {
++	.name = "lcd-regulator",
++	.supply_name = "vdden",
++	.type = REGULATOR_VOLTAGE,
++	.owner = THIS_MODULE,
++	.ops = &lcd_regulator_ops,
++	.enable_reg = SC2703_SYSCTRL_DISPLAY_ACTIVE,
++	.enable_mask = SC2703_DISPLAY_EN_MASK,
++};
++
++static int sc2703_lcd_regulator_probe(struct platform_device *pdev)
++{
++	struct regulator_config config = {};
++	struct regulator_dev *rdev;
++	struct regmap *regmap;
++	int ret;
++
++	regmap = dev_get_regmap(pdev->dev.parent, NULL);
++	if (!regmap) {
++		dev_err(&pdev->dev, "get i2c regmap failed\n");
++		return -ENODEV;
++	}
++
++	config.dev = &pdev->dev;
++	config.regmap = regmap;
++	config.of_node = pdev->dev.of_node;
++	config.init_data = of_get_regulator_init_data(&pdev->dev,
++				pdev->dev.of_node, &lcd_regulator_desc);
++
++	rdev = devm_regulator_register(&pdev->dev,
++				       &lcd_regulator_desc, &config);
++	if (IS_ERR(rdev)) {
++		ret = PTR_ERR(rdev);
++		dev_err(&pdev->dev,
++			"failed to register regulator: (%d)\n", ret);
++		return ret;
++	}
++
++	/*
++	 * The regulator is auto enabled, if the panel driver does't
++	 * call regulator_enable() after probe, this regulator will
++	 * be automatic disabled. So increase the use_count to avoid
++	 * auto disable.
++	 */
++	rdev->use_count++;
++
++	/* select display power control by i2c */
++	ret = regmap_update_bits(regmap, SC2703_SYSCTRL_SEQ_MODE_CONTROL1,
++				SC2703_DISPLAY_POWER_CTRL_SELECT_MASK, 0);
++	if (ret) {
++		dev_err(&pdev->dev, "set display power control failed\n");
++		return ret;
++	}
++
++	return 0;
++}
++
++static const struct of_device_id sc2703_regulator_of_match[] = {
++	{ .compatible = "sprd,sc2703-lcd-regulator", },
++	{ }
++};
++
++static struct platform_driver sc2703_lcd_regulator_driver = {
++	.driver = {
++		.name		= "sc2703-lcd-regulator",
++		.of_match_table	= sc2703_regulator_of_match,
++	},
++	.probe = sc2703_lcd_regulator_probe,
++};
++
++static int __init sc2703_lcd_regulator_driver_init(void)
++{
++	return platform_driver_register(&sc2703_lcd_regulator_driver);
++}
++
++subsys_initcall_sync(sc2703_lcd_regulator_driver_init);
++
++MODULE_DESCRIPTION("LCD regulator driver for SC2703");
++MODULE_AUTHOR("Leon He <leon.he@unisoc.com>");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/regulator/sc2703-regulator.c b/drivers/regulator/sc2703-regulator.c
+new file mode 100644
+index 000000000..4d7ccd689
+--- /dev/null
++++ b/drivers/regulator/sc2703-regulator.c
+@@ -0,0 +1,543 @@
++/*
++ * SPDX-License-Identifier: GPL-2.0
++ * Regulator device driver for SC2703
++ *
++ * Copyright (c) 2018 Dialog Semiconductor.
++ */
++
++#include <linux/debugfs.h>
++#include <linux/gpio/consumer.h>
++#include <linux/i2c.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/regmap.h>
++#include <linux/regulator/driver.h>
++#include <linux/regulator/machine.h>
++#include <linux/regulator/of_regulator.h>
++
++#define SC2703_COREBUCK_EVENT                  0x00
++#define SC2703_COREBUCK_STATUS                 0x01
++#define SC2703_COREBUCK_IRQ_MASK               0x02
++#define SC2703_COREBUCK_BUCK1_0                0x03
++#define SC2703_COREBUCK_BUCK1_1                0x04
++#define SC2703_COREBUCK_BUCK1_2                0x05
++#define SC2703_COREBUCK_BUCK1_3                0x06
++#define SC2703_COREBUCK_BUCK1_4                0x07
++#define SC2703_COREBUCK_BUCK1_5                0x08
++#define SC2703_COREBUCK_BUCK1_6                0x09
++#define SC2703_COREBUCK_BUCK1_7                0x0a
++
++/* SC2703_COREBUCK_EVENT = 0x0100 */
++#define SC2703_EVT_PWRGOOD1_SHIFT                    0
++#define SC2703_EVT_PWRGOOD1_MASK                     BIT(0)
++#define SC2703_EVT_OVCURR1_SHIFT                     4
++#define SC2703_EVT_OVCURR1_MASK                      BIT(4)
++#define SC2703_EVT_VSYS_UV_OT_VREF_FLT_SHIFT         5
++#define SC2703_EVT_VSYS_UV_OT_VREF_FLT_MASK          BIT(5)
++
++/* SC2703_COREBUCK_STATUS = 0x0101 */
++#define SC2703_PWRGOOD1_SHIFT                        0
++#define SC2703_PWRGOOD1_MASK                         BIT(0)
++#define SC2703_OVCURR1_SHIFT                         4
++#define SC2703_OVCURR1_MASK                          BIT(4)
++#define SC2703_VSYS_UV_OT_VREF_FLT_SHIFT             5
++#define SC2703_VSYS_UV_OT_VREF_FLT_MASK              BIT(5)
++
++/* SC2703_COREBUCK_IRQ_MASK = 0x0102 */
++#define SC2703_M_PWRGOOD1_SHIFT                      0
++#define SC2703_M_PWRGOOD1_MASK                       BIT(0)
++#define SC2703_M_OVCURR1_SHIFT                       4
++#define SC2703_M_OVCURR1_MASK                        BIT(4)
++#define SC2703_M_VSYS_UV_OT_VREF_FLT_SHIFT           5
++#define SC2703_M_VSYS_UV_OT_VREF_FLT_MASK            BIT(5)
++
++/* SC2703_COREBUCK_BUCK1_0 = 0x0103 */
++#define SC2703_CH1_A_VOUT_SHIFT                      0
++#define SC2703_CH1_A_VOUT_MASK                       GENMASK(6, 0)
++
++/* SC2703_COREBUCK_BUCK1_1 = 0x0104 */
++#define SC2703_CH1_SLEW_VU_SHIFT                     0
++#define SC2703_CH1_SLEW_VU_MASK                      GENMASK(2, 0)
++#define SC2703_CH1_SLEW_VD_SHIFT                     4
++#define SC2703_CH1_SLEW_VD_MASK                      GENMASK(6, 4)
++
++/* SC2703_COREBUCK_BUCK1_2 = 0x0105 */
++#define SC2703_CH1_PD_DIS_SHIFT                      0
++#define SC2703_CH1_PD_DIS_MASK                       BIT(0)
++#define SC2703_CH1_SLEW_PU_SHIFT                     1
++#define SC2703_CH1_SLEW_PU_MASK                      GENMASK(3, 1)
++#define SC2703_CH1_SLEW_PD_SHIFT                     4
++#define SC2703_CH1_SLEW_PD_MASK                      GENMASK(6, 4)
++
++/* SC2703_COREBUCK_BUCK1_3 = 0x0106 */
++#define SC2703_CH1_ILIM_SHIFT                        0
++#define SC2703_CH1_ILIM_MASK                         GENMASK(3, 0)
++#define SC2703_PG1_MASK_SHIFT                        4
++#define SC2703_PG1_MASK_MASK                         GENMASK(5, 4)
++#define SC2703_OC1_MASK_SHIFT                        6
++#define SC2703_OC1_MASK_MASK                         BIT(6)
++
++/* SC2703_COREBUCK_BUCK1_4 = 0x0107 */
++#define SC2703_CH1_VMAX_SHIFT                        0
++#define SC2703_CH1_VMAX_MASK                         GENMASK(6, 0)
++
++/* SC2703_COREBUCK_BUCK1_5 = 0x0108 */
++#define SC2703_CH1_EN_SHIFT                          0
++#define SC2703_CH1_EN_MASK                           GENMASK(0, 0)
++
++/* SC2703_COREBUCK_BUCK1_6 = 0x0109 */
++#define SC2703_CH1_B_VOUT_SHIFT                      0
++#define SC2703_CH1_B_VOUT_MASK                       GENMASK(6, 0)
++
++/* SC2703_COREBUCK_BUCK1_7 = 0x010a */
++#define SC2703_CH1_A_CMD_SHIFT                       0
++#define SC2703_CH1_A_CMD_MASK                        GENMASK(1, 0)
++
++#define SC2703_M_IRQ_ALL (SC2703_M_PWRGOOD1_MASK)
++#define SC2703_M_IRQ_MAKS (SC2703_M_VSYS_UV_OT_VREF_FLT_MASK \
++			   | SC2703_M_OVCURR1_MASK)
++#define SC2703_IRQ_FLAGS (IRQF_TRIGGER_LOW | IRQF_ONESHOT \
++	 | IRQF_SHARED)
++
++#define SC2703_BUCK_MODE_PFM	0		/* PFM */
++#define SC2703_BUCK_MODE_PWM_FULL	1	/* PWM FULL phase */
++#define SC2703_BUCK_MODE_PWM_SHED	2	/* PWM with phase shedding */
++#define SC2703_BUCK_MODE_AUTO	3		/* Auto */
++
++static struct dentry *regu_debugfs;
++
++struct sc2703_regulator {
++	struct regulator_init_data init_data;
++};
++
++struct sc2703_buck {
++	struct device *dev;
++	struct regmap *regmap;
++	struct regulator_dev *rdev;
++	struct sc2703_regulator *pdata;
++
++	int ch1_b_vout;
++	int irq;
++};
++
++struct sc2703_buck_voltage {
++	int min_uV;
++	int max_uV;
++	int uV_step;
++};
++
++static bool sc2703_buck_volatile_reg(struct device *dev, u32 reg)
++{
++	switch (reg) {
++	case SC2703_COREBUCK_EVENT:
++	case SC2703_COREBUCK_STATUS:
++		return true;
++	default:
++		return false;
++	}
++}
++
++static const struct regmap_config sc2703_buck_regmap_config = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.volatile_reg = sc2703_buck_volatile_reg,
++};
++
++
++/* Current limit for SC2703 Core-BUCK */
++static const int sc2703_buck_limits[] = {
++	5600000, 6000000, 6400000, 6800000, 7200000, /* 1 -5 */
++	7600000, 8000000, 8400000, 8800000, 9200000, /* 6 - 10 */
++	9600000, 10000000, 10400000, 10800000 /* 11 - 14 */
++};
++
++/* Default limits measured in millivolts and milliamps */
++#define SC2703_BUCK_MIN_MV		300
++#define SC2703_BUCK_MAX_MV		1570
++#define SC2703_BUCK_STEP_MV		10
++#define SC2703_BUCK_CH1_B_DEF	0x46 /* 1V */
++
++static const struct sc2703_buck_voltage sc2703_buck_vol = {
++	.min_uV = SC2703_BUCK_MIN_MV * 1000,
++	.max_uV = SC2703_BUCK_MAX_MV * 1000,
++	.uV_step = SC2703_BUCK_STEP_MV * 1000,
++};
++
++static u32 sc2703_buck_get_mode(struct regulator_dev *rdev)
++{
++	struct sc2703_buck *chip = rdev_get_drvdata(rdev);
++	u32 data;
++	int ret, mode = 0;
++
++	ret = regmap_read(chip->regmap, SC2703_COREBUCK_BUCK1_7, &data);
++	if (ret < 0)
++		return ret;
++
++	switch (data & SC2703_CH1_A_CMD_MASK) {
++	case SC2703_BUCK_MODE_PWM_FULL:
++		mode = REGULATOR_MODE_FAST;
++		break;
++	case SC2703_BUCK_MODE_PWM_SHED:
++		mode = REGULATOR_MODE_IDLE;
++		break;
++	case SC2703_BUCK_MODE_AUTO:
++		mode = REGULATOR_MODE_NORMAL;
++		break;
++	case SC2703_BUCK_MODE_PFM:
++		mode = REGULATOR_MODE_STANDBY;
++		break;
++	}
++
++	return mode;
++}
++
++static int sc2703_buck_set_mode(struct regulator_dev *rdev, u32 mode)
++{
++	struct sc2703_buck *chip = rdev_get_drvdata(rdev);
++	u32 val;
++
++	switch (mode) {
++	case REGULATOR_MODE_FAST:
++		val = SC2703_BUCK_MODE_PWM_FULL;
++		break;
++	case REGULATOR_MODE_IDLE:
++		val = SC2703_BUCK_MODE_PWM_SHED;
++		break;
++	case REGULATOR_MODE_NORMAL:
++		val = SC2703_BUCK_MODE_AUTO;
++		break;
++	case REGULATOR_MODE_STANDBY:
++		val = SC2703_BUCK_MODE_PFM;
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	return regmap_update_bits(chip->regmap,
++			SC2703_COREBUCK_BUCK1_7,
++			SC2703_CH1_A_CMD_MASK, val);
++}
++
++static int sc2703_set_current_limit(struct regulator_dev *rdev, int min_uA,
++				    int max_uA)
++{
++	struct sc2703_buck *chip = rdev_get_drvdata(rdev);
++	u32 sel;
++	int i;
++
++	/* search for closest to maximum */
++	for (i = ARRAY_SIZE(sc2703_buck_limits) - 1; i >= 0; i--) {
++		if (min_uA <= sc2703_buck_limits[i] &&
++		    max_uA >= sc2703_buck_limits[i]) {
++			sel = (i + 1) << SC2703_CH1_ILIM_SHIFT;
++			dev_info(chip->dev,
++				"current limit val(%d), current(%d)\n",
++				sel, sc2703_buck_limits[i]);
++			return regmap_update_bits(chip->regmap,
++					SC2703_COREBUCK_BUCK1_3,
++					SC2703_CH1_ILIM_MASK, sel);
++		}
++	}
++
++	return -EINVAL;
++}
++
++static int sc2703_get_current_limit(struct regulator_dev *rdev)
++{
++	struct sc2703_buck *chip = rdev_get_drvdata(rdev);
++	u32 data;
++	int ret;
++
++	ret = regmap_read(chip->regmap,	SC2703_COREBUCK_BUCK1_3, &data);
++	if (ret < 0)
++		return ret;
++
++	data = (data & SC2703_CH1_ILIM_MASK) >> SC2703_CH1_ILIM_SHIFT;
++	return sc2703_buck_limits[data - 1];
++}
++
++static struct regulator_ops sc2703_buck_ops = {
++	.get_mode = sc2703_buck_get_mode,
++	.set_mode = sc2703_buck_set_mode,
++	.enable = regulator_enable_regmap,
++	.disable = regulator_disable_regmap,
++	.is_enabled = regulator_is_enabled_regmap,
++	.set_voltage_sel = regulator_set_voltage_sel_regmap,
++	.get_voltage_sel = regulator_get_voltage_sel_regmap,
++	.list_voltage = regulator_list_voltage_linear,
++	.set_current_limit = sc2703_set_current_limit,
++	.get_current_limit = sc2703_get_current_limit,
++};
++
++static const struct regulator_desc sc2703_buck_reg = {
++	.name = "SC2703_BUCK_CH1",
++	.id = 0,
++	.ops = &sc2703_buck_ops,
++	.type = REGULATOR_VOLTAGE,
++	.n_voltages = ((SC2703_BUCK_MAX_MV - SC2703_BUCK_MIN_MV)
++				/ SC2703_BUCK_STEP_MV) + 1,
++	.min_uV = (SC2703_BUCK_MIN_MV * 1000),
++	.uV_step = (SC2703_BUCK_STEP_MV * 1000),
++	.vsel_reg = SC2703_COREBUCK_BUCK1_0,
++	.vsel_mask = SC2703_CH1_A_VOUT_MASK,
++	.enable_reg = SC2703_COREBUCK_BUCK1_5,
++	.enable_mask = SC2703_CH1_EN_MASK,
++	.owner = THIS_MODULE,
++};
++
++static int sc2703_regulators_parse_dt(struct sc2703_buck *chip,
++				      struct regulator_config *config)
++{
++	struct device *dev = chip->dev;
++	struct device_node *node = dev->of_node;
++	struct sc2703_regulator *pdata = chip->pdata;
++	u32 val;
++	struct gpio_desc *gpio_buck, *gpio_enable;
++	int ret;
++
++	gpio_buck = devm_gpiod_get(dev, "buck", GPIOD_IN);
++	ret = PTR_ERR_OR_ZERO(gpio_buck);
++
++	switch (ret) {
++	case 0:
++		chip->irq = gpiod_to_irq(gpio_buck);
++		break;
++	case -ENOENT:
++		ret = 0;
++		break;
++	default:
++		dev_err(dev, "Failed to find buck gpio: %d\n", ret);
++		/* fall through */
++	case -EPROBE_DEFER:
++		return ret;
++	}
++
++	ret = of_property_read_u32(node, "sprd,buck-ch1-b-out", &val);
++	if (ret >= 0) {
++		if (val <= (SC2703_BUCK_MAX_MV * 1000) &&
++			val >= (SC2703_BUCK_MIN_MV * 1000))
++			chip->ch1_b_vout =
++				(val - SC2703_BUCK_MIN_MV * 1000) / 10000;
++		else
++			chip->ch1_b_vout = SC2703_BUCK_CH1_B_DEF;
++	} else {
++		chip->ch1_b_vout = SC2703_BUCK_CH1_B_DEF;
++	}
++
++	config->dev = dev;
++	config->init_data = pdata ? &pdata->init_data :
++		of_get_regulator_init_data(dev, dev->of_node,
++			&sc2703_buck_reg);
++	config->driver_data = chip;
++	config->regmap = chip->regmap;
++	config->of_node = dev->of_node;
++	/* 5.10 起 regulator core 直接接收 gpio_desc，不再用 ena_gpio 整数 */
++	gpio_enable = devm_gpiod_get(dev, "enable", GPIOD_OUT_HIGH);
++	if (IS_ERR(gpio_enable))
++		config->ena_gpiod = NULL;
++	else
++		config->ena_gpiod = gpio_enable;
++
++	return ret;
++}
++
++static int sc2703_buck_init(struct sc2703_buck *chip)
++{
++	return regmap_update_bits(chip->regmap,
++				  SC2703_COREBUCK_BUCK1_6,
++				  SC2703_CH1_B_VOUT_MASK,
++				  chip->ch1_b_vout &
++				  SC2703_CH1_B_VOUT_MASK);
++}
++
++static irqreturn_t sc2703_buck_irq_handler(int irq, void *data)
++{
++	struct sc2703_buck *chip = data;
++	int reg_val, ret, mask = 0;
++
++	ret = regmap_read(chip->regmap, SC2703_COREBUCK_EVENT, &reg_val);
++	if (ret < 0)
++		return IRQ_RETVAL(ret);
++
++	if (reg_val & SC2703_EVT_PWRGOOD1_MASK) {
++		mask = SC2703_EVT_PWRGOOD1_MASK;
++		regulator_notifier_call_chain(chip->rdev,
++					      REGULATOR_EVENT_VOLTAGE_CHANGE,
++					      NULL);
++	}
++
++	if (reg_val & SC2703_EVT_OVCURR1_MASK) {
++		mask |= SC2703_EVT_OVCURR1_MASK;
++		regulator_notifier_call_chain(chip->rdev,
++					      REGULATOR_EVENT_OVER_CURRENT,
++					      NULL);
++	}
++
++	if (reg_val & SC2703_EVT_VSYS_UV_OT_VREF_FLT_MASK) {
++		mask |= SC2703_EVT_VSYS_UV_OT_VREF_FLT_MASK;
++		regulator_notifier_call_chain(chip->rdev,
++					      REGULATOR_EVENT_FAIL,
++					      NULL);
++	}
++	if (mask) {
++		ret = regmap_write(chip->regmap,
++				   SC2703_COREBUCK_EVENT, reg_val);
++		if (ret < 0)
++			return IRQ_RETVAL(ret);
++	} else
++		dev_warn(chip->dev, "No interrupts(0x%x)\n", reg_val);
++
++	return IRQ_HANDLED;
++}
++
++static int debugfs_voltage_get(void *data, u64 *val)
++{
++	int sel, ret;
++	struct regulator_dev *rdev = data;
++
++	sel = rdev->desc->ops->get_voltage_sel(rdev);
++	if (sel < 0)
++		return sel;
++	ret = rdev->desc->ops->list_voltage(rdev, sel);
++
++	*val = ret / 1000;
++
++	return 0;
++}
++
++static int debugfs_voltage_set(void *data, u64 val)
++{
++	int selector;
++	struct regulator_dev *rdev = data;
++
++	val = val * 1000;
++	selector = regulator_map_voltage_linear(rdev,
++						val - rdev->desc->uV_step / 2,
++						val + rdev->desc->uV_step / 2);
++
++	return rdev->desc->ops->set_voltage_sel(rdev, selector);
++}
++
++DEFINE_SIMPLE_ATTRIBUTE(fops_ldo,
++			debugfs_voltage_get, debugfs_voltage_set, "%llu\n");
++
++static void sc2703_debugfs_init(struct regulator_dev *rdev)
++{
++
++	regu_debugfs = debugfs_create_dir(rdev->desc->name, NULL);
++	if (IS_ERR_OR_NULL(regu_debugfs)) {
++		dev_warn(&rdev->dev, "Failed to create (%s) debugfs directory\n",
++			rdev->desc->name);
++		rdev->debugfs = NULL;
++		return;
++	}
++
++	debugfs_create_file("voltage", S_IRUGO | S_IWUSR,
++			    regu_debugfs, rdev, &fops_ldo);
++
++}
++
++/*
++ * I2C driver interface functions
++ */
++static int sc2703_buck_probe(struct i2c_client *i2c,
++		const struct i2c_device_id *id)
++{
++	struct sc2703_buck *chip;
++	struct regulator_config config = { };
++	int ret;
++
++	chip = devm_kzalloc(&i2c->dev, sizeof(*chip), GFP_KERNEL);
++	if (!chip)
++		return -ENOMEM;
++
++	chip->dev = &i2c->dev;
++	chip->regmap = devm_regmap_init_i2c(i2c, &sc2703_buck_regmap_config);
++	if (IS_ERR(chip->regmap)) {
++		ret = PTR_ERR(chip->regmap);
++		dev_err(chip->dev,
++			"Failed to allocate register map: %d\n", ret);
++		return ret;
++	}
++
++	i2c_set_clientdata(i2c, chip);
++	chip->pdata = i2c->dev.platform_data;
++	config.dev = &i2c->dev;
++	config.regmap = chip->regmap;
++	ret = sc2703_regulators_parse_dt(chip, &config);
++	if (ret < 0)
++		return ret;
++	ret = sc2703_buck_init(chip);
++	if (ret < 0)
++		return ret;
++
++	chip->rdev = devm_regulator_register(&i2c->dev, &sc2703_buck_reg,
++					     &config);
++	if (IS_ERR(chip->rdev)) {
++		dev_err(&i2c->dev, "Failed to register sc2703-regulator\n");
++		return PTR_ERR(chip->rdev);
++	}
++
++	if (chip->irq == 0) {
++		dev_warn(chip->dev, "No IRQ configured\n");
++	} else {
++		ret = regmap_write(chip->regmap,
++			SC2703_COREBUCK_IRQ_MASK,
++			SC2703_M_IRQ_ALL);
++		if (ret < 0)
++			return ret;
++
++		ret = devm_request_threaded_irq(chip->dev, chip->irq, NULL,
++				sc2703_buck_irq_handler,
++				SC2703_IRQ_FLAGS | IRQF_ONESHOT,
++				"sc2703-buck", chip);
++		if (ret != 0) {
++			dev_err(chip->dev, "Failed to request IRQ: %d\n",
++				i2c->irq);
++			return ret;
++		}
++
++		ret = regmap_update_bits(chip->regmap,
++			SC2703_COREBUCK_IRQ_MASK,
++			SC2703_M_IRQ_MAKS, 0);
++		if (ret < 0)
++			return ret;
++	}
++	sc2703_debugfs_init(chip->rdev);
++
++	return 0;
++}
++
++static int sc2703_buck_remove(struct i2c_client *client)
++{
++	debugfs_remove_recursive(regu_debugfs);
++	return 0;
++}
++
++static const struct i2c_device_id sc2703_buck_i2c_id[] = {
++	{"sc2703-buck",},
++	{ },
++};
++MODULE_DEVICE_TABLE(i2c, sc2703_buck_i2c_id);
++
++static const struct of_device_id sc2703_buck_dt_id[] = {
++	{.compatible = "sprd,sc2703-buck",},
++	{ },
++};
++
++static struct i2c_driver sc2703_regulator_driver = {
++	.driver = {
++		.name = "sc2703-buck",
++		.of_match_table = sc2703_buck_dt_id,
++	},
++	.probe = sc2703_buck_probe,
++	.remove = sc2703_buck_remove,
++	.id_table = sc2703_buck_i2c_id,
++};
++
++module_i2c_driver(sc2703_regulator_driver);
++
++MODULE_AUTHOR("Erick Chen <erick.chen@unisoc.com>");
++MODULE_AUTHOR("Roy Im <Roy.Im.opensource@diasemi.com>");
++MODULE_DESCRIPTION("Regulator device driver for Powerventure SC2703");
++MODULE_LICENSE("GPL v2");
 diff --git a/drivers/regulator/sc2730-regulator.c b/drivers/regulator/sc2730-regulator.c
 new file mode 100644
 index 000000000..27ee7f4af
@@ -372685,6 +376110,298 @@ index 000000000..5eb1a2f52
 +extern int headset_unregister_client(struct notifier_block *nb);
 +extern int headset_notifier_call_chain(unsigned long val, void *v);
 +
+diff --git a/include/linux/mfd/sc2703/sc2703-disp.h b/include/linux/mfd/sc2703/sc2703-disp.h
+new file mode 100644
+index 000000000..a3e1885e8
+--- /dev/null
++++ b/include/linux/mfd/sc2703/sc2703-disp.h
+@@ -0,0 +1,286 @@
++/* SPDX-License-Identifier: GPL-2.0+
++ *
++ * LCD, WLED device driver registers for SC2703
++ *
++ * Copyright (c) 2018 Dialog Semiconductor.
++ */
++
++#ifndef __SC2703_DISPLAY_REGISTERS_H
++#define __SC2703_DISPLAY_REGISTERS_H
++
++#include <linux/bitops.h>
++
++#define SC2703_SYSCTRL_EVENT                   0x00
++#define SC2703_SYSCTRL_STATUS                  0x01
++#define SC2703_SYSCTRL_IRQ_MASK                0x02
++#define SC2703_SYSCTRL_CHIP_ID                 0x03
++#define SC2703_SYSCTRL_DISPLAY_ACTIVE          0x08
++#define SC2703_SYSCTRL_DISPLAY_STATUS          0x09
++#define SC2703_SYSCTRL_SEQ_MODE_CONTROL1       0x0a
++#define SC2703_DISPLAY_EVENT_A                 0x40
++#define SC2703_DISPLAY_STATUS_A                0x41
++#define SC2703_DISPLAY_IRQ_MASK_A              0x42
++#define SC2703_DISPLAY_CONFIG1                 0x43
++#define SC2703_DISPLAY_CONFIG2                 0x44
++#define SC2703_DISPLAY_CONFIG3                 0x45
++#define SC2703_DISPLAY_CONFIG4                 0x46
++#define SC2703_DISPLAY_CONFIG5                 0x47
++#define SC2703_DISPLAY_CONFIG6                 0x48
++#define SC2703_DISPLAY_BOOST_VOLTAGE           0x50
++#define SC2703_DISPLAY_BOOST_SLEW_RATE         0x51
++#define SC2703_DISPLAY_BOOST_CONFIG1           0x52
++#define SC2703_DISPLAY_CP_VOLTAGE              0x60
++#define SC2703_DISPLAY_CP_SLEW_RATE            0x61
++#define SC2703_DISPLAY_CP_CONFIG8              0x69
++#define SC2703_DISPLAY_CP_CONFIG9              0x6a
++#define SC2703_DISPLAY_LDO_VOLTAGE             0x73
++#define SC2703_DISPLAY_LDO_SLEW_RATE           0x74
++#define SC2703_WLED_EVENT                      0x80
++#define SC2703_WLED_STATUS                     0x81
++#define SC2703_WLED_IRQ_MASK                   0x82
++#define SC2703_WLED_CONFIG1                    0x83
++#define SC2703_WLED_CONFIG2                    0x84
++#define SC2703_WLED_CONFIG3                    0x85
++#define SC2703_WLED_CONFIG4                    0x86
++#define SC2703_WLED_CONFIG5                    0x87
++#define SC2703_WLED_CONFIG6                    0x88
++#define SC2703_WLED_CONFIG7                    0x89
++#define SC2703_WLED_CONFIG9                    0x8B
++#define SC2703_WLED_BOOST_CONTROL1             0x90
++#define SC2703_WLED_BOOST_CONTROL2             0x91
++
++/* SC2703_SYSCTRL_EVENT = 0x00 */
++#define SC2703_EVT_VSYS_UV_OT_VREF_FLT_SHIFT         1
++#define SC2703_EVT_VSYS_UV_OT_VREF_FLT_MASK          BIT(1)
++#define SC2703_EVT_CHCR_SHIFT                        2
++#define SC2703_EVT_CHCR_MASK                         BIT(2)
++#define SC2703_EVT_VDDIO_FLT_SHIFT                   3
++#define SC2703_EVT_VDDIO_FLT_MASK                    BIT(3)
++#define SC2703_EVT_SYS_WDT_SHIFT                     4
++#define SC2703_EVT_SYS_WDT_MASK                      BIT(4)
++/* SC2703_SYSCTRL_STATUS = 0x01 */
++#define SC2703_VSYS_UV_OT_VREF_FLT_SHIFT             1
++#define SC2703_VSYS_UV_OT_VREF_FLT_MASK              BIT(1)
++#define SC2703_VDDIO_FLT_SHIFT                       3
++#define SC2703_VDDIO_FLT_MASK                        BIT(3)
++#define SC2703_SYS_WDT_TIMEOUT_SHIFT                 4
++#define SC2703_SYS_WDT_TIMEOUT_MASK                  BIT(4)
++/* SC2703_SYSCTRL_IRQ_MASK = 0x02 */
++#define SC2703_M_VSYS_UV_OT_VREF_FLT_SHIFT           1
++#define SC2703_M_VSYS_UV_OT_VREF_FLT_MASK            BIT(1)
++#define SC2703_M_CHCR_SHIFT                          2
++#define SC2703_M_CHCR_MASK                           BIT(2)
++#define SC2703_M_VDDIO_FLT_SHIFT                     3
++#define SC2703_M_VDDIO_FLT_MASK                      BIT(3)
++#define SC2703_M_SYS_WDT_SHIFT                       4
++#define SC2703_M_SYS_WDT_MASK                        BIT(4)
++/* SC2703_SYSCTRL_CHIP_ID = 0x03 */
++#define SC2703_MRC_SHIFT                             0
++#define SC2703_MRC_MASK                              GENMASK(3, 0)
++#define SC2703_TRC_SHIFT                             4
++#define SC2703_TRC_MASK                              GENMASK(7, 4)
++/* SC2703_SYSCTRL_DISPLAY_ACTIVE = 0x08 */
++#define SC2703_DISPLAY_EN_SHIFT                      0
++#define SC2703_DISPLAY_EN_MASK                       BIT(0)
++#define SC2703_WLED_EN_SHIFT                         1
++#define SC2703_WLED_EN_MASK                          BIT(1)
++/* SC2703_SYSCTRL_DISPLAY_STATUS = 0x09 */
++#define SC2703_DISPLAY_IS_ACTIVE_SHIFT               0
++#define SC2703_DISPLAY_IS_ACTIVE_MASK                BIT(0)
++#define SC2703_WLED_IS_ACTIVE_SHIFT                  1
++#define SC2703_WLED_IS_ACTIVE_MASK                   BIT(1)
++#define SC2703_DISPLAY_IS_PG_SHIFT                   4
++#define SC2703_DISPLAY_IS_PG_MASK                    BIT(4)
++#define SC2703_WLED_IS_PG_SHIFT                      5
++#define SC2703_WLED_IS_PG_MASK                       BIT(5)
++/* SC2703_SYSCTRL_SEQ_MODE_CONTROL1 = 0x0a */
++#define SC2703_COREBUCK_POWER_CTRL_SELECT_SHIFT      0
++#define SC2703_COREBUCK_POWER_CTRL_SELECT_MASK       BIT(0)
++#define SC2703_COREBUCK_RST_N_CTRL_SELECT_SHIFT      1
++#define SC2703_COREBUCK_RST_N_CTRL_SELECT_MASK       BIT(1)
++#define SC2703_DISPLAY_POWER_CTRL_SELECT_SHIFT       2
++#define SC2703_DISPLAY_POWER_CTRL_SELECT_MASK        BIT(2)
++#define SC2703_WLED_POWER_CTRL_SELECT_SHIFT          3
++#define SC2703_WLED_POWER_CTRL_SELECT_MASK           BIT(3)
++#define SC2703_COREBUCK_EN_CTRL_SELECT_SHIFT         4
++#define SC2703_COREBUCK_EN_CTRL_SELECT_MASK          BIT(4)
++/* SC2703_DISPLAY_EVENT_A = 0x40 */
++#define SC2703_EVT_BOOST_OVP_SHIFT                   0
++#define SC2703_EVT_BOOST_OVP_MASK                    BIT(0)
++#define SC2703_EVT_BOOST_OCP_SHIFT                   1
++#define SC2703_EVT_BOOST_OCP_MASK                    BIT(1)
++#define SC2703_EVT_BOOST_UVP_SHIFT                   2
++#define SC2703_EVT_BOOST_UVP_MASK                    BIT(2)
++#define SC2703_EVT_DLDO_SC_SHIFT                     3
++#define SC2703_EVT_DLDO_SC_MASK                      BIT(3)
++#define SC2703_EVT_CP_OVP_SHIFT                      4
++#define SC2703_EVT_CP_OVP_MASK                       BIT(4)
++#define SC2703_EVT_CP_UVP_SHIFT                      5
++#define SC2703_EVT_CP_UVP_MASK                       BIT(5)
++/* SC2703_DISPLAY_STATUS_A = 0x41 */
++#define SC2703_BOOST_OVP_SHIFT                       0
++#define SC2703_BOOST_OVP_MASK                        BIT(0)
++#define SC2703_BOOST_OCP_SHIFT                       1
++#define SC2703_BOOST_OCP_MASK                        BIT(1)
++#define SC2703_BOOST_UVP_SHIFT                       2
++#define SC2703_BOOST_UVP_MASK                        BIT(2)
++#define SC2703_DLDO_SC_SHIFT                         3
++#define SC2703_DLDO_SC_MASK                          BIT(3)
++#define SC2703_CP_OVP_SHIFT                          4
++#define SC2703_CP_OVP_MASK                           BIT(4)
++#define SC2703_CP_UVP_SHIFT                          5
++#define SC2703_CP_UVP_MASK                           BIT(5)
++/* SC2703_DISPLAY_IRQ_MASK_A = 0x42 */
++#define SC2703_M_BOOST_OVP_SHIFT                     0
++#define SC2703_M_BOOST_OVP_MASK                      BIT(0)
++#define SC2703_M_BOOST_OCP_SHIFT                     1
++#define SC2703_M_BOOST_OCP_MASK                      BIT(1)
++#define SC2703_M_BOOST_UVP_SHIFT                     2
++#define SC2703_M_BOOST_UVP_MASK                      BIT(2)
++#define SC2703_M_DLDO_SC_SHIFT                       3
++#define SC2703_M_DLDO_SC_MASK                        BIT(3)
++#define SC2703_M_CP_OVP_SHIFT                        4
++#define SC2703_M_CP_OVP_MASK                         BIT(4)
++#define SC2703_M_CP_UVP_SHIFT                        5
++#define SC2703_M_CP_UVP_MASK                         BIT(5)
++/* SC2703_DISPLAY_CONFIG1 = 0x43 */
++#define SC2703_SEQ_UP_SIMULTANOUS_SHIFT              0
++#define SC2703_SEQ_UP_SIMULTANOUS_MASK               BIT(0)
++#define SC2703_SEQ_DN_SIMULTANOUS_SHIFT              1
++#define SC2703_SEQ_DN_SIMULTANOUS_MASK               BIT(1)
++#define SC2703_UP_VPOS_VNEG_SHIFT                    2
++#define SC2703_UP_VPOS_VNEG_MASK                     BIT(2)
++#define SC2703_DN_VPOS_VNEG_SHIFT                    3
++#define SC2703_DN_VPOS_VNEG_MASK                     BIT(3)
++/* SC2703_DISPLAY_CONFIG2 = 0x44 */
++#define SC2703_UP_DELAY_SRC_SHIFT                    0
++#define SC2703_UP_DELAY_SRC_MASK                     GENMASK(6, 0)
++#define SC2703_UP_DELAY_SRC_SCALE_SHIFT              7
++#define SC2703_UP_DELAY_SRC_SCALE_MASK               BIT(7)
++/* SC2703_DISPLAY_CONFIG3 = 0x45 */
++#define SC2703_UP_DELAY_POS_NEG_SHIFT                0
++#define SC2703_UP_DELAY_POS_NEG_MASK                 GENMASK(6, 0)
++#define SC2703_UP_DELAY_POS_NEG_SCALE_SHIFT          7
++#define SC2703_UP_DELAY_POS_NEG_SCALE_MASK           BIT(7)
++/* SC2703_DISPLAY_CONFIG4 = 0x46 */
++#define SC2703_DN_DELAY_SRC_SHIFT                    0
++#define SC2703_DN_DELAY_SRC_MASK                     GENMASK(6, 0)
++#define SC2703_DN_DELAY_SRC_SCALE_SHIFT              7
++#define SC2703_DN_DELAY_SRC_SCALE_MASK               BIT(7)
++/* SC2703_DISPLAY_CONFIG5 = 0x47 */
++#define SC2703_DN_DELAY_POS_NEG_SHIFT                0
++#define SC2703_DN_DELAY_POS_NEG_MASK                 GENMASK(6, 0)
++#define SC2703_DN_DELAY_POS_NEG_SCALE_SHIFT          7
++#define SC2703_DN_DELAY_POS_NEG_SCALE_MASK           BIT(7)
++/* SC2703_DISPLAY_CONFIG6 = 0x48 */
++#define SC2703_BOOST_MAP_SHIFT                       0
++#define SC2703_BOOST_MAP_MASK                        GENMASK(1, 0)
++#define SC2703_LDO_MAP_SHIFT                         2
++#define SC2703_LDO_MAP_MASK                          GENMASK(3, 2)
++#define SC2703_CP_MAP_SHIFT                          4
++#define SC2703_CP_MAP_MASK                           GENMASK(5, 4)
++#define SC2703_MAP_SWITCH_ENABLE_SHIFT               7
++#define SC2703_MAP_SWITCH_ENABLE_MASK                BIT(7)
++/* SC2703_DISPLAY_BOOST_VOLTAGE = 0x50 */
++#define SC2703_BOOST_VOLTAGE_SHIFT                   0
++#define SC2703_BOOST_VOLTAGE_MASK                    GENMASK(7, 0)
++/* SC2703_DISPLAY_BOOST_SLEW_RATE = 0x51 */
++#define SC2703_BOOST_SLEW_RATE_SHIFT                 0
++#define SC2703_BOOST_SLEW_RATE_MASK                  GENMASK(2, 0)
++/* SC2703_DISPLAY_BOOST_CONFIG1 = 0x52 */
++#define SC2703_BOOST_SEL_POC_LIMIT_SHIFT             0
++#define SC2703_BOOST_SEL_POC_LIMIT_MASK              GENMASK(2, 0)
++/* SC2703_DISPLAY_CP_VOLTAGE = 0x60 */
++#define SC2703_CP_VOLTAGE_SHIFT                      0
++#define SC2703_CP_VOLTAGE_MASK                       GENMASK(7, 0)
++/* SC2703_DISPLAY_CP_SLEW_RATE = 0x61 */
++#define SC2703_CP_SLEW_RATE_SHIFT                    0
++#define SC2703_CP_SLEW_RATE_MASK                     GENMASK(2, 0)
++/* SC2703_DISPLAY_CP_CONFIG8 = 0x69 */
++#define SC2703_CP_SEL_RON_MN2_NM_SHIFT               2
++#define SC2703_CP_SEL_RON_MN2_NM_MASK                GENMASK(3, 2)
++#define SC2703_CP_SEL_RON_MP1_NM_SHIFT               6
++#define SC2703_CP_SEL_RON_MP1_NM_MASK                GENMASK(7, 6)
++/* SC2703_DISPLAY_CP_CONFIG9 = 0x6a */
++#define SC2703_CP_DIN_SPARE_SHIFT                    0
++#define SC2703_CP_DIN_SPARE_MASK                     GENMASK(3, 0)
++#define SC2703_CP_OUTN_SHRT_PNGD_N5V_SHIFT           5
++#define SC2703_CP_OUTN_SHRT_PNGD_N5V_MASK            BIT(5)
++/* SC2703_DISPLAY_LDO_VOLTAGE = 0x73 */
++#define SC2703_LDO_VOLTAGE_SHIFT                     0
++#define SC2703_LDO_VOLTAGE_MASK                      GENMASK(7, 0)
++/* SC2703_DISPLAY_LDO_SLEW_RATE = 0x74 */
++#define SC2703_LDO_SLEW_RATE_SHIFT                   0
++#define SC2703_LDO_SLEW_RATE_MASK                    GENMASK(2, 0)
++/* SC2703_WLED_EVENT = 0x80 */
++#define SC2703_EVT_WLED_OC_SHIFT                     0
++#define SC2703_EVT_WLED_OC_MASK                      BIT(0)
++#define SC2703_EVT_WLED_OV_SHIFT                     1
++#define SC2703_EVT_WLED_OV_MASK                      BIT(1)
++#define SC2703_EVT_WLED_UV_SHIFT                     2
++#define SC2703_EVT_WLED_UV_MASK                      BIT(2)
++/* SC2703_WLED_STATUS = 0x81 */
++#define SC2703_WLED_OC_SHIFT                         0
++#define SC2703_WLED_OC_MASK                          BIT(0)
++#define SC2703_WLED_OV_SHIFT                         1
++#define SC2703_WLED_OV_MASK                          BIT(1)
++#define SC2703_WLED_UV_SHIFT                         2
++#define SC2703_WLED_UV_MASK                          BIT(2)
++/* SC2703_WLED_IRQ_MASK = 0x82 */
++#define SC2703_M_WLED_OC_SHIFT                       0
++#define SC2703_M_WLED_OC_MASK                        BIT(0)
++#define SC2703_M_WLED_OV_SHIFT                       1
++#define SC2703_M_WLED_OV_MASK                        BIT(1)
++#define SC2703_M_WLED_UV_SHIFT                       2
++#define SC2703_M_WLED_UV_MASK                        BIT(2)
++/* SC2703_WLED_CONFIG1 = 0x83 */
++#define SC2703_WLED_MODE_SHIFT                       0
++#define SC2703_WLED_MODE_MASK                        GENMASK(2, 0)
++#define SC2703_WLED_IDAC_EN_SHIFT                    3
++#define SC2703_WLED_IDAC_EN_MASK                     BIT(3)
++#define SC2703_IDAC_LINEAR_SHIFT                     4
++#define SC2703_IDAC_LINEAR_MASK                      BIT(4)
++/* SC2703_WLED_CONFIG2 = 0x84 */
++#define SC2703_IDAC_TARGET_SHIFT                     0
++#define SC2703_IDAC_TARGET_MASK                      GENMASK(7, 0)
++/* SC2703_WLED_CONFIG3 = 0x85 */
++#define SC2703_IDAC_RAMP_RATE_SHIFT                  0
++#define SC2703_IDAC_RAMP_RATE_MASK                   GENMASK(3, 0)
++#define SC2703_PWM_IN_FREQ_RANGE_SHIFT               4
++#define SC2703_PWM_IN_FREQ_RANGE_MASK                BIT(4)
++#define SC2703_PWM_OUT_FREQ_STEP_SHIFT               5
++#define SC2703_PWM_OUT_FREQ_STEP_MASK                GENMASK(7, 5)
++/* SC2703_WLED_CONFIG4 = 0x86 */
++#define SC2703_PWM_IN_DUTY_THRESHOLD_SHIFT           0
++#define SC2703_PWM_IN_DUTY_THRESHOLD_MASK            GENMASK(7, 0)
++/* SC2703_WLED_CONFIG5 = 0x87 */
++#define SC2703_PWM_OUT_DUTY_SHIFT                    0
++#define SC2703_PWM_OUT_DUTY_MASK                     GENMASK(7, 0)
++/* SC2703_WLED_CONFIG6 = 0x88 */
++#define SC2703_WLED_PANIC_VTH_SHIFT                  0
++#define SC2703_WLED_PANIC_VTH_MASK                   GENMASK(1, 0)
++#define SC2703_WLED_PANIC_EN_SHIFT                   2
++#define SC2703_WLED_PANIC_EN_MASK                    BIT(2)
++/* SC2703_WLED_CONFIG7 = 0x89 */
++#define SC2703_IDAC_RAMP_DIS_SHIFT                   0
++#define SC2703_IDAC_RAMP_DIS_MASK                    BIT(0)
++#define SC2703_PWM_THRESHOLD_PLUS_SHIFT              1
++#define SC2703_PWM_THRESHOLD_PLUS_MASK               BIT(1)
++#define SC2703_WLED_DISCHARGE_SEL_SHIFT              2
++#define SC2703_WLED_DISCHARGE_SEL_MASK               GENMASK(4, 2)
++#define SC2703_WLED_PANIC_PERIOD_SHIFT               5
++#define SC2703_WLED_PANIC_PERIOD_MASK                GENMASK(6, 5)
++/* SC2703_WLED_BOOST_CONTROL1 = 0x90 */
++#define SC2703_SEL_POC_LIMIT_SHIFT                   0
++#define SC2703_SEL_POC_LIMIT_MASK                    GENMASK(1, 0)
++#define SC2703_SEL_OVP_TH_SHIFT                      2
++#define SC2703_SEL_OVP_TH_MASK                       BIT(2)
++#define SC2703_PANIC_FB_SEL_SHIFT                    3
++#define SC2703_PANIC_FB_SEL_MASK                     GENMASK(4, 3)
++#define SC2703_VDAC_SLEW_RATE_SHIFT                  5
++#define SC2703_VDAC_SLEW_RATE_MASK                   GENMASK(7, 5)
++/* SC2703_WLED_BOOST_CONTROL2 = 0x91 */
++#define SC2703_VDAC_SEL_SHIFT                        0
++#define SC2703_VDAC_SEL_MASK                         GENMASK(7, 0)
++
++#endif /* __SC2703_DISPLAY_REGISTERS_H */
 diff --git a/include/linux/mfd/syscon.h b/include/linux/mfd/syscon.h
 index 7f20e9b50..91d99dbba 100644
 --- a/include/linux/mfd/syscon.h

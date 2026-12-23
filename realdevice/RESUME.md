@@ -1,8 +1,17 @@
 # W527 5.10 真机移植恢复手册
 
-## 当前状态（2026-12-20）
+## 当前状态（2026-12-24）
 
-- 真机已通过 FDL 恢复原厂 Android 9 与备份 userdata，5.10 移植暂停。
+- 5.10 内核驱动移植已收口：同步 4.14 zdc-kernel 最新驱动改动（hx3918 频域心率/LED 校准、
+  da217 EV_ABS 计步、hynitron 手势、dw_hyn、madev 延迟读、WCN loopcheck 重试与
+  suspend 停起），补齐 5.10 缺失的 `i2c-sprd-hw`、`sc2703-regulator`/
+  `sc2703-lcd-regulator`、`fan54015-charger`，配置启用 `DRM_SPRD_GSP`、`I2C_SPRD_HW`、
+  `REGULATOR_SC2703`、`CHARGER_FAN54015`、`HID_KEYTOUCH`、`HID_MULTITOUCH`。
+  内核分支 `w527-full32` 最新 commit `c3ae69308`，Image sha256 `eabbde0a…`（未打包
+  真机 cache 镜像，以下备份仍为旧版 v38/v65）。QEMU 回归见 `qemu/README.md` 第三十一轮。
+- 真机当前仍运行原厂 Android 9（4.14），5.10 真机验证未做；显示真实面板路径的两个
+  modeset 阻断项（i2c-sprd runtime PM 中断外部中止、sprd_dsi 首次 enable 跳过）已在
+  代码层修复，待真机 `sprd_drm.bringup=1` + `SETCRTC` 验证。
 - 5.10 可启动快照在 `/mnt/usb/data/W527-root/backup-20261220/`：
   `cache-v62-full.img`（内核 `de1f12b33`，音频/WCN/AGDSP 可用，sha256 `590af049…`）、
   `vendor-5.10-wcn-final.img`（WCN 模块、`libw527_builtins.so`、patched
@@ -21,7 +30,7 @@
 - cache 整镜像可用 `mcopy -o Image.efi ::/Image.efi` 更新后经 FDL 写入。
 - 构建：`cd kernel-5.10 && make ARCH=arm64 LLVM=1 -j16 Image`（模块加 `modules`）。
   最终配置见 `realdevice/kernel-5.10.config`，内核补丁见
-  `patches/kernel-5.10.patch`（基线 `9536d991b`）。
+  `patches/kernel-5.10.patch`（基线 `9536d991b`，当前对应 `c3ae69308`，1126 文件）。
 - 设备标识 `uws6152_1h10_go`，cmdline 含
   `lcd_name=lcd_co5300_mipi_410x502_qc_hd lcd_base=9eb0c000 lcd_size=502x408`、
   `oops=panic`。
@@ -33,6 +42,8 @@
 - 显示：SwiftShader 软件渲染 + HWC qemu 写 `/dev/graphics/fb0`（412x502），物理面板
   由 U-Boot 初始化；真实面板 DRM 见“显示调试”。
 - 触摸、传感器（hyn、da217/mir3da、as1509、hx3918）、按键、振动、充电、亮度已 probe。
+  驱动已与 4.14 zdc-kernel 同步到 2026-12-23 版本（含 hx3918 频域心率、手势、计步
+  EV_ABS 等），并补齐 4.14 BSP 的 `i2c-sprd-hw`、`sc2703` 稳压器、`fan54015` 充电驱动。
 - 音频：SC2730 ASoC 声卡注册；ASoC DMA 中断 SPI180 被 GIC Group 0 锁定不可用。
   AGDSP 由 `w527-agdsp-boot.sh` 开机自启（从 `l_agdsp` 分区 dd 5MB 到
   `/sys/bus/platform/devices/audiocp_boot/agdsp`，写 stop/start；首次 AGCP 唤醒超时
@@ -57,7 +68,7 @@
 - WCN 固件版本比驱动新，dmesg 有 `API version not match` 与
   `WIFI_CMD_DOWNLOAD_INI UNKNOWN_ERROR`，不影响扫描。
 
-## 显示调试（暂停点）
+## 显示调试（代码已修，待真机验证）
 
 - `CONFIG_DRM_SPRD=y` 内建（sprd 目录多个文件各有 module_init，不能直接合成单模块）。
   master 注册挂在 `/sys/module/sprd_drm/parameters/bringup`（默认 0），写 1 触发。
@@ -71,10 +82,15 @@
   - `sprd_crtc_atomic_enable` 中调用的 `sprd_mcu_poweron_cammot()` 对
     `devm_regulator_get("vddcammot")` 的 ERR_PTR 未判断；已从显示路径移除并修
     `sprd_sensor_set_voltage` 的 IS_ERR。
-- 未修：用户态 dumb buffer + legacy `SETCRTC` 触发 modeset 时 panic 在
-  `sprd_i2c_isr+0xc`（synchronous external abort，栈底 `sprd_console_write`）。
-  另 `sprd_dsi_encoder_enable()` 含 `static bool is_enabled = true`，首次 enable 只做
-  `pm_runtime_get_sync` 即返回，第二次才真正 resume/panel prepare/DPU run。
+  - `sprd_i2c_isr` 外部中止（commit `c3ae69308`）：i2c 控制器 runtime autosuspend
+    关闭时钟后，空闲/spurious 中断仍会进 ISR 读 `I2C_STATUS` 触发 synchronous
+    external abort。现 ISR/thread 入口在 `is_suspended` 或 `xfer_active=false` 时
+    不碰寄存器直接返回 `IRQ_NONE`；runtime_suspend 先置位再清 `I2C_EN|I2C_INT_EN`
+    后关时钟，resume 开时钟并 `sprd_i2c_enable` 后清位；传输超时补清 START/IRQ。
+  - `sprd_dsi_encoder_enable()` 删除 `static bool is_enabled = true` 的首次跳过，
+    首次 modeset 即执行 `sprd_dsi_resume`、panel prepare/enable、`sprd_dpu_run`。
+- 待真机验证：`sprd_drm.bringup=1` 后 `DRM_IOCTL_MODE_SETCRTC` 的完整 modeset +
+  panel 初始化 + 亮屏；`bringup` 默认仍为 0，不影响当前 SwiftShader/fb0 启动路线。
 - 调试提示：`w527usbfix.sh` 在 `boot_completed=1` 后解绑 fbcon，panic 不刷屏；
   可临时 `echo 1 > /sys/class/vtconsole/vtcon1/bind` 让 panic 栈显示在屏幕。
 

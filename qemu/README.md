@@ -11,7 +11,18 @@ init、console shell）、任何架构无关的内核改动。
 不能验证：展讯专有驱动（SharkL5 时钟、DPU/DSI、WCN、IOMMU、snd_soc/sprd、传感器），
 QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 
-> **当前状态（2026-12-20，第三十轮）**：
+> **当前状态（2026-12-24，第三十一轮）**：
+>
+> - 驱动移植收口完成（内核 commit `c3ae69308`，`patches/kernel-5.10.patch` 1126 文件 /
+>   15.2 MB）：同步 4.14 zdc-kernel 的 hx3918/da217/hynitron/dw_hyn/madev/WCN loopcheck
+>   最新驱动改动，补齐 `i2c-sprd-hw`/`sc2703` 稳压器/`fan54015` 充电驱动，配置启用
+>   `DRM_SPRD_GSP`、`I2C_SPRD_HW`、`REGULATOR_SC2703`、`CHARGER_FAN54015`、
+>   `HID_KEYTOUCH`、`HID_MULTITOUCH`。显示真实面板路径的两个 modeset 阻断项
+>   （`i2c-sprd` runtime PM 中断外部中止、`sprd_dsi` 首次 enable 跳过）已修代码，
+>   待真机验证；QEMU 回归见第三十一轮。真机运行状态仍是原厂 Android 9。
+> - 以下第三十轮记录保留为 2026-12-20 真机状态（v38 内核镜像未包含第三十一轮改动）。
+>
+> **真机状态记录（2026-12-20，第三十轮）**：
 >
 > - **真机已完整启动并显示系统界面**：Linux 5.10 + Android 12 GSI 在 W527 上达到
 >   `sys.boot_completed=1`、`dev.bootcomplete=1`，`/data` f2fs FBE 正常，surfaceflinger /
@@ -1531,19 +1542,73 @@ system_server/SystemUI/Launcher3 存活，无 Oops；fb0 抓到正常桌面（�
   最终 vendor 备份 `/mnt/usb/data/W527-root/backup-20261220/vendor-5.10-booted.img`
   （sha256 `97727baf…`）。
 
+## 第三十一轮：4.14 zdc-kernel 驱动同步收口 + 显示 modeset 修复（2026-12-24）
+
+目标：对照 4.14 `zdc-kernel`（#92，`a9a6ccc8c` + 工作树驱动改动）补齐 5.10 剩余驱动
+缺口，先不做真机验证；内核分支 `w527-full32` commit `c3ae69308`，
+`patches/kernel-5.10.patch` 1126 文件 / 15.2 MB（sha256 `5cb9163d…`）。
+
+- **从 4.14 同步的最新驱动改动**：
+  - `drivers/misc/hx3918.c`（752→1370 行）：`hrs_init` 校准 LED 电流（0x28=0x40 等）、
+    按 `tyhx_hrs_alg` 反汇编复刻的 vendor 频域心率（200 样本窗 110-bin 滑动 DFT、
+    差分器、相位滞后窗相减、谐波保护）与血氧模式 FIFO 分组解析。
+  - `drivers/iio/accel/da217.c`：计步输入改 `EV_ABS ABS_X`（原 EV_REL 导致 HAL
+    步数恒 0）、方向/步数上报整理。
+  - `drivers/input/touchscreen/hynitron/*` 与 `drivers/input/misc/dw_hyn.c`：
+    `HYN_GESTURE_EN=1`、`gesture_2click` 字段与 sysfs、cst92xx 仅在
+    `gesture_is_enable` 时识别手势帧。
+  - `drivers/misc/madev.c`：write 只缓存命令，read 时才做 SPI 传输；去掉调试打印。
+  - `drivers/misc/sprdwcn/platform/{loopcheck,wcn_boot}.c`：loopcheck ACK 瞬断重试 3 次；
+    `marlin_suspend` 停 loopcheck、`marlin_resume` 在 WCN 上电时恢复（CP2 休眠期间
+    loopcheck 假超时会 assert 并永久关闭 WiFi）。
+- **补齐 4.14 有而 5.10 缺的驱动**（4.14 `.config` 启用项）：
+  - `i2c-sprd-hw.c`（`CONFIG_I2C_SPRD_HW=y`，sharkl5 hardware-channel I2C，对应 DTS i2c5）
+  - `sc2703-regulator.c` + `sc2703-lcd-regulator.c`（`CONFIG_REGULATOR_SC2703=y`，
+    含 `include/linux/mfd/sc2703/sc2703-disp.h`；5.10 API 适配：`config->ena_gpiod`
+    代替 4.14 的 `ena_gpio*` 字段）
+  - `fan54015-charger.c`（`CONFIG_CHARGER_FAN54015=y`；补 `reg_val` 初始化消除警告）
+  - 配置补齐：`CONFIG_DRM_SPRD_GSP=y`（5.10 源码已有，真机配置此前关闭）、
+    `CONFIG_HID_KEYTOUCH=y`、`CONFIG_HID_MULTITOUCH=y`（5.10 上游驱动已有）
+- **显示真实面板路径修复**：
+  - `i2c-sprd.c`：`runtime_suspend` 关时钟后，空闲/spurious 中断进入 `sprd_i2c_isr`
+    读 `I2C_STATUS` 会触发 synchronous external abort（真机 v65 panic 根因）。
+    新增 `is_suspended`/`xfer_active` 标志，ISR/thread 在最前面判断，不触碰寄存器
+    直接 `IRQ_NONE`；`runtime_suspend` 先置位再清 `I2C_EN|I2C_INT_EN` 后关时钟，
+    `runtime_resume` 先开时钟 + `sprd_i2c_enable` 再清位；xfer 超时清 START/IRQ。
+  - `sprd_dsi.c`：删除 `sprd_dsi_encoder_enable()` 的 `static bool is_enabled = true`
+    首次跳过，首次 `SETCRTC` 即完整执行 DSI resume、panel prepare/enable 与
+    `sprd_dpu_run`。
+- **配置与构建**：
+  - `realdevice/kernel-5.10.config` sha256 `51101620…`、
+    `qemu/config-5.10-qemu` sha256 `da1891fd…`（新增上述 6 项，另 olddefconfig 补齐
+    `# CONFIG_MMC_SPRD_SDHCR11 is not set`；真机配置该项为 y）。
+  - W527 Image sha256 `eabbde0a…`（30532096 B），`uws6152-1h10-go.dtb` sha256
+    `0c89e2a3…`；未打包真机 cache 镜像（真机仍 4.14）。
+  - `qemu/Image-5.10-qemu` sha256 `b1aec3df…`（qemu 配置编译，含全部新驱动）。
+- **QEMU 回归**：`./boot-auto.sh` 结果 `BOOT_COUNT=1 UPTIME=101.58`，
+  `surfaceflinger`（pid 493）、`system_server`（pid 1294，重启 zygote 后的新实例）、
+  `com.android.systemui`（pid 1414）存活；约 80s 时 zygote 出现一次已知的 SwiftShader
+  JIT 噪音重启（v28 起已有记录），boot_completed 保持 1；无新增 panic/Oops。
+
 ## 已知问题与下一步
 
-- bootanimation 切 GLES 引擎后启动约 2s 即 signal 11（同一 SwiftShader 4.1 JIT
-  崩溃），oneshot 服务崩了不影响 `sys.boot_completed=1`。
-- 真机 5.10 已知遗留：显示是 SwiftShader headless 1024x768（`wm size` 同），
-  真实面板 DRM/DSI 驱动、触摸、传感器、音频路由、蓝牙/WiFi、PMIC 充电等硬件驱动
-  未启用；`com.android.bluetooth`（`Check failed: btHci != nullptr`）和
-  `vendor.sprd.hardware.combined`（Scudo misaligned pointer dealloc，memtrack HAL）
-  因无对应硬件/旧库混用 crash loop，无碍启动；5.10 软件 `reboot`/`sysrq b` 卡在
-  kernel restart，重启需长按电源断电。
+- 显示真实面板 DRM/DSI 路径的代码修复待真机验证：`echo 1 >
+  /sys/module/sprd_drm/parameters/bringup` 后 `SETCRTC` 的完整 modeset + panel
+  初始化；`bringup` 默认仍为 0，不影响当前 SwiftShader/fb0 启动路线。
+- 真机 5.10 当前验证过的运行状态（v38）：SwiftShader 软件渲染 + HWC qemu 写 fb0，
+  AGDSP/WiFi/蓝牙/legacy audio HAL 已接通（听感未验证），触摸/传感器/按键/振动/充电
+  probe 正常；`com.android.bluetooth` 与 `vendor.sprd.hardware.combined` 因无对应
+  硬件/旧库混用 crash loop 无碍启动。
+- bootanimation 切 GLES 引擎后启动约 2s 即 signal 11（SwiftShader 4.1 JIT 崩溃），
+  oneshot 服务崩了不影响 `sys.boot_completed=1`。
 - 旧 full32 镜像（`boot-5.10-full32.img`、`5.10-dtb-p31-full32.img`、
   `vendor-5.10-full32.img`）保留在 `root/images/` 作主机侧产物；真机启动已不依赖
   p31 dtb 路线。4.14 原厂/当前内核备份仍在 `backup-20261218/`。
+- 4.14 ZDC 中未移植到 5.10 的项目均为调试/非硬件项：`bigfill.c`/`psdump.c`
+  （4.14 侧抓 5.10 ramoops 黑匣子的临时工具）、`SPRD_MEM_OVERLAY_CHECK`（mm 重叠
+  检查，真机配置未开）、`soc/sprd/debug/*`/`sprd_ptm.c`/`sprd_memdisk.c`（4.14
+  `.config` 未启用）；`sharkl5-efuse` 节点在 5.10 DTS 禁用，校准走已启用的
+  `sprd_cache_efuse`。
 - 主机侧已完成深度审计修复（pinctrl 重复驱动、regulatory.db 内嵌、AUTOTEST_OTG、
   pinctrl/策略路由/ZRAM/SW_SYNC/AVCONFIG 对齐、-Os 对齐原厂、boot 分区容量、补丁覆盖）；
   剩余为 pvrsrvkm 原厂分支源码差异（不影响功能）与真机硬件/DVFS/USB offload/IMS

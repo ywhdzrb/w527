@@ -30,6 +30,21 @@ drivers/wcn/bluetooth/driver/tty-sdio/tty.c factory 448，zdc 8
 
 ## 后续修复状态（2026-12-18，full32）
 
+### 第三十一轮驱动移植收口（2026-12-24）
+
+对照 4.14 `zdc-kernel`（#92，commit `a9a6ccc8c` 加工作树驱动改动，83 文件）逐项核对：
+
+| 项 | 5.10 处理 |
+| --- | --- |
+| zdc 最新提交/工作树驱动改动 | 已同步：`hx3918.c`（LED 校准 + vendor 频域心率，1370 行）、`da217.c`（EV_ABS 计步）、`hynitron/*`（手势/双点、cst92xx 手势门控）、`dw_hyn.c`、`madev.c`（延迟 SPI 读）、`sprdwcn/platform/{loopcheck,wcn_boot}.c`（重试 3 次 + suspend 停起） |
+| 4.14 启用但 5.10 缺的驱动 | 已移植：`i2c-sprd-hw.c`（`I2C_SPRD_HW`）、`sc2703-regulator.c`/`sc2703-lcd-regulator.c`（`REGULATOR_SC2703`，适配 5.10 `config->ena_gpiod`）、`fan54015-charger.c`（`CHARGER_FAN54015`） |
+| 4.14 启用而 5.10 关闭的已有驱动 | 已打开：`DRM_SPRD_GSP`、`HID_KEYTOUCH`、`HID_MULTITOUCH`；`SPRD_SHARKL5_USB2_PHY` 对应 5.10 的 `USB_SPRD_PHY=y`（`phy-sprd-sharkl5.c`） |
+| 4.14 启用的非驱动项/调试项 | 不移植：`SPRD_MEM_OVERLAY_CHECK`（mm 调试检查，真机配置未开防 reserved-memory 重叠误 panic）、`bigfill.c`/`psdump.c`（4.14 侧调试 5.10 ramoops 黑匣子的临时工具）；`soc/sprd/debug/*`、`sprd_ptm.c`、`sprd_memdisk.c` 在 4.14 `.config` 为 `SPRD_DEBUG=n`/`SPRD_MEMDISK=n` 未编入 |
+| 5.10 显示路径收尾 | `i2c-sprd.c` runtime PM 中断防护（消除 `SETCRTC` 时 `sprd_i2c_isr` synchronous external abort）与超时清中断；`sprd_dsi.c` 删除首次 `encoder_enable` 跳过；待真机验证（`sprd_drm.bringup=1`） |
+
+配置：`realdevice/kernel-5.10.config`（sha256 `51101620…`）与 `qemu/config-5.10-qemu`
+（sha256 `da1891fd…`）同步新增 6 项；内核 commit `c3ae69308`，补丁 1126 文件 / 15.2 MB。
+
 > 本文正文是 2026-12-18 对 **full28** 的静态对账记录，保留原貌；P0/P1 缺陷已在
 > full29 修复，剩余驱动/软件缺口已在 full30 全部移植或确认原厂未启用（见下方
 > full30 表）。历史配置快照 `qemu/config-5.10-w527-*` 与 .bak 备份已从工作区清理，

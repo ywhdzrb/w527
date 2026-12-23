@@ -2,7 +2,7 @@
 
 > **警告：项目尚未完工（WIP）**
 >
-> - Linux 5.10 + Android 12 GSI 已在真机启动并显示桌面（2026-12-20，`sys.boot_completed=1`，FBE、VINTF 全 GOOD），已接通 AGDSP、WiFi、蓝牙与 legacy audio HAL；显示仍走 SwiftShader 软件渲染，真实面板 DRM/DSI 调试未完成。**5.10 移植已暂停，设备当前已恢复原厂 Android 9 与备份 userdata**，5.10 镜像与配置保留在备份目录（见 `realdevice/RESUME.md`），暂不能作为日常系统使用。
+> - Linux 5.10 + Android 12 GSI 已在真机启动并显示桌面（2026-12-20，`sys.boot_completed=1`，FBE、VINTF 全 GOOD），已接通 AGDSP、WiFi、蓝牙与 legacy audio HAL，显示走 SwiftShader 软件渲染；2026-12-24 完成 4.14 zdc-kernel → 5.10 驱动移植收口（见 `qemu/README.md` 第三十一轮），真实面板 DRM/DSI 的两个 modeset 阻断项已在代码层修复、待真机验证。**5.10 真机验证暂停，设备当前运行原厂 Android 9 与备份 userdata**，5.10 镜像与配置保留在备份目录（见 `realdevice/RESUME.md`），暂不能作为日常系统使用。
 > - 真机刷入本项目的 boot / DTB / GSI / 内核模块存在变砖、无法开机、数据丢失或失去原有功能的风险，操作前必须完整备份分区并确认能通过 FDL2 恢复。
 > - 仓库是个人学习与研究记录，不提供任何明示或暗示的担保；因使用本仓库内容造成的任何损失由使用者自行承担。
 > - 仓库不包含签名私钥、设备序列号、远程控制 token、原厂固件镜像和个人账号信息；构建/刷机前请自行准备密钥并核对设备分区。
@@ -27,19 +27,23 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
   - AGDSP 开机自启（`w527-agdsp-boot.sh` 从 `l_agdsp` 分区写 sysfs，AGCP 唤醒超时重试），`/dev/audio_pipe_effect` PCM 通路可用。
   - WCN WiFi/BT：`sprdwl_ng.ko`/`sprdbt_tty.ko` 模块开机加载，VINTF 补 `bluetooth@1.0`、`wifi.supplicant@1.1`，`wpa_supplicant` patchelf 加 `libw527_builtins.so`；`cmd wifi` 扫描与蓝牙 ON 正常。
   - 64 位 legacy audio HAL（`realdevice/vendor-tools/w527_audio_hal/`），`boot_completed` 后 bind mount 切换至 legacy 封装并重启 `vendor.audio-hal`；AudioTrack 播放有 pipe/SIPC 回执，听感未验证。
-  - 显示：修 `of_drm_find_panel()` 5.10 `ERR_PTR` 误判 panic 与 `sprd_mcu_poweron_cammot` regulator ERR_PTR；`sprd_drm.bringup=1` 注册 master 成功（`/dev/dri/card0`、`card0-DSI-1`，408x502@62Hz）；`SETCRTC` 触发 modeset 时仍 panic 在 `sprd_i2c_isr`（未修）。
-- 已知遗留：真实面板 DRM/DSI 未完成（modeset 的 I2C ISR 崩溃待修）；audio HAL 听感未验证。内核最新补丁见 `patches/kernel-5.10.patch`，真机配置与恢复流程见 `realdevice/RESUME.md`。
+  - 显示：修 `of_drm_find_panel()` 5.10 `ERR_PTR` 误判 panic 与 `sprd_mcu_poweron_cammot` regulator ERR_PTR；`sprd_drm.bringup=1` 注册 master 成功（`/dev/dri/card0`、`card0-DSI-1`，408x502@62Hz）。
+- 2026-12-24 驱动移植收口（内核 `c3ae69308`，5.10 分支 `w527-full32`）：
+  - 同步 4.14 zdc-kernel（#92，`a9a6ccc8c` + 工作树驱动）最新改动：hx3918 校准 LED + vendor 频域心率算法、da217 EV_ABS 计步、hynitron 手势/双点 dw_hyn 配合、madev 延迟 SPI 读、WCN loopcheck 重试与 suspend 停起。
+  - 补齐 5.10 缺失驱动：`i2c-sprd-hw`、`sc2703-regulator`/`sc2703-lcd-regulator`、`fan54015-charger`；配置启用 `DRM_SPRD_GSP`、`I2C_SPRD_HW`、`REGULATOR_SC2703`、`CHARGER_FAN54015`、`HID_KEYTOUCH`、`HID_MULTITOUCH`。
+  - 显示路径修复：`i2c-sprd` runtime suspend 后中断不再访问寄存器（消除 `sprd_i2c_isr` synchronous external abort），超时清中断；`sprd_dsi` 删除首次 enable 的静态跳过逻辑，首次 modeset 即完整初始化 DSI/panel/DPU。
+- 已知遗留：真实面板 DRM/DSI 代码修复待真机验证（`sprd_drm.bringup=1` 后 `SETCRTC`）；audio HAL 听感未验证。内核最新补丁见 `patches/kernel-5.10.patch`，真机配置与恢复流程见 `realdevice/RESUME.md`。
 
 进行中（主机侧已补齐，真机硬件待验证）：
 
 - Linux 5.10 + Android 12 GSI 移植：5.10 内核已集成展讯 BSP 驱动（含 4.14 展讯 MUSB + USB offload、SIPC/SETH/SIPX、cproc、thermal、charger-manager、PMIC/ADI 变体数据、devfreq APSYS/scene/auto DFS、DMC/Modem DVFS/IQ、IMS bridge、WCN miracast/defrag、FM 回调、USB gadget MTP/PTP/vserial/gser、debug_log/autotest/sysdump 等），QEMU virt 可启动到 `sys.boot_completed=1`（full32：含 FTRACE/EVENT_TRACING、PVR_DVFS GPU devfreq+`sprd_gpu_devfreq` tracepoint、FM_DUMP_DATA、完整 DVFS DTS 节点与深度审计修复（pinctrl 重复驱动与依赖修复、内嵌 regulatory.db、ZRAM/策略路由/SW_SYNC/原厂配置补齐、-Os 对齐原厂），QEMU 回归见 `qemu/README.md` 第二十九轮）。
 - `boot-5.10-audit.md` 对 full26 列出的启动链 P0 项及后续缺口已在 full27/full28 修复；`drivers-5.10-audit.md` 对 full28 列出的 PMIC/ADI 变体、PWM、CPP/FD 版本、WCN trusty 等缺陷已在 full29 修复，剩余 WCN/FM 缺失函数、mmdvfs、devfreq/APSYS、DMC/Modem DVFS/IQ、USB offload、IMS bridge、debug_log/autotest/sysdump 与配置差异已在 full30 全部移植或确认原厂未启用，full31 又补齐 pvrsrvkm PVR_DVFS/tracing/parm 对齐、FM_DUMP_DATA、DPU/VSP/mmdvfs DTS 节点与 sysfrt/syst-timer 节点，full32 完成深度审计修复（pinctrl 重复驱动与依赖、内嵌 regulatory.db、ZRAM/策略路由/SW_SYNC/原厂配置补齐、-Os 对齐原厂），两份报告顶部均有逐项状态。
 - 真机硬件验证待办：PMIC/充电、PWM 背光/振动/LED、相机/CPP/FD/flash、GPU、VSP/JPG、USB（含 MTP/PTP/vserial/offload）、显示/触摸/传感器、音频、蓝牙/WiFi/FM、IMS/DVFS、cpufreq/hotplug/cooling（full32 的旧镜像是 `sp9863a` 平台 DTS + p31 dtb 容器路线；真机实际启动走 UEFI boot（`boot-uefi-s16b.img`）+ cache FAT 里的 `Image.efi` 与原厂运行时 FDT，可启动的 boot/cache/vendor 镜像已备份到 `/mnt/usb/data/W527-root/backup-20261220/`）。
-- 以上镜像均为本地构建产物（不入库，构建脚本见 `fw-re/tools/`）。详细进展、已适配项与已知问题见 [qemu/README.md](qemu/README.md)（最新一节为第三十轮）、[PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md) 与 [drivers-inventory.md](drivers-inventory.md)。
+- 以上镜像均为本地构建产物（不入库，构建脚本见 `fw-re/tools/`）。详细进展、已适配项与已知问题见 [qemu/README.md](qemu/README.md)（最新一节为第三十一轮）、[PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md) 与 [drivers-inventory.md](drivers-inventory.md)。
 
 ## 工作区整理（2026-12-18）
 
-- `kernel-5.10`：移植源码提交到本地分支 `w527-full32`（`d93a26be5`，2026-12-20 追加 `2e2df130f` 真机启动修复、`cd8a38da5` reboot 走平台 restart handler、`beb5128b4` RTC+PMIC 冷重启修复；基线 `9536d991b`）；构建产物在本地保留（Image 约 30MB），`patches/kernel-5.10.patch` 与 commit 同步重导（1119 个文件 / 16MB）；真机最终 `.config` 与 vendor 配置存于 `realdevice/`。
+- `kernel-5.10`：移植源码提交到本地分支 `w527-full32`（`d93a26be5`，2026-12-20 追加 `2e2df130f` 真机启动修复、`cd8a38da5` reboot 走平台 restart handler、`beb5128b4` RTC+PMIC 冷重启修复、`de1f12b33`/`d7bc55020`/`369ba7a2c` 音频 WCN 与显示调试，2026-12-24 追加 `c3ae69308` 驱动移植收口与显示路径修复；基线 `9536d991b`）；构建产物在本地保留（Image 约 30MB），`patches/kernel-5.10.patch` 与 commit 同步重导（1126 个文件 / 15.2MB）；真机最终 `.config` 与 vendor 配置存于 `realdevice/`。
 - `kernel/`（4.14 参考树）：`make clean` 清理目标文件与生成物（2.9G→1.2G，`.config` 保留，源码未改动）。
 - `root/images/`：只保留 full32 四件套与 4.14 原厂/当前内核备份（4.0G→651M）；旧 `full2..31`、实验 dtb、旧 `boot-drv*.img`/`new-boot-*.img` 已删。
 - `qemu/`：删除 `dl/` 下载缓存、`vendor.img`、`userdata.img`、`logs/*`（`start.sh` 首次运行自动重建分区镜像；`vendor-root/`、`Image-5.10-qemu`、`config-5.10-qemu` 保留）。
@@ -88,7 +92,7 @@ ksu-tuning/       KSU 调优配置
 
 ## 5.10 移植补丁与构建
 
-完整 5.10 内核源码树体积较大，未放入仓库；本项目的改动以补丁形式保存在 `patches/kernel-5.10.patch`（16 MB，1101 个文件，含二进制 `firmware/regulatory.db`），基于 AOSP common `android13-5.10` 提交 `9536d991bb596a507f46aafe6b5f64fe9e599e78`。本地 `kernel-5.10` 工作树已在分支 `w527-full32`（commit `d93a26be5`）提交全部移植源码，与补丁一致；构建产物已清理（仅保留 `.config`）。应用与构建命令见 [patches/README.md](patches/README.md)，打包 boot/p31 dtb/vendor 镜像见 `fw-re/tools/{make_boot,make_dtb_p31,make_vendor_510}.sh`，QEMU 回归见 [qemu/README.md](qemu/README.md)。
+完整 5.10 内核源码树体积较大，未放入仓库；本项目的改动以补丁形式保存在 `patches/kernel-5.10.patch`（15.2 MB，1126 个文件，含二进制 `firmware/regulatory.db`），基于 AOSP common `android13-5.10` 提交 `9536d991bb596a507f46aafe6b5f64fe9e599e78`。本地 `kernel-5.10` 工作树已在分支 `w527-full32`（commit `c3ae69308`）提交全部移植源码，与补丁一致；构建产物保留（`.config` 与 Image 约 30MB）。应用与构建命令见 [patches/README.md](patches/README.md)，打包 boot/p31 dtb/vendor 镜像见 `fw-re/tools/{make_boot,make_dtb_p31,make_vendor_510}.sh`，QEMU 回归见 [qemu/README.md](qemu/README.md)。
 
 GPU 驱动源码位于 `gpu-rogue/driver/`，固件与预编译产物不入库，来源与构建方法见 [gpu-rogue/README.md](gpu-rogue/README.md)。
 

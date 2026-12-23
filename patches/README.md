@@ -4,7 +4,7 @@
 
 ## 4.14 日常内核（zdc-kernel）
 
-`kernel-4.14.patch` 是当前日常系统 `4.14.98-ywhdzrb`（#83，fork 分支 `test` 最新 commit `068e4697a`）相对上游 ZeroDreamCat 树的全部改动（68 个文件，2.6 MB），对应 `.config` 为 `config-4.14`：
+`kernel-4.14.patch` 是当前日常系统 `4.14.98-ywhdzrb`（#92，fork 分支 `test` 最新 commit `a9a6ccc8c` 加工作树驱动改动）相对上游 ZeroDreamCat 树的全部改动（83 个文件，2.5 MB），对应 `.config` 为 `config-4.14`：
 
 - ReSukiSU（KernelSU）手动 hook 集成（`CONFIG_KSU_MANUAL_HOOK*`）；`KernelSU` 子模块指向 ReSukiSU `239e1e88`，补丁尾部附 2 个 supercall 适配改动
 - 内核名 `4.14.98-ywhdzrb`（`EXTRAVERSION` 清空 + `CONFIG_LOCALVERSION`）
@@ -14,7 +14,8 @@
 - `drivers/gpu/drm/sprd/sprd_panel.c` 背光在 bootloader 已点亮面板时也生效；`scripts/dtc/Makefile` 链接修正
 - 2026-12-22：`drivers/mmc/core/mmc.c` 禁用 eMMC cache（cache flush CMD6 超时会让 suspend 的 sync_filesystem 卡 ~30 秒，亮屏被 autosuspend_disable 阻塞）
 - 2026-12-23：`drivers/misc/sprdwcn/platform/{loopcheck,wcn_boot}.c`——loopcheck 超时先重试 3 次再 assert；`marlin_suspend/resume` 时 stop/start loopcheck（避免休眠期 CP2 睡下去导致 loopcheck 超时→assert→reset→`sprdwl_force_exit` 把 `sprdwl_ng` 永久打死、Wi‑Fi 失效）
-- 2026-12-23：`drivers/iio/accel/da217.c` 计步输入改为 `EV_ABS ABS_X`（HAL ScSensor 只解析 ABS_X，原来 EV_REL 报 unknown event、步数恒 0）；`drivers/misc/hx3918.c` 心率估计加幅度门限/间隔中值过滤/3 点中值平滑（输出稳定）
+- 2026-12-23：`drivers/iio/accel/da217.c` 计步输入改为 `EV_ABS ABS_X`（HAL ScSensor 只解析 ABS_X，原来 EV_REL 报 unknown event、步数恒 0）
+- 2026-12-23/24：`drivers/misc/hx3918.c` LED 校准初始化（0x28/0x2e/0x2f/0x1e/0x1f 电流寄存器）与 vendor 频域心率算法（110-bin 滑动 DFT、差分器、相位滞后窗相减、谐波保护，按反汇编 `tyhx_hrs_alg` 复刻）；`drivers/input/touchscreen/hynitron` 手势上报与 `dw_hyn` 配合（`HYN_GESTURE_EN=1`、`gesture_2click`、cst92xx 仅手势模式识别手势帧）；`madev` read 时才做 SPI 传输；`sprd_panel.c` 背光 5.10 同款修复；`sprd_gem_obj_create` 导出
 
 ### 基线与应用
 
@@ -38,14 +39,14 @@ bash fw-re/tools/make_boot.sh arch/arm64/boot/Image root/images/boot-root-414-81
 
 ## 5.10 内核移植补丁
 
-`kernel-5.10.patch` 是相对 AOSP common `android13-5.10` 基线的完整改动补丁（16 MB，1119 个文件，含二进制 firmware/regulatory.db；含 5.10 MUSB 展讯移植、boot-5.10-audit 修复、full28 驱动补齐、full29 PMIC/ADI 等变体修复、full30 剩余驱动/软件缺口补齐、full31 遗留清零、full32 深度审计修复，以及 2026-12-20 真机首次启动修复：GICv3 16 SGI / Trusty IPI 13 映射、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复、`machine_restart()` 优先走平台 restart handler、RTC normal alarm + sc27xx PMIC poweroff 冷重启），包含新增的展讯 BSP 驱动与 5.10 API 适配。真机最终内核 `.config` 见 `realdevice/kernel-5.10.config`，不包含在补丁内。
+`kernel-5.10.patch` 是相对 AOSP common `android13-5.10` 基线的完整改动补丁（15.2 MB，1126 个文件，含二进制 firmware/regulatory.db；含 5.10 MUSB 展讯移植、boot-5.10-audit 修复、full28 驱动补齐、full29 PMIC/ADI 等变体修复、full30 剩余驱动/软件缺口补齐、full31 遗留清零、full32 深度审计修复、2026-12-20 真机首次启动修复（GICv3 16 SGI / Trusty IPI 13 映射、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复、`machine_restart()` 优先走平台 restart handler、RTC normal alarm + sc27xx PMIC poweroff 冷重启），以及 2026-12-24 驱动移植收口（同步 4.14 zdc-kernel 的 hx3918/da217/hynitron/dw_hyn/madev/WCN loopcheck 最新改动，补齐 5.10 缺失的 `i2c-sprd-hw`、`sc2703-regulator`/`sc2703-lcd-regulator`、`fan54015-charger`，修复 `i2c-sprd` runtime PM 中断外部中止与 `sprd_dsi` 首次 enable 跳过，配置启用 `DRM_SPRD_GSP`/`I2C_SPRD_HW`/`REGULATOR_SC2703`/`CHARGER_FAN54015`/`HID_KEYTOUCH`/`HID_MULTITOUCH`），包含新增的展讯 BSP 驱动与 5.10 API 适配。真机最终内核 `.config` 见 `realdevice/kernel-5.10.config`，不包含在补丁内；QEMU 回归配置见 `qemu/config-5.10-qemu`。
 
 ## 基线
 
 - 仓库：AOSP common kernel（android13-5.10 分支）
 - 基线提交：`9536d991bb596a507f46aafe6b5f64fe9e599e78`
 - 未包含：`.orig` 备份文件、供应商 PDF 文档、编译产物与镜像
-- 本地 `kernel-5.10` 已在分支 `w527-full32`（最新 commit `beb5128b4`，基于上述基线，前序提交 `cd8a38da5`、`2e2df130f`、`d93a26be5`）提交同一组源码改动；重新导出：`git -C kernel-5.10 diff --binary 9536d991b w527-full32 > patches/kernel-5.10.patch`。`.config` 与 `qemu/config-5.10-qemu` 保留。
+- 本地 `kernel-5.10` 已在分支 `w527-full32`（最新 commit `c3ae69308`，基于上述基线，前序提交 `369ba7a2c`、`d7bc55020`、`de1f12b33`、`beb5128b4`、`cd8a38da5`、`2e2df130f`、`d93a26be5`）提交同一组源码改动；重新导出：`git -C kernel-5.10 diff 9536d991b w527-full32 > patches/kernel-5.10.patch`（当前补丁 sha256 `5cb9163d…`）。真机 `.config` 与 `qemu/config-5.10-qemu` 保留。
 
 ## 应用
 
@@ -62,8 +63,12 @@ git apply ../patches/kernel-5.10.patch
 cp ../qemu/config-5.10-qemu .config
 make ARCH=arm64 LLVM=1 olddefconfig
 make ARCH=arm64 LLVM=1 -j16 Image
-make ARCH=arm64 LLVM=1 -j16 sprd/sp9863a-1h10.dtb
+make ARCH=arm64 LLVM=1 -j16 sprd/uws6152-1h10-go.dtb
 ```
+
+真机配置 `realdevice/kernel-5.10.config` 与 QEMU 配置的差异是前者启用 `/dev/graphics/fb0`/SwiftShader
+所需的 vendor 选项，两者都包含上述展讯驱动；`sprd/uws6152-1h10-go.dtb` 为真机运行时 DTB，
+`sp9863a-1h10.dtb`/p31 dtb 容器路线仅作旧产物保留。
 
 ## 打包与镜像
 
