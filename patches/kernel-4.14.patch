@@ -44880,6 +44880,18 @@ index f36bc4962..e79d8c590 100644
  	{Opt_removed, "check=none"},	/* mount option from ext2/3 */
  	{Opt_removed, "nocheck"},	/* mount option from ext2/3 */
  	{Opt_removed, "reservation"},	/* mount option from ext2/3 */
+diff --git a/fs/ext4/sysfs.c b/fs/ext4/sysfs.c
+index bdfc2a2de..5fad42b0c 100644
+--- a/fs/ext4/sysfs.c
++++ b/fs/ext4/sysfs.c
+@@ -426,6 +426,7 @@ void ext4_unregister_sysfs(struct super_block *sb)
+ 		for (p = proc_files; p->name; p++)
+ 			remove_proc_entry(p->name, sbi->s_proc);
+ 		remove_proc_entry(sb->s_id, ext4_proc_root);
++		sbi->s_proc = NULL;
+ 	}
+ 	kobject_del(&sbi->s_kobj);
+ }
 diff --git a/fs/f2fs/super.c b/fs/f2fs/super.c
 index ed7d9e0f3..a3426b5a4 100644
 --- a/fs/f2fs/super.c
