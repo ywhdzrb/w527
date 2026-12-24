@@ -16,6 +16,7 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 - KSU 永久 root（ReSukiSU v4.2.0-rc3）+ Vector 2.2，Magisk 停用
 - GMS / Play Store 修复，CMFA 代理，暗色模式模块
 - 内核驱动补齐（触摸、传感器、心率/血氧、指纹 SPI、霍尔）、输入法全屏提取编辑、F9 短按熄屏
+- 4.14 内核启用 KVM（#101 起）：`CONFIG_VIRTUALIZATION=y`、`CONFIG_KVM=y`，真机 `/dev/kvm` 可用（API v12，CREATE_VM 通过）；为兼容原厂预编译 vendor 模块，`preempt_notifiers`（task_struct）与 `mmu_notifier_mm`（mm_struct）挪到结构体末尾保持旧偏移
 - 自定义表盘「暗夜」、远程控制（WatchRemote）、网易云封面修复等 Xposed 模块
 
 已完成（Linux 5.10 + Android 12 GSI，2026-12-20 真机首次启动）：

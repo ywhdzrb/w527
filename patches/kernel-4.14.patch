@@ -4,7 +4,7 @@ index 205fa8e4b..239e1e887 160000
 +++ b/KernelSU
 @@ -1 +1 @@
 -Subproject commit 205fa8e4b609c2f14058089d4c06adce1b4817d7
-+Subproject commit 239e1e8871b8fcd51a6e5b3002e0ba522fdd99fb
++Subproject commit 239e1e8871b8fcd51a6e5b3002e0ba522fdd99fb-dirty
 diff --git a/Makefile b/Makefile
 index e19acc512..a8e7c9e5a 100644
 --- a/Makefile
@@ -98,6 +98,47 @@ diff --git a/arch/arm64/boot/dts/sprd/ums518-haps-overlay.dtbo b/arch/arm64/boot
 new file mode 100644
 index 000000000..9c6b2bf4d
 Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ums518-haps-overlay.dtbo differ
+diff --git a/arch/arm64/boot/dts/sprd/ums518-zebu-overlay.dtbo b/arch/arm64/boot/dts/sprd/ums518-zebu-overlay.dtbo
+new file mode 100644
+index 000000000..9c6b2bf4d
+Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ums518-zebu-overlay.dtbo differ
+diff --git a/drivers/gpu/drm/sprd/sprd_gem.c b/drivers/gpu/drm/sprd/sprd_gem.c
+index f62e5c39c..59a9a4fc8 100644
+--- a/drivers/gpu/drm/sprd/sprd_gem.c
++++ b/drivers/gpu/drm/sprd/sprd_gem.c
+@@ -19,8 +19,8 @@
+ #include "sprd_drm.h"
+ #include "sprd_gem.h"
+ 
+-static struct sprd_gem_obj *sprd_gem_obj_create(struct drm_device *drm,
+-						unsigned long size)
++struct sprd_gem_obj *sprd_gem_obj_create(struct drm_device *drm,
++					 unsigned long size)
+ {
+ 	struct sprd_gem_obj *sprd_gem;
+ 	int ret;
+@@ -48,6 +48,8 @@ static struct sprd_gem_obj *sprd_gem_obj_create(struct drm_device *drm,
+ 	return ERR_PTR(ret);
+ }
+ 
++EXPORT_SYMBOL(sprd_gem_obj_create);
++
+ void sprd_gem_free_object(struct drm_gem_object *obj)
+ {
+ 	struct sprd_gem_obj *sprd_gem = to_sprd_gem_obj(obj);
+diff --git a/drivers/gpu/drm/sprd/sprd_gem.h b/drivers/gpu/drm/sprd/sprd_gem.h
+index ee11c2314..90ba71391 100644
+--- a/drivers/gpu/drm/sprd/sprd_gem.h
++++ b/drivers/gpu/drm/sprd/sprd_gem.h
+@@ -27,6 +27,8 @@ struct sprd_gem_obj {
+ 
+ #define to_sprd_gem_obj(x)	container_of(x, struct sprd_gem_obj, base)
+ 
++struct sprd_gem_obj *sprd_gem_obj_create(struct drm_device *drm,
++					 unsigned long size);
+ void sprd_gem_free_object(struct drm_gem_object *gem);
+ int sprd_gem_cma_dumb_create(struct drm_file *file_priv, struct drm_device *dev,
+ 			    struct drm_mode_create_dumb *args);
 diff --git a/drivers/gpu/drm/sprd/sprd_panel.c b/drivers/gpu/drm/sprd/sprd_panel.c
 index d5097ff1b..762d65a45 100644
 --- a/drivers/gpu/drm/sprd/sprd_panel.c
@@ -42736,10 +42777,10 @@ index 15d0153e0..d7b6f6fc0 100644
 +
  endmenu
 diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
-index e20101487..add2a28a5 100644
+index e20101487..fb55140ab 100644
 --- a/drivers/misc/Makefile
 +++ b/drivers/misc/Makefile
-@@ -81,3 +81,7 @@ OBJCOPYFLAGS_lkdtm_rodata_objcopy.o := \
+@@ -81,3 +81,8 @@ OBJCOPYFLAGS_lkdtm_rodata_objcopy.o := \
  targets += lkdtm_rodata.o lkdtm_rodata_objcopy.o
  $(obj)/lkdtm_rodata_objcopy.o: $(obj)/lkdtm_rodata.o FORCE
  	$(call if_changed,objcopy)
@@ -42747,6 +42788,7 @@ index e20101487..add2a28a5 100644
 +obj-$(CONFIG_MADEV_SPI) += madev.o
 +obj-$(CONFIG_HX3918) += hx3918.o
 +obj-$(CONFIG_MAP_USER) += map_user.o
++
 diff --git a/drivers/misc/bigfill.c b/drivers/misc/bigfill.c
 new file mode 100644
 index 000000000..765b63182
@@ -44872,6 +44914,57 @@ index ed7d9e0f3..a3426b5a4 100644
  		case Opt_fastboot:
  			set_opt(sbi, FASTBOOT);
  			break;
+diff --git a/include/linux/mm_types.h b/include/linux/mm_types.h
+index 1831bcab2..60818dfbf 100644
+--- a/include/linux/mm_types.h
++++ b/include/linux/mm_types.h
+@@ -469,9 +469,6 @@ struct mm_struct {
+ 
+ 	/* store ref to file /proc/<pid>/exe symlink points to */
+ 	struct file __rcu *exe_file;
+-#ifdef CONFIG_MMU_NOTIFIER
+-	struct mmu_notifier_mm *mmu_notifier_mm;
+-#endif
+ #if defined(CONFIG_TRANSPARENT_HUGEPAGE) && !USE_SPLIT_PMD_PTLOCKS
+ 	pgtable_t pmd_huge_pte; /* protected by page_table_lock */
+ #endif
+@@ -512,6 +509,10 @@ struct mm_struct {
+ 	/* HMM needs to track a few things per mm */
+ 	struct hmm *hmm;
+ #endif
++#ifdef CONFIG_MMU_NOTIFIER
++	/* Kept last to preserve the pre-KVM layout for vendor modules */
++	struct mmu_notifier_mm *mmu_notifier_mm;
++#endif
+ } __randomize_layout;
+ 
+ extern struct mm_struct init_mm;
+diff --git a/include/linux/sched.h b/include/linux/sched.h
+index bc24df064..8ffddd4a0 100644
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -690,10 +690,6 @@ struct task_struct {
+ #endif
+ 	struct sched_dl_entity		dl;
+ 
+-#ifdef CONFIG_PREEMPT_NOTIFIERS
+-	/* List of struct preempt_notifier: */
+-	struct hlist_head		preempt_notifiers;
+-#endif
+ 
+ #ifdef CONFIG_BLK_DEV_IO_TRACE
+ 	unsigned int			btrace_seq;
+@@ -1240,6 +1236,10 @@ struct task_struct {
+ 	 *
+ 	 * Do not put anything below here!
+ 	 */
++#ifdef CONFIG_PREEMPT_NOTIFIERS
++	/* Kept last to preserve the pre-KVM layout for vendor modules */
++	struct hlist_head		preempt_notifiers;
++#endif
+ };
+ 
+ static inline struct pid *task_pid(struct task_struct *task)
 diff --git a/include/misc/wcn_bus.h b/include/misc/wcn_bus.h
 index 3e6bad2c8..86397769c 100644
 --- a/include/misc/wcn_bus.h

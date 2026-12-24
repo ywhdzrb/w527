@@ -4,7 +4,7 @@
 
 ## 4.14 日常内核（zdc-kernel）
 
-`kernel-4.14.patch` 是当前日常系统 `4.14.98-ywhdzrb`（#92，fork 分支 `test` 最新 commit `a9a6ccc8c` 加工作树驱动改动）相对上游 ZeroDreamCat 树的全部改动（83 个文件，2.5 MB），对应 `.config` 为 `config-4.14`：
+`kernel-4.14.patch` 是当前日常系统 `4.14.98-ywhdzrb`（#101，fork 分支 `test` 最新 commit `a9a6ccc8c` 加工作树驱动改动）相对上游 ZeroDreamCat 树的全部改动（88 个文件，2.5 MB），对应 `.config` 为 `config-4.14`：
 
 - ReSukiSU（KernelSU）手动 hook 集成（`CONFIG_KSU_MANUAL_HOOK*`）；`KernelSU` 子模块指向 ReSukiSU `239e1e88`，补丁尾部附 2 个 supercall 适配改动
 - 内核名 `4.14.98-ywhdzrb`（`EXTRAVERSION` 清空 + `CONFIG_LOCALVERSION`）
@@ -16,6 +16,7 @@
 - 2026-12-23：`drivers/misc/sprdwcn/platform/{loopcheck,wcn_boot}.c`——loopcheck 超时先重试 3 次再 assert；`marlin_suspend/resume` 时 stop/start loopcheck（避免休眠期 CP2 睡下去导致 loopcheck 超时→assert→reset→`sprdwl_force_exit` 把 `sprdwl_ng` 永久打死、Wi‑Fi 失效）
 - 2026-12-23：`drivers/iio/accel/da217.c` 计步输入改为 `EV_ABS ABS_X`（HAL ScSensor 只解析 ABS_X，原来 EV_REL 报 unknown event、步数恒 0）
 - 2026-12-23/24：`drivers/misc/hx3918.c` LED 校准初始化（0x28/0x2e/0x2f/0x1e/0x1f 电流寄存器）与 vendor 频域心率算法（110-bin 滑动 DFT、差分器、相位滞后窗相减、谐波保护，按反汇编 `tyhx_hrs_alg` 复刻）；`drivers/input/touchscreen/hynitron` 手势上报与 `dw_hyn` 配合（`HYN_GESTURE_EN=1`、`gesture_2click`、cst92xx 仅手势模式识别手势帧）；`madev` read 时才做 SPI 传输；`sprd_panel.c` 背光 5.10 同款修复；`sprd_gem_obj_create` 导出
+- 2026-12-24/25：启用 KVM（`CONFIG_VIRTUALIZATION=y`、`CONFIG_KVM=y`，#101 真机验证 `/dev/kvm` 可用、`KVM_GET_API_VERSION=12`、`KVM_CREATE_VM` 成功）。KVM select 的 `CONFIG_PREEMPT_NOTIFIERS`/`CONFIG_MMU_NOTIFIER` 会改变 `task_struct`/`mm_struct` 布局，已把 `preempt_notifiers` 挪到 `task_struct` 末尾（`thread_struct` 之后）、`mmu_notifier_mm` 挪到 `mm_struct` 末尾，保持与原厂预编译 vendor 模块的旧布局兼容（否则 `sprdwl_ng.ko` 在 `sprdwl_probe` 读硬编码偏移 1856 的 `current->nsproxy` 错位，`strlen` oops→panic 重启）
 
 ### 基线与应用
 
