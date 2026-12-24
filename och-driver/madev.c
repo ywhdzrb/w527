@@ -96,15 +96,6 @@ static ssize_t madev_read(struct file *file, char __user *buf,
 	mutex_lock(&d->lock);
 	ret = madev_spi_sync(d, count);
 	if (ret == 0) {
-		if (count >= 100 && d->debug_reads < 4) {
-			d->debug_reads++;
-			dev_info(&d->spi->dev,
-				 "rd%zu tx=%02x%02x%02x%02x rx=%02x%02x%02x%02x%02x%02x%02x%02x\n",
-				 count, d->tx_buf[0], d->tx_buf[1], d->tx_buf[2],
-				 d->tx_buf[3], d->rx_buf[0], d->rx_buf[1], d->rx_buf[2],
-				 d->rx_buf[3], d->rx_buf[4], d->rx_buf[5], d->rx_buf[6],
-				 d->rx_buf[7]);
-		}
 		if (copy_to_user(buf, d->rx_buf, count))
 			ret = -EFAULT;
 		else
@@ -126,13 +117,16 @@ static ssize_t madev_write(struct file *file, const char __user *buf,
 		return 0;
 
 	mutex_lock(&d->lock);
+	/* 原厂行为：write 只把命令写入 tx_buf 并把尾部清零，不立刻做 SPI 传输；
+	 * 真正的全双工传输在 read 里用 (命令 + 补齐的 0) 一次完成。 */
+	memset(d->tx_buf, 0, MADEV_BUF_SIZE);
 	if (copy_from_user(d->tx_buf, buf, count)) {
 		mutex_unlock(&d->lock);
 		return -EFAULT;
 	}
-	ret = madev_spi_sync(d, count);
+	ret = count;
 	mutex_unlock(&d->lock);
-	return ret == 0 ? count : ret;
+	return ret;
 }
 
 /* 等待某个事件（原厂行为：阻塞直到中断到来） */
