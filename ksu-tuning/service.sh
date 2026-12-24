@@ -1,4 +1,5 @@
 #!/system/bin/sh
+# 已废弃（2026-12-22）：灭屏降频守护导致待机/后台卡顿，设备端已 touch disable，勿再部署
 # W527 性能/省电调优（KSU 模块 service.sh）
 #
 # 三部分：
@@ -32,7 +33,7 @@ while true; do
         echo 1820000 > /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null
         echo 1820000 > /sys/devices/system/cpu/cpufreq/policy3/scaling_max_freq 2>/dev/null
     fi
-    sleep 2
+    sleep 0.3
 done
 ' &
 
