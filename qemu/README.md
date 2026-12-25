@@ -19,7 +19,8 @@ QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 >   `DRM_SPRD_GSP`、`I2C_SPRD_HW`、`REGULATOR_SC2703`、`CHARGER_FAN54015`、
 >   `HID_KEYTOUCH`、`HID_MULTITOUCH`。显示真实面板路径的两个 modeset 阻断项
 >   （`i2c-sprd` runtime PM 中断外部中止、`sprd_dsi` 首次 enable 跳过）已修代码，
->   待真机验证；QEMU 回归见第三十一轮。真机运行状态仍是原厂 Android 9。
+>   待真机验证；QEMU 回归见第三十一轮。真机已于 2026-12-25 刷回 4.14 KSU 内核 #103
+>   （KVM），5.10 真机验证暂停。
 > - 以下第三十轮记录保留为 2026-12-20 真机状态（v38 内核镜像未包含第三十一轮改动）。
 >
 > **真机状态记录（2026-12-20，第三十轮）**：
@@ -43,11 +44,12 @@ QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 >   `5.10-dtb-p31-full32.img`（SPRD dt_table + AVB）、`5.10-sp9863a-1h10-full32.dtb`、
 >   `vendor-5.10-full32.img`（FEC roots=2）；统一配置 `qemu/config-5.10-qemu`
 >   （sha256 `8476d4f9…`）。
-> - 工作区整理（2026-12-18）：旧 full 镜像、`kernel-5.10`/`kernel` 构建产物、
->   `qemu/dl/`、`qemu/vendor.img`、`qemu/userdata.img` 已清理；`vendor.img`/`userdata.img`
->   由 `start.sh` 首次运行自动重建（`vendor-root/` 保留）；`kernel-5.10` 源码在本地分支
->   `w527-full32`（commit `beb5128b4`，基线 `9536d991b`）。真机当前 vendor 配置与
->   内核 `.config` 存于 `realdevice/`。
+> - 工作区整理（2026-12-18，2026-12-25 再次清理）：旧 full 镜像、`kernel-5.10`/`kernel`
+>   构建产物、`qemu/dl/`、`qemu/vendor.img`、`qemu/userdata.img` 已清理；`vendor.img`/
+>   `userdata.img` 由 `start.sh` 首次运行自动重建（`vendor-root/` 保留），12-24 重建的
+>   `vendor.img`/`userdata.img` 与 `kernel-5.10` 构建产物已于 12-25 清掉；`kernel-5.10`
+>   源码在本地分支 `w527-full32`（基线 `9536d991b`，最新 commit `c3ae69308`）。
+>   真机 vendor 配置与内核 `.config` 存于 `realdevice/`。
 
 ## 环境组成
 

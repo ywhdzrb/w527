@@ -74,11 +74,12 @@ for pat in init_timer setup_timer proc_create ioremap_nocache ioremap_wc \
 done
 ```
 
-## full28 完成状态（2026-12-17）
+## 完成状态（2026-12-17 full28；最新 full32 / 2026-12-24 收口）
 
-本文最初是移植前的 API 阻断清单；当前状态已推进到 full28：
+本文最初是移植前的 API 阻断清单；当前状态已推进到 full32（`kernel-5.10` commit
+`c3ae69308`，2026-12-24 驱动移植收口）：
 
-- 上述 API 替换与主要驱动已全部移植并编进 `kernel-5.10`（补丁见 `patches/kernel-5.10.patch`，965 个文件）。
+- 上述 API 替换与主要驱动已全部移植并编进 `kernel-5.10`（补丁见 `patches/kernel-5.10.patch`，1126 个文件）。
 - 追加适配：展讯 MUSB 私有扩展 backport 到 5.10 musb core；SETH/SIPX 的
   `dcache_inval_poc`/`timer_setup`/`ndo_tx_timeout(txqueue)`/`eth_random_addr`；
   SPRD_CPROC 的 `proc_ops`/`access_ok` 两参；charger-manager 4.14 完整版
@@ -90,5 +91,6 @@ done
   `/soc/ap-apb/sdio@71400000` 路径、4 核 3×A55+1×A75 拓扑、reserved-memory、
   显示/lcds/backlight/pinmux、USB 与传感器/PMIC 节点等。
 - 已知遗留：SPRD `sysfrt/syst` timer 无 5.10 驱动节点；vendor init 仍尝试 insmod
-  原厂 4.14 模块（vermagic 失败，但 5.10 内建驱动可替代）；真机尚未刷入验证。
-  详见 `qemu/README.md` 第二十四、二十五轮与 `boot-5.10-audit.md` 顶部修复状态。
+  原厂 4.14 模块（vermagic 失败，但 5.10 内建驱动可替代）。后续真机验证与驱动收口见
+  `qemu/README.md` 第三十/三十一轮；2026-12-25 设备已刷回 4.14 #103（KVM），5.10 真机
+  验证暂停。

@@ -224,4 +224,4 @@ media(125), gpu(119), hid(84), base(46), soc(32), clk(22), md(20), tty(20), scsi
 - 反汇编片段：`~/ldwj/w527/reverse/hx_probe.asm`、`mir3da_probe.asm`、`mir3da_work.asm`
 - 原厂源码树：`~/ldwj/w527/kernel/drivers/`
 - 已重写驱动：`~/ldwj/w527/och-driver/`
-- 新内核 boot 镜像：`~/ldwj/w527/root/images/boot-drv1.img`（hyn 新驱动 + da217 + hx3918 骨架）
+- 当前 4.14 内核镜像：`~/ldwj/w527/root/images/boot-root-414-103.img`（#103，含 KVM）；驱动迭代期的 `boot-drv*.img` 已清理

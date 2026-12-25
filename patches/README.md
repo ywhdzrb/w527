@@ -36,7 +36,7 @@ cp ../patches/config-4.14 .config
 export PATH=$HOME/ldwj/toolchains/aarch64-linux-android-4.9/bin:$PATH
 export KBUILD_BUILD_USER=ywhdzrb KBUILD_BUILD_HOST=arch
 make ARCH=arm64 CROSS_COMPILE=aarch64-linux-android- -j16 Image
-bash fw-re/tools/make_boot.sh arch/arm64/boot/Image root/images/boot-root-414-81.img
+bash fw-re/tools/make_boot.sh arch/arm64/boot/Image root/images/boot-root-414-new.img
 ```
 
 ## 5.10 内核移植补丁

@@ -14,7 +14,7 @@
 - 主 dts：原厂/5.10 都是 `model = "Unisoc UWS6152 1H10 board"`，
   `compatible = "sprd,uws6152"`；5.10 源码在
   `kernel-5.10/arch/arm64/boot/dts/sprd/sp9863a-1h10.dts`（+ `sc9863a.dtsi`），节点/设备路径
-  修复见 `qemu/README.md` 第 24/25 轮与 `boot-5.10-audit.md` 顶部修复状态。
+  修复见 `qemu/README.md` 第三十一轮与 `boot-5.10-audit.md` 顶部修复状态。
 
 ## 2. 关键硬件与内核驱动
 

@@ -3,8 +3,8 @@
 手表上的极简 AI 智能体。Termux + 一个 sh 脚本，无 App、无 WebView。
 （另有带 WebView 界面的原生 App 版 `watch-agent` 在 `~/ldwj/watch-agent`，不在本仓库。）
 
-> 状态（2026-12-17）：脚本使用当前 ReSukiSU（KernelSU）授权 Termux root；5.10 移植 full28
-> 未刷真机，暂未在 5.10 环境验证。
+> 状态（2026-12-25）：脚本使用当前 ReSukiSU（KernelSU）授权 Termux root；5.10 移植已
+> 真机启动过但验证暂停（设备运行 4.14 #103），暂未在 5.10 环境验证。
 
 ## 使用
 
@@ -40,6 +40,7 @@ AI 需要操作设备时会自己执行 shell 命令，把真实输出拿回来�
 
 ## 文件
 
+- 仓库内脚本：`ask`（本目录）
 - `/data/data/com.termux/files/usr/bin/ask` 主脚本
 - `/data/data/com.termux/files/home/.ask_key` API key
 - `/data/data/com.termux/files/home/.bashrc` 启动提示 + 授权触发

@@ -62,7 +62,7 @@
   `/firmware/rgx.fw/rgx.sh`、保留 SELinux xattr、vendor key 重签 hashtree+FEC roots=2）。
 - p33 system：Android 12 GSI（重签 system key），由 U-Boot 改写 bootargs `root=`
   指向实际 system 分区；p39 顶层 vbmeta 链公钥不变时无需重签。
-- 详细签名见 `signing.md` 第 6 节，产物哈希见 `qemu/README.md` 第 24/25 轮。
+- 详细签名见 `signing.md` 第 6 节，产物哈希见 `qemu/README.md` 第二十九～三十一轮。
 
 ## 备份
 

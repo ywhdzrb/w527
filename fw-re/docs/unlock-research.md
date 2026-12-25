@@ -1,9 +1,9 @@
 # 解锁 / boot 级 root 可行性调研（2026-11-06）
 
-> **状态说明（2026-12-17）**：本文是 2026-11 对 Magisk/SPL 解锁等 boot 级 root 的调研，
+> **状态说明（2026-12-25）**：本文是 2026-11 对 Magisk/SPL 解锁等 boot 级 root 的调研，
 > “boot 级 Magisk/Zygisk 不可达”结论仍成立；但 2026-12-12 起日常系统已用内核级
 > ReSukiSU（KernelSU）+ Vector 2.2 实现 root/模块注入（见 `root/README.md`），
-> 5.10 移植 full28 见 `qemu/README.md` 第 24/25 轮。
+> 5.10 移植见 `qemu/README.md` 第三十一轮。
 
 ## 1. 设备 SoC 确认
 

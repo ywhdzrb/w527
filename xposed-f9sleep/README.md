@@ -8,3 +8,6 @@
 > （`KEYCODE_F9 = 139`，兼容 132；420 ms 双击窗口；长按放行系统行为），由 Vector 2.2
 > 加载。真机请停用本模块，只启用 IMEFix。详见 `../root/README.md` 与
 > `../4.14-display/README.md`。
+>
+> 另有一套不依赖 Xposed 的纯 shell 实现：`../f9/`（evdev + 常驻 PowerCtl
+> `app_process` + KernelSU `service.d` 自启，v12 单/双/长按），见 `../f9/README.md`。

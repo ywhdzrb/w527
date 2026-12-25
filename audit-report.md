@@ -2,8 +2,8 @@
 
 > **历史快照（2026-12-12）**：本文针对当时的 4.14 KSU 自制内核（WiFi/touch 修复阶段）。
 > 之后已完成新架构触摸驱动、传感器/指纹/亮度驱动移植与 12-12 起的 ReSukiSU+Vector 切换，
-> 以及 5.10 + Android 12 GSI full28 移植（真机未刷）。当前状态见 `root/README.md`、
-> `CUSTOMIZATION.md`、`qemu/README.md` 第 24/25 轮；本文保留作当时审查证据。
+> 以及 5.10 + Android 12 GSI 移植（真机已启动过，现暂停）与 4.14 KVM 内核。当前状态见
+> `root/README.md`、`CUSTOMIZATION.md`、`qemu/README.md` 第三十一轮；本文保留作当时审查证据。
 
 日期：2026-12-12
 范围：原厂内核 Image、boot/dtb/vendor/system/vbmeta 分区镜像与当前自制内核（KSU + WiFi/touch 修复）的差异和功能验证。

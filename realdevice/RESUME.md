@@ -1,6 +1,6 @@
 # W527 5.10 真机移植恢复手册
 
-## 当前状态（2026-12-24）
+## 当前状态（2026-12-25）
 
 - 5.10 内核驱动移植已收口：同步 4.14 zdc-kernel 最新驱动改动（hx3918 频域心率/LED 校准、
   da217 EV_ABS 计步、hynitron 手势、dw_hyn、madev 延迟读、WCN loopcheck 重试与
@@ -9,7 +9,9 @@
   `REGULATOR_SC2703`、`CHARGER_FAN54015`、`HID_KEYTOUCH`、`HID_MULTITOUCH`。
   内核分支 `w527-full32` 最新 commit `c3ae69308`，Image sha256 `eabbde0a…`（未打包
   真机 cache 镜像，以下备份仍为旧版 v38/v65）。QEMU 回归见 `qemu/README.md` 第三十一轮。
-- 真机当前仍运行原厂 Android 9（4.14），5.10 真机验证未做；显示真实面板路径的两个
+- 2026-12-25 设备已刷回 4.14 KSU 内核（`boot-root-414-103.img`，#103，含 KVM 与
+  `ext4_unregister_sysfs` 幂等修复，见 `../patches/README.md`），5.10 真机验证暂停；
+  设备当前运行原厂 Android 9 + 4.14 #103。显示真实面板路径的两个
   modeset 阻断项（i2c-sprd runtime PM 中断外部中止、sprd_dsi 首次 enable 跳过）已在
   代码层修复，待真机 `sprd_drm.bringup=1` + `SETCRTC` 验证。
 - 5.10 可启动快照在 `/mnt/usb/data/W527-root/backup-20261220/`：

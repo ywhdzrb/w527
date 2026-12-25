@@ -5,7 +5,7 @@
 > 改为 **AOSP common 5.10 + Android 12 GSI（system-as-root，无 ramdisk）**，见下一节；
 > 原内容保留为历史背景。
 
-## 当前路线（full28，2026-12-17）：5.10 + Android 12 GSI
+## 当前路线：5.10 + Android 12 GSI
 
 - 内核：`~/ldwj/w527/kernel-5.10`（AOSP common android13-5.10 + 展讯驱动移植 +
   启动链修复，补丁 `patches/kernel-5.10.patch`，配置 `qemu/config-5.10-qemu`）。
@@ -31,14 +31,15 @@ cd ~/ldwj/w527/kernel-5.10
 make ARCH=arm64 LLVM=1 -j16 Image
 make ARCH=arm64 LLVM=1 -j16 sprd/sp9863a-1h10.dtb
 cd ..
-bash fw-re/tools/make_boot.sh kernel-5.10/arch/arm64/boot/Image root/images/boot-5.10-full28.img
-bash fw-re/tools/make_dtb_p31.sh kernel-5.10/arch/arm64/boot/dts/sprd/sp9863a-1h10.dtb root/images/5.10-dtb-p31-full28.img
+bash fw-re/tools/make_boot.sh kernel-5.10/arch/arm64/boot/Image root/images/boot-5.10-full32.img
+bash fw-re/tools/make_dtb_p31.sh kernel-5.10/arch/arm64/boot/dts/sprd/sp9863a-1h10.dtb root/images/5.10-dtb-p31-full32.img
 PATH=/path/to/fec:$PATH bash fw-re/tools/make_vendor_510.sh
 ```
 
-- 当前 full28 已在 QEMU virt 启动到 `sys.boot_completed=1`（`BOOT_COUNT=1 UPTIME=101.62`），
-  **真机尚未刷入验证**，设备离线；Root/KSU 暂未集成到 5.10 内核。变更细节与产物哈希见
-  `qemu/README.md` 第 24/25 轮及 `boot-5.10-audit.md` 顶部修复状态。
+- full28 起在 QEMU virt 启动到 `sys.boot_completed=1`；2026-12-20 真机也走 UEFI 路线
+  （`boot-uefi-s16b.img` + cache `Image.efi`/原厂运行时 FDT）启动到桌面，2026-12-24 驱动
+  收口。Root/KSU 暂未集成到 5.10 内核。细节与产物哈希见 `qemu/README.md` 第三十/三十一轮
+  及 `boot-5.10-audit.md` 顶部修复状态；设备 12-25 已刷回 4.14 #103（KVM）。
 
 ## 历史方案 A（2026-11，4.14 阶段）：自定义 boot + 标准 Android ramdisk/initramfs + GSI
 

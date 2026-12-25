@@ -2,7 +2,7 @@
 
 > **警告：项目尚未完工（WIP）**
 >
-> - Linux 5.10 + Android 12 GSI 已在真机启动并显示桌面（2026-12-20，`sys.boot_completed=1`，FBE、VINTF 全 GOOD），已接通 AGDSP、WiFi、蓝牙与 legacy audio HAL，显示走 SwiftShader 软件渲染；2026-12-24 完成 4.14 zdc-kernel → 5.10 驱动移植收口（见 `qemu/README.md` 第三十一轮），真实面板 DRM/DSI 的两个 modeset 阻断项已在代码层修复、待真机验证。**5.10 真机验证暂停，设备当前运行原厂 Android 9 与备份 userdata**，5.10 镜像与配置保留在备份目录（见 `realdevice/RESUME.md`），暂不能作为日常系统使用。
+> - Linux 5.10 + Android 12 GSI 已在真机启动并显示桌面（2026-12-20，`sys.boot_completed=1`，FBE、VINTF 全 GOOD），已接通 AGDSP、WiFi、蓝牙与 legacy audio HAL，显示走 SwiftShader 软件渲染；2026-12-24 完成 4.14 zdc-kernel → 5.10 驱动移植收口（见 `qemu/README.md` 第三十一轮），真实面板 DRM/DSI 的两个 modeset 阻断项已在代码层修复、待真机验证。**5.10 真机验证暂停，设备当前运行原厂 Android 9 + 4.14 KSU 内核（#103，含 KVM）**，5.10 镜像与配置保留在备份目录（见 `realdevice/RESUME.md`），暂不能作为日常系统使用。
 > - 真机刷入本项目的 boot / DTB / GSI / 内核模块存在变砖、无法开机、数据丢失或失去原有功能的风险，操作前必须完整备份分区并确认能通过 FDL2 恢复。
 > - 仓库是个人学习与研究记录，不提供任何明示或暗示的担保；因使用本仓库内容造成的任何损失由使用者自行承担。
 > - 仓库不包含签名私钥、设备序列号、远程控制 token、原厂固件镜像和个人账号信息；构建/刷机前请自行准备密钥并核对设备分区。
@@ -22,7 +22,7 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 已完成（Linux 5.10 + Android 12 GSI，2026-12-20 真机首次启动）：
 
 - 真机 UEFI 引导 5.10 内核到 Android 12 GSI 用户态：`sys.boot_completed=1`、`dev.bootcomplete=1`，`/data` f2fs FBE 加密挂载，`zygote64`/`zygote`/`surfaceflinger`/`system_server`/`com.android.systemui`/`com.android.launcher3` 存活，adb 在线，dmesg 无 Oops/panic（最终运行状态见 `qemu/README.md` 第三十轮）。
-- 最终内核（v38，`kernel-5.10` 分支 `w527-full32` 最新 commit `beb5128b4`，Image sha `da8f3ea4…`，cache-v38 sha `e4bd3fad…`，基线 `9536d991b`）：Trusty SGI 13 映射修复（GICv3 分配全部 16 个 SGI）、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复；v35 按 Android 12 FCM 6 补齐 GKI 内核配置（VINTF 全部 GOOD，不再弹「您的设备内部出现了问题」）；v36 平台 restart handler 避开卡死的 UEFI ResetSystem；v37/v38 reboot notifier 设置 RTC normal alarm +5s 并立即 sc27xx PMIC 断电，由 RTC alarm 重新上电完成真冷启动（`adb reboot` 连续两次验证通过）。
+- 真机启动内核（v38，`kernel-5.10` 分支 `w527-full32` commit `beb5128b4`，Image sha `da8f3ea4…`，cache-v38 sha `e4bd3fad…`，基线 `9536d991b`；分支后续提交见下两条）：Trusty SGI 13 映射修复（GICv3 分配全部 16 个 SGI）、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复；v35 按 Android 12 FCM 6 补齐 GKI 内核配置（VINTF 全部 GOOD，不再弹「您的设备内部出现了问题」）；v36 平台 restart handler 避开卡死的 UEFI ResetSystem；v37/v38 reboot notifier 设置 RTC normal alarm +5s 并立即 sc27xx PMIC 断电，由 RTC alarm 重新上电完成真冷启动（`adb reboot` 连续两次验证通过）。
 - vendor 侧改造（真机持久化）：真实 FBE fstab（`/cache` 加 `nofail`）、`ro.vndk.version=32` + 精简 VINTF manifest、QEMU 图形/音频/健康 HAL（SwiftShader 软件渲染，`hwcomposer.qemu`/`gralloc.qemu`/`qemu-allocator`/mapper@3.0）、vdc wrapper 与 fsverity no-op、RPMB 字符设备路径兼容；`hwcomposer.qemu` 直接把 client target 写到真机 `/dev/graphics/fb0`（412x502，30fps），`w527-graphics.rc` 在 early-fs 解绑 fbcon，屏幕自动显示 Android 系统界面。
 - 2026-12-20 追加（内核 `de1f12b33` / `d7bc55020` / `369ba7a2c`）：
   - AGDSP 开机自启（`w527-agdsp-boot.sh` 从 `l_agdsp` 分区写 sysfs，AGCP 唤醒超时重试），`/dev/audio_pipe_effect` PCM 通路可用。
@@ -33,23 +33,32 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
   - 同步 4.14 zdc-kernel（#92，`a9a6ccc8c` + 工作树驱动）最新改动：hx3918 校准 LED + vendor 频域心率算法、da217 EV_ABS 计步、hynitron 手势/双点 dw_hyn 配合、madev 延迟 SPI 读、WCN loopcheck 重试与 suspend 停起。
   - 补齐 5.10 缺失驱动：`i2c-sprd-hw`、`sc2703-regulator`/`sc2703-lcd-regulator`、`fan54015-charger`；配置启用 `DRM_SPRD_GSP`、`I2C_SPRD_HW`、`REGULATOR_SC2703`、`CHARGER_FAN54015`、`HID_KEYTOUCH`、`HID_MULTITOUCH`。
   - 显示路径修复：`i2c-sprd` runtime suspend 后中断不再访问寄存器（消除 `sprd_i2c_isr` synchronous external abort），超时清中断；`sprd_dsi` 删除首次 enable 的静态跳过逻辑，首次 modeset 即完整初始化 DSI/panel/DPU。
-- 已知遗留：真实面板 DRM/DSI 代码修复待真机验证（`sprd_drm.bringup=1` 后 `SETCRTC`）；audio HAL 听感未验证。内核最新补丁见 `patches/kernel-5.10.patch`，真机配置与恢复流程见 `realdevice/RESUME.md`。
+- 已知遗留：真实面板 DRM/DSI 代码修复待真机验证（`sprd_drm.bringup=1` 后 `SETCRTC`）；audio HAL 听感未验证。内核最新补丁见 `patches/kernel-5.10.patch`，真机配置与恢复流程见 `realdevice/RESUME.md`。设备已刷回 4.14 #103（KVM），5.10 真机验证暂停。
 
-进行中（主机侧已补齐，真机硬件待验证）：
+5.10 真机硬件验证待办（暂停中）：
 
-- Linux 5.10 + Android 12 GSI 移植：5.10 内核已集成展讯 BSP 驱动（含 4.14 展讯 MUSB + USB offload、SIPC/SETH/SIPX、cproc、thermal、charger-manager、PMIC/ADI 变体数据、devfreq APSYS/scene/auto DFS、DMC/Modem DVFS/IQ、IMS bridge、WCN miracast/defrag、FM 回调、USB gadget MTP/PTP/vserial/gser、debug_log/autotest/sysdump 等），QEMU virt 可启动到 `sys.boot_completed=1`（full32：含 FTRACE/EVENT_TRACING、PVR_DVFS GPU devfreq+`sprd_gpu_devfreq` tracepoint、FM_DUMP_DATA、完整 DVFS DTS 节点与深度审计修复（pinctrl 重复驱动与依赖修复、内嵌 regulatory.db、ZRAM/策略路由/SW_SYNC/原厂配置补齐、-Os 对齐原厂），QEMU 回归见 `qemu/README.md` 第二十九轮）。
-- `boot-5.10-audit.md` 对 full26 列出的启动链 P0 项及后续缺口已在 full27/full28 修复；`drivers-5.10-audit.md` 对 full28 列出的 PMIC/ADI 变体、PWM、CPP/FD 版本、WCN trusty 等缺陷已在 full29 修复，剩余 WCN/FM 缺失函数、mmdvfs、devfreq/APSYS、DMC/Modem DVFS/IQ、USB offload、IMS bridge、debug_log/autotest/sysdump 与配置差异已在 full30 全部移植或确认原厂未启用，full31 又补齐 pvrsrvkm PVR_DVFS/tracing/parm 对齐、FM_DUMP_DATA、DPU/VSP/mmdvfs DTS 节点与 sysfrt/syst-timer 节点，full32 完成深度审计修复（pinctrl 重复驱动与依赖、内嵌 regulatory.db、ZRAM/策略路由/SW_SYNC/原厂配置补齐、-Os 对齐原厂），两份报告顶部均有逐项状态。
-- 真机硬件验证待办：PMIC/充电、PWM 背光/振动/LED、相机/CPP/FD/flash、GPU、VSP/JPG、USB（含 MTP/PTP/vserial/offload）、显示/触摸/传感器、音频、蓝牙/WiFi/FM、IMS/DVFS、cpufreq/hotplug/cooling（full32 的旧镜像是 `sp9863a` 平台 DTS + p31 dtb 容器路线；真机实际启动走 UEFI boot（`boot-uefi-s16b.img`）+ cache FAT 里的 `Image.efi` 与原厂运行时 FDT，可启动的 boot/cache/vendor 镜像已备份到 `/mnt/usb/data/W527-root/backup-20261220/`）。
+- Linux 5.10 + Android 12 GSI 移植：5.10 内核已集成展讯 BSP 驱动（含 4.14 展讯 MUSB + USB offload、SIPC/SETH/SIPX、cproc、thermal、charger-manager、PMIC/ADI 变体数据、devfreq APSYS/scene/auto DFS、DMC/Modem DVFS/IQ、IMS bridge、WCN miracast/defrag、FM 回调、USB gadget MTP/PTP/vserial/gser、debug_log/autotest/sysdump 等），QEMU virt 可启动到 `sys.boot_completed=1`；当前内核状态与 QEMU 回归见 `qemu/README.md` 第三十一轮。
+- `boot-5.10-audit.md`（full26）与 `drivers-5.10-audit.md`（full28）列出的启动链、PMIC/ADI 变体、PWM、CPP/FD、WCN trusty、pvrsrvkm PVR_DVFS/tracing、DPU/VSP/mmdvfs DTS 与配置缺口已在 full27–full32 逐轮修复（full32 含 FTRACE/EVENT_TRACING、PVR_DVFS GPU devfreq + `sprd_gpu_devfreq` tracepoint、FM_DUMP_DATA、pinctrl 重复驱动与依赖修复、内嵌 regulatory.db、ZRAM/策略路由/SW_SYNC、-Os 对齐原厂等），两份报告顶部均有逐项状态。
+- 尚未验证的硬件项：PMIC/充电、PWM 背光/振动/LED、相机/CPP/FD/flash、GPU、VSP/JPG、USB（含 MTP/PTP/vserial/offload）、显示/触摸/传感器、音频、蓝牙/WiFi/FM、IMS/DVFS、cpufreq/hotplug/cooling（full32 的旧镜像是 `sp9863a` 平台 DTS + p31 dtb 容器路线；真机实际启动走 UEFI boot（`boot-uefi-s16b.img`）+ cache FAT 里的 `Image.efi` 与原厂运行时 FDT，可启动的 boot/cache/vendor 镜像已备份到 `/mnt/usb/data/W527-root/backup-20261220/`）。
 - 以上镜像均为本地构建产物（不入库，构建脚本见 `fw-re/tools/`）。详细进展、已适配项与已知问题见 [qemu/README.md](qemu/README.md)（最新一节为第三十一轮）、[PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md) 与 [drivers-inventory.md](drivers-inventory.md)。
 
-## 工作区整理（2026-12-18）
+## 工作区整理
 
-- `kernel-5.10`：移植源码提交到本地分支 `w527-full32`（`d93a26be5`，2026-12-20 追加 `2e2df130f` 真机启动修复、`cd8a38da5` reboot 走平台 restart handler、`beb5128b4` RTC+PMIC 冷重启修复、`de1f12b33`/`d7bc55020`/`369ba7a2c` 音频 WCN 与显示调试，2026-12-24 追加 `c3ae69308` 驱动移植收口与显示路径修复；基线 `9536d991b`）；构建产物在本地保留（Image 约 30MB），`patches/kernel-5.10.patch` 与 commit 同步重导（1126 个文件 / 15.2MB）；真机最终 `.config` 与 vendor 配置存于 `realdevice/`。
-- `kernel/`（4.14 参考树）：`make clean` 清理目标文件与生成物（2.9G→1.2G，`.config` 保留，源码未改动）。
-- `root/images/`：只保留 full32 四件套与 4.14 原厂/当前内核备份（4.0G→651M）；旧 `full2..31`、实验 dtb、旧 `boot-drv*.img`/`new-boot-*.img` 已删。
-- `qemu/`：删除 `dl/` 下载缓存、`vendor.img`、`userdata.img`、`logs/*`（`start.sh` 首次运行自动重建分区镜像；`vendor-root/`、`Image-5.10-qemu`、`config-5.10-qemu` 保留）。
-- `gpu-rogue/driver/binary_sharkl5_android_release`（构建中间目录）、`watchface/work` 大体积反编译缓存、`remote-control` 重复 APK 与全仓 `__pycache__` 已清；保留 `gpu-rogue/out` 最终 ko、固件与 `fw-re/tools/regulatory.db`。总占用 8.1G→3.7G。
+### 2026-12-25
+
+- `root/images/`（1.9G→689M）：删除 12-21～12-25 的试验镜像（`boot-root-414-69..83`、`boot-root-414-100`、`boot-ywhdzrb-hrled*`/`hr4..6`、`boot-w527-disc-hr7..12`、`nocache`/`sensorfix`/`wcnloop`、`Image_ywhdzrb_restore`、`vendor-wifi-fix.img`）；保留当前内核 `boot-root-414-103.img`、KVM 首个可用 `boot-root-414-101.img`、`boot-ywhdzrb.img`、原厂 `boot.img`、`boot_backup_414.img`/`dtb_backup_414.img`、full32 四件套（`boot-5.10-full32.img`、`5.10-dtb-p31-full32.img`、`5.10-sp9863a-1h10-full32.dtb`、`vendor-5.10-full32.img`）、`logo.*` 与 `tailscale.apk`；各版驱动迭代记录见 `realdevice/RESUME.md` 与 git log。
+- `kernel-5.10`：`make clean`（2.3G→1.4G；源码与 `.config` 保留，QEMU 用 `qemu/Image-5.10-qemu` 不受影响）。
+- `qemu/`：删除 `vendor.img`、`userdata.img`（`start.sh` 首次运行自动重建，`vendor-root/` 保留）。
+- `root/work/`：删除 10 月 POC 阶段的 8 个试验 boot 镜像（`boot_ksu*.img` 等），保留 `boot.sh` 与 `init.rc.orig`。
+- 缓存/中间目录：`.playwright-mcp/`、`watchface/work/`、`gpu-rogue/driver/binary_sharkl5_android_release/`、全仓 `__pycache__` 已清；`kbuild-clean/`（10-31 旧构建输出）已删。
 - 重新编译 5.10 内核：`cp qemu/config-5.10-qemu kernel-5.10/.config && make -C kernel-5.10 ARCH=arm64 LLVM=1 olddefconfig Image`（或 `qemu/build-kernel.sh`），产物生成后按 `patches/README.md` 打包镜像。
+
+### 2026-12-18（历史）
+
+- `kernel-5.10` 移植源码提交到本地分支 `w527-full32`（`d93a26be5`，后续提交 `2e2df130f`、`cd8a38da5`、`beb5128b4`、`de1f12b33`/`d7bc55020`/`369ba7a2c`、`c3ae69308`；基线 `9536d991b`），`patches/kernel-5.10.patch` 与 commit 同步重导（1126 个文件 / 15.2MB）；真机最终 `.config` 与 vendor 配置存于 `realdevice/`。
+- `kernel/`（4.14 参考树）`make clean`（2.9G→1.2G，`.config` 保留，源码未改动）。
+- `root/images/` 只保留 full32 四件套与 4.14 原厂/当前内核备份（4.0G→651M）；旧 `full2..31`、实验 dtb、旧 `boot-drv*.img`/`new-boot-*.img` 已删。
+- `qemu/` 删除 `dl/` 缓存、`vendor.img`、`userdata.img`、`logs/*`；`gpu-rogue/driver/binary_sharkl5_android_release`、`watchface/work`、全仓 `__pycache__` 已清，保留 `gpu-rogue/out` 最终 ko 与固件。总占用 8.1G→3.7G。
 
 ## 从哪开始读
 
@@ -60,6 +69,10 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 | 原厂 4.14 与 5.10 boot 的启动/驱动对账 | [boot-5.10-audit.md](boot-5.10-audit.md) |
 | 4.14 → 5.10 API 适配与驱动清单 | [PORTING-4.14-to-5.10.md](PORTING-4.14-to-5.10.md)、[drivers-inventory.md](drivers-inventory.md) |
 | 原厂 4.14 驱动/ vendor 模块与 5.10 驱动对账 | [drivers-5.10-audit.md](drivers-5.10-audit.md) |
+| 真机自动化调试（adb 截图/日志/部署/诊断） | [autodebug/README.md](autodebug/README.md) |
+| 4.14 显示驱动快照、亮屏 243ms 时序与 F9 熄屏核对 | [4.14-display/README.md](4.14-display/README.md) |
+| F9 手势熄屏引擎（evdev + PowerCtl + KSU 自启） | [f9/README.md](f9/README.md) |
+| 手表端 AI Agent（Termux 脚本 ask） | [README-ask.md](README-ask.md) |
 | 内核改动补丁（4.14 日常内核 / 5.10 移植） | [patches/README.md](patches/README.md) |
 | GPU 驱动源码与构建 | [gpu-rogue/README.md](gpu-rogue/README.md) |
 | 完整经历、踩坑、教训 | [fw-re/docs/journey.md](fw-re/docs/journey.md) |
@@ -69,6 +82,7 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 | 自定义表盘 | [watchface/README.md](watchface/README.md) |
 | 远程控制 | [remote-control/README.md](remote-control/README.md) |
 | 网易云封面修复模块 | [xposed-webpfix/README.md](xposed-webpfix/README.md) |
+| 2026-12-12 原厂镜像审查快照（历史） | [audit-report.md](audit-report.md) |
 
 ## 仓库结构
 
@@ -76,24 +90,36 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 fw-re/            固件逆向文档与构建/恢复脚本
   docs/           分区表、签名、引导链、驱动、自建系统、全程记录
   tools/          make_boot / make_dtb_p31 / make_vendor_510 / sign_system / restore_* 等
+4.14-display/     4.14 显示驱动（#66）只读快照、亮屏 243ms 时序与 F9 核对
 patches/          4.14（zdc-kernel）与 5.10 内核改动补丁、.config 与说明
 gpu-rogue/        PowerVR Rogue DDK 1.11@5471373 源码与 5.10 构建脚本
 qemu/             QEMU virt + Android 12 GSI 验证环境、HAL 源码、配置与 README
+realdevice/       真机 5.10 部署配置、vendor 配置与 RESUME 手册
+autodebug/        真机 adb 自动化调试工具 w527.py
+f9/               F9 手势熄屏引擎（evdev + PowerCtl app_process + KSU 自启）
 5.10-archive/     5.10 移植过程存档与调试记录
+port-5.10/        5.10 移植早期驱动草稿（历史）
 reverse/          4.14 原厂内核/设备树静反分析文本输出
 root/             4.14 root 记录、工具脚本与 POC 源码
 watchface/        自定义表盘「暗夜」生成器与部署脚本
 remote-control/   手表远程控制服务端 + Web 控制台 + 手表端 App 源码
-xposed-*/         Xposed 模块源码（IMEFix / NoSwipe / WebPFix / F9Sleep 等）
+xposed-imefix/    IMEFix：输入法全屏提取编辑 + F9 短按熄屏
+xposed-f9sleep/   已废弃的独立 F9 熄屏模块（逻辑并入 IMEFix）
+xposed-noswipe/   禁用手势/侧滑的 Xposed 模块
+xposed-webpfix/   网易云音乐封面修复模块
+xposed-integrity-spoof/  Play Integrity 修复模块
 och-driver/       指纹/霍尔/传感器驱动源码
 unlock/           SPL/FDL 解锁研究源码
 kernel-susfs/     SUSFS 4.14 补丁与模块脚本
 ksu-tuning/       KSU 调优配置
+submodules/       外部仓库 git 子模块声明（按需 git submodule update --init）
+kernel/ kernel-5.10/  本地 4.14 参考树 / 5.10 工作树（不入库）
+ask               手表 Termux 端 AI Agent 脚本（配合 README-ask.md）
 ```
 
 ## 5.10 移植补丁与构建
 
-完整 5.10 内核源码树体积较大，未放入仓库；本项目的改动以补丁形式保存在 `patches/kernel-5.10.patch`（15.2 MB，1126 个文件，含二进制 `firmware/regulatory.db`），基于 AOSP common `android13-5.10` 提交 `9536d991bb596a507f46aafe6b5f64fe9e599e78`。本地 `kernel-5.10` 工作树已在分支 `w527-full32`（commit `c3ae69308`）提交全部移植源码，与补丁一致；构建产物保留（`.config` 与 Image 约 30MB）。应用与构建命令见 [patches/README.md](patches/README.md)，打包 boot/p31 dtb/vendor 镜像见 `fw-re/tools/{make_boot,make_dtb_p31,make_vendor_510}.sh`，QEMU 回归见 [qemu/README.md](qemu/README.md)。
+完整 5.10 内核源码树体积较大，未放入仓库；本项目的改动以补丁形式保存在 `patches/kernel-5.10.patch`（15.2 MB，1126 个文件，含二进制 `firmware/regulatory.db`），基于 AOSP common `android13-5.10` 提交 `9536d991bb596a507f46aafe6b5f64fe9e599e78`。本地 `kernel-5.10` 工作树已在分支 `w527-full32`（commit `c3ae69308`）提交全部移植源码，与补丁一致；`.config` 留在树内，构建产物已清（重编用 `qemu/build-kernel.sh`）。应用与构建命令见 [patches/README.md](patches/README.md)，打包 boot/p31 dtb/vendor 镜像见 `fw-re/tools/{make_boot,make_dtb_p31,make_vendor_510}.sh`，QEMU 回归见 [qemu/README.md](qemu/README.md)。
 
 GPU 驱动源码位于 `gpu-rogue/driver/`，固件与预编译产物不入库，来源与构建方法见 [gpu-rogue/README.md](gpu-rogue/README.md)。
 

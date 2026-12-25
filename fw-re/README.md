@@ -29,8 +29,7 @@
   Android 12 GSI（system-as-root，无 ramdisk）、`/firmware/android/fstab` 首阶段挂载、
   p31 dtb 用 SPRD dt_table 容器并 AVB 重签（`make_dtb_p31.sh`）、vendor 镜像替换
   5.10 `pvrsrvkm.ko`/rgx 固件、清理原厂 4.14 ko 的 insmod 行并用 vendor key 重签
-  （`make_vendor_510.sh`）；`regulatory.db` 通过 `CONFIG_EXTRA_FIRMWARE` 内嵌内核（`tools/regulatory.db` 留档）。QEMU 已启动到 `sys.boot_completed=1`，真机尚未刷入；详见
-  `../qemu/README.md` 第二十九轮与 `../drivers-5.10-audit.md` 顶部修复状态。2026-11 的
+  （`make_vendor_510.sh`）；`regulatory.db` 通过 `CONFIG_EXTRA_FIRMWARE` 内嵌内核（`tools/regulatory.db` 留档）。QEMU 与真机（UEFI boot + cache Image.efi/原厂运行时 FDT 路线，2026-12-20 v38）均已启动到 `sys.boot_completed=1`；2026-12-24 驱动收口与 12-25 状态见 `../qemu/README.md` 第三十/三十一轮（设备已刷回 4.14 #103，5.10 真机验证暂停）与 `../drivers-5.10-audit.md` 顶部修复状态。2026-11 的
   4.14 ramdisk/initramfs 方案已归档为历史探索（见第 6 节与 `docs/custom-system.md`）。
 
 ## 1. 硬件与资产
@@ -79,7 +78,7 @@
 | 原厂 boot | `partitions/boot.bin`（35MiB，sha256 见备份记录） |
 | U-Boot | `partitions/uboot.bin`（1MiB，sha256 `52afcb6b...`） |
 | 内核源码（4.14） | `~/ldwj/w527/kernel`（4.14.98，含 ReSukiSU；`w527_defconfig`） |
-| 内核源码（5.10） | `~/ldwj/w527/kernel-5.10`（本地分支 `w527-full32` commit `d93a26be5`，AOSP common `9536d991b` + `patches/kernel-5.10.patch`；构建产物已清理，`.config` 保留） |
+| 内核源码（5.10） | `~/ldwj/w527/kernel-5.10`（本地分支 `w527-full32` commit `c3ae69308`，AOSP common `9536d991b` + `patches/kernel-5.10.patch`；构建产物已清理，`.config` 保留） |
 | 签名私钥 | `~/ldwj/w527/root/tools/keys/rsa4096_*.pem`（未入库） |
 | 5.10 镜像工具 | `tools/make_boot.sh`、`tools/make_dtb_p31.sh`、`tools/make_vendor_510.sh`、`tools/fec_tool.c` |
 | 5.10 产物（本地） | `root/images/boot-5.10-full32.img`、`5.10-dtb-p31-full32.img`、`vendor-5.10-full32.img` |
@@ -216,9 +215,9 @@ hash/hashtree 内容与运行无关（当前没有 dm-verity）。
   Xposed 模块用 **Vector 2.2**（JingMatrix LSPosed fork）+ Zygisk Next 1.5.3，
   IMEFix/F9/NoSwipe/WebPFix 等模块均已迁移。详见 `../root/README.md` 与
   `../root/PRINCIPLE.md` 第 11 节。
-- **5.10 + Android 12 GSI**：full32 已通过 QEMU 启动验证（主机侧完整，真机未刷、
-  未集成 KSU）；启动镜像/打包/镜像哈希见 `../qemu/README.md` 第二十九轮与
-  `../boot-5.10-audit.md` 顶部修复状态。
+- **5.10 + Android 12 GSI**：真机 UEFI 启动成功（2026-12-20 v38），2026-12-24 驱动
+  收口，未集成 KSU；当前状态与镜像哈希见 `../qemu/README.md` 第三十/三十一轮与
+  `../boot-5.10-audit.md` 顶部修复状态；设备 12-25 已刷回 4.14 #103（KVM）。
 
 ## 5. 驱动与 HAL
 
@@ -382,7 +381,11 @@ PATH=/path/to/fec:$PATH bash tools/make_vendor_510.sh
 4. 如果 ramdisk 不可用：把 initramfs 编进内核（`CONFIG_INITRAMFS_SOURCE`），
    绕过 U-Boot 的 ramdisk 交接。
 
-## 9.1 当前下一步（full32，2026-12-18）
+## 9.1 5.10 真机验证（2026-12-18 的 full32 计划，已被 UEFI 路线取代）
+
+2026-12-20 起真机实际走 UEFI 路线（`boot-uefi-s16b.img` + cache `Image.efi`/原厂运行时
+FDT）完成首次启动，12-24 驱动收口，12-25 设备刷回 4.14 #103（KVM）；以下 full32 刷机计划
+保留作参考。
 
 1. 设备上线后备份分区，刷入 `root/images/boot-5.10-full32.img`、
    `root/images/5.10-dtb-p31-full32.img`（p31）、`root/images/vendor-5.10-full32.img`

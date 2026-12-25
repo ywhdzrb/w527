@@ -1,7 +1,7 @@
 # W527 自定义表盘（暗夜 99001）
 
-> 状态（2026-12-17）：表盘方案仅在 4.14 / Android 9 日常系统验证；5.10 + Android 12 GSI
-> full28 尚未刷真机，表盘/launcher 适配待真机启动后验证。
+> 状态（2026-12-25）：表盘方案仅在 4.14 / Android 9 日常系统验证；5.10 + Android 12 GSI
+> 已真机启动过但验证暂停（设备当前运行 4.14 #103），表盘/launcher 适配仍未在 5.10 上验证。
 
 手表：BiDeZhi CD_Watch_A / UWS6152 / Android 9 / 410x502 圆屏。
 表盘框架：`com.dw.launcher`（DwLauncher3）。

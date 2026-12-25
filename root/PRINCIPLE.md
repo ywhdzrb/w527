@@ -1,10 +1,11 @@
 # W527 从新机到永久 root 的原理
 
-> **状态说明（2026-12-17）**：本文记录的 `/mboot/selinux` 与 vendor-init Magisk 路线是
+> **状态说明（2026-12-25）**：本文记录的 `/mboot/selinux` 与 vendor-init Magisk 路线是
 > 2026-11 原厂 Android 9 上实现永久 root 的历史原理；从 2026-12-12 起日常系统改为
 > 内核级 **ReSukiSU（KernelSU）+ Vector 2.2**（Magisk 路线停用，作为原理/应急参考保留）。
-> 当前方案见文末第 11 节与 `README.md`；5.10 + Android 12 GSI 移植 full28 仍未刷真机、
-> 未集成 KSU（见 `../qemu/README.md` 第 24/25 轮）。
+> 当前方案见文末第 11 节与 `README.md`；5.10 + Android 12 GSI 移植已在真机启动
+> （2026-12-20，UEFI 路线），2026-12-24 驱动收口、未集成 KSU，真机验证暂停，设备现运行
+> 4.14 #103（含 KVM）（见 `../qemu/README.md` 第三十一轮）。
 
 本文记录 BiDeZhi W527（展讯 UWS6152，Android 9）从原厂新机到永久 root 的完整原理。
 不是操作流水账，重点解释每一步“为什么能成立”，以及哪些路走不通、为什么走不通。
@@ -516,8 +517,9 @@ ps -A | grep magiskd
   处理 root 授权与 `su`，不依赖 boot ramdisk，因此绕过了本文第 2 节里“无 ramdisk 导致
   Magisk 无法接管”的障碍；boot 只负责加载带 KSU 的 `Image`（`uname -r` 为
   `4.14.98-ywhdzrb`），用 `fw-re/tools/make_boot.sh` 重签后刷 `mmcblk0p30`。
-- 本地镜像：`root/images/boot-ywhdzrb.img` 与后续补齐驱动的 `boot-drv*.img`
-  （最新 `boot-drv15.img`，2026-12-14）；Magisk vendor 服务与 `/sbin` 软链已删除，
+- 本地镜像：当前 `root/images/boot-root-414-103.img`（#103，含 KVM 与 ext4 sysfs 幂等
+  修复），历史保留 `boot-ywhdzrb.img` 与 `boot-root-414-101.img`；逐日迭代的
+  `boot-drv*.img` 已清理。Magisk vendor 服务与 `/sbin` 软链已删除，
   仅保留 `/system/bin/su` 兼容。
 - SELinux：`/system` 中的 `/mboot/selinux=0` 仍保留（原厂 Android 9 的 init 私有
   permissive 入口）；5.10 GSI 调试阶段改用 bootargs `androidboot.selinux=permissive`。
@@ -527,5 +529,6 @@ ps -A | grep magiskd
   并重启。
 - KSU 模块：`/data/adb/modules/`（如 `w527-dark-mode`、`w527-tuning`），管理器
   `com.resukisu.resukisu`；禁用模块用模块内 `disable` 文件而不是 `.disabled` 后缀。
-- 5.10 + Android 12 GSI：`kernel-5.10` 目前未集成 KSU；full28 的 boot/p31 dtb/vendor
-  镜像与 QEMU 回归结果见 `../qemu/README.md` 第 24/25 轮。
+- 5.10 + Android 12 GSI：`kernel-5.10` 目前未集成 KSU；真机 UEFI 启动（v38）、
+  12-24 驱动收口与 QEMU 回归见 `../qemu/README.md` 第三十/三十一轮；设备 12-25 已刷回
+  4.14 #103（KVM），5.10 真机验证暂停。

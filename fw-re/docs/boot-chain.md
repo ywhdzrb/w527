@@ -1,11 +1,12 @@
 # 引导链与 Android 用户态
 
-> **状态说明（2026-12-17）**：本文的 2026-11 试验（Magisk vendor-init、init wrapper、
+> **状态说明（2026-12-25）**：本文的 2026-11 试验（Magisk vendor-init、init wrapper、
 > GSI 合并等）是历史记录。当前日常系统为 4.14 自定义内核 + ReSukiSU（KernelSU）+
 > Vector 2.2（见 `root/README.md` 与 `root/PRINCIPLE.md` 第 11 节）；5.10 + Android 12 GSI
-> full28 走另一条启动链：U-Boot → p31 SPRD dt_table+AVB → 无 ramdisk boot Image →
-> DTB `/firmware/android/fstab` 首阶段挂载 system/vendor/product/data → GSI system-as-root。
-> 详见 `qemu/README.md` 第 24/25 轮与 `boot-5.10-audit.md` 顶部修复状态。
+> 的 p31 启动链：U-Boot → p31 SPRD dt_table+AVB → 无 ramdisk boot Image →
+> DTB `/firmware/android/fstab` 首阶段挂载 system/vendor/product/data → GSI system-as-root；
+> 真机实际走 UEFI 路线（`boot-uefi-s16b.img` + cache `Image.efi`/原厂运行时 FDT，
+> 2026-12-20 v38）。详见 `qemu/README.md` 第三十/三十一轮与 `boot-5.10-audit.md` 顶部修复状态。
 
 ## 1. 从 BROM 到 system
 
@@ -220,4 +221,4 @@ Zygisk Next 1.5.3 在内核级 ReSukiSU 上跑通模块。
 > **2026-12 更新**：上述两条都不再是当前路线——日常系统已用内核级 ReSukiSU（KernelSU）
 > 解决无 ramdisk 的 root 问题，并用 Vector 2.2（LSPosed fork，API 102 兼容层）+
 > Zygisk Next 1.5.3 在 Android 9 vendor zygote 上跑通模块注入；5.10 + Android 12 GSI
-> full28 也已通过 QEMU 启动验证（真机未刷）。
+> 已在真机启动（2026-12-20，UEFI 路线，v38；2026-12-24 驱动收口）。

@@ -1,9 +1,10 @@
 # W527 改造全程记录
 
-> **状态说明（2026-12-17）**：本文时间线截至 2026-12 上旬（Magisk + LSPosed 阶段）。
+> **状态说明（2026-12-25）**：本文时间线截至 2026-12 上旬（Magisk + LSPosed 阶段）。
 > 2026-12-12 起日常 root/模块框架已切换为 **ReSukiSU（KernelSU）+ Vector 2.2**，
-> 12-13～12-17 完成驱动补齐与 **Linux 5.10 + Android 12 GSI** 移植（full28 QEMU 启动，
-> 真机未刷）。后续阶段见文末第 12 节、`../qemu/README.md` 第 24/25 轮与 `../boot-5.10-audit.md`。
+> 12-13～12-17 完成驱动补齐与 **Linux 5.10 + Android 12 GSI** 移植（full28 QEMU 启动）；
+> 12-20 5.10 真机启动到桌面，12-24 驱动收口，12-25 设备刷回 4.14 #103（含 KVM）。
+> 后续阶段见文末第 12 节、`../qemu/README.md` 第三十/三十一轮与 `../boot-5.10-audit.md`。
 
 从固件逆向到日常可用，按时间顺序记录做了什么、为什么这么做、哪里走错了。
 固件层面的结论细节见 [README](../README.md) 与同目录其他文档，本文侧重**过程与教训**。
@@ -432,7 +433,7 @@ python3 ~/ldwj/w527/root/tools/spd_linux_long.py --wait 3600 \
   `boot-5.10-audit.md` 修复 bootargs、p31 dtb 容器+AVB、firmware/android fstab、
   f2fs/fscrypt 配置、4 核 CPU 拓扑、reserved-memory、显示/传感器/PMIC 节点、MODVERSIONS、
   vendor 镜像（pvrsrvkm+rgx 固件+FEC）等。full28 已在 QEMU virt 启动到
-  `sys.boot_completed=1`。详见 `../../qemu/README.md` 第 24/25 轮。
+  `sys.boot_completed=1`。详见 `../../qemu/README.md` 第三十/三十一轮。
 - **真机首次完整启动（2026-12-20）**：改用 UEFI boot（`boot-uefi-s16b.img`）+
   cache FAT150（`Image.efi` + 原厂运行时 FDT）引导 5.10 v34，真机达到
   `sys.boot_completed=1`、FBE `/data` 正常、system_server/SystemUI/Launcher3 存活。
@@ -442,3 +443,17 @@ python3 ~/ldwj/w527/root/tools/spd_linux_long.py --wait 3600 \
   HAL（SwiftShader 1024x768）、mapper-qemu `lock()` 返回基址（修 system_server
   SIGSEGV）。硬件驱动（面板 DRM/触摸/传感器/音频路由/蓝牙/WiFi）尚未启用；可启动镜像
   备份在 `/mnt/usb/data/W527-root/backup-20261220/`。
+- **12-20 v35～v38 与驱动收尾**：补齐 GKI config（v35）、平台 restart handler（v36）、
+  PMIC poweroff + RTC normal alarm 冷重启（v37/v38，`adb reboot` 连续验证）、AGDSP 自启、
+  WCN WiFi/蓝牙、legacy audio HAL 与真实面板 DRM 驱动（`sprd_drm.bringup=1` 注册
+  card0，SETCRTC 仍 panic 未修）。5.10 移植 12-20 晚暂停，快照在
+  `/mnt/usb/data/W527-root/backup-20261220/`。
+- **12-24 5.10 驱动收口**：同步 4.14 zdc-kernel 驱动（hx3918 频域心率、da217 EV_ABS 计步、
+  hynitron 手势、dw_hyn、madev、WCN loopcheck）、补 `i2c-sprd-hw`/`sc2703`/`fan54015`、
+  修 `i2c-sprd` runtime PM 与 `sprd_dsi` 首次 enable（待真机验证），见
+  `../qemu/README.md` 第三十一轮。
+- **4.14 回归与维护（12-21～25）**：设备刷回 4.14（#66→…→#103）；新增纯 shell F9 手势
+  引擎（`f9/`）；hx3918 频域心率算法（110-bin DFT）；4.14 启用 KVM（#101，ABI 兼容修复
+  `task_struct`/`mm_struct` 布局以兼容原厂 vendor 模块）；`ext4_unregister_sysfs` 幂等
+  （#103，修 KernelSU nuke-ext4-sysfs 后的关机 UAF oops）。详见根 `README.md` 与
+  `patches/README.md`。

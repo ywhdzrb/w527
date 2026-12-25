@@ -100,3 +100,6 @@ co5300 `initial-command` 的 `0x78` 与 `0x32` 两个 wait 字节写死；不存
   3. 若确认只剩 IMEFix，420 ms 短按判定窗口 + 灭屏动画约 ~1 s 属正常范围；可把
      `F9_SLEEP` 延时从 420 ms 调小（代价：双击窗口变短），或改成在 ACTION_UP 判断
      短按且无第二次 DOWN 再触发（需保留双击判定）。
+- 2026-12-24 仓库新增 `../f9/`：不依赖 Xposed 的纯 shell 手势引擎（evdev 读 KEY_F9，
+  单/双/长按状态机，常驻 `PowerCtl` app_process 经 binder 调 PowerManager，
+  KernelSU `service.d` 自启），与上述 IMEFix hook 并行，见 `../f9/README.md`。
