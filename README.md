@@ -2,7 +2,7 @@
 
 > **警告：项目尚未完工（WIP）**
 >
-> - Linux 5.10 + Android 12 GSI 已在真机启动并显示桌面（2026-12-20，`sys.boot_completed=1`，FBE、VINTF 全 GOOD），已接通 AGDSP、WiFi、蓝牙与 legacy audio HAL，显示走 SwiftShader 软件渲染；2026-12-24 完成 4.14 zdc-kernel → 5.10 驱动移植收口（见 `qemu/README.md` 第三十一轮），真实面板 DRM/DSI 的两个 modeset 阻断项已在代码层修复、待真机验证。**5.10 真机验证暂停，设备当前运行原厂 Android 9 + 4.14 KSU 内核（#103，含 KVM；最新已编译 #104 未刷）**，5.10 镜像与配置保留在备份目录（见 `realdevice/RESUME.md`），暂不能作为日常系统使用。
+> - Linux 5.10 + Android 12 GSI 已在真机启动并显示桌面（2026-12-20，`sys.boot_completed=1`，FBE、VINTF 全 GOOD），已接通 AGDSP、WiFi、蓝牙与 legacy audio HAL，显示走 SwiftShader 软件渲染；2026-12-24 完成 4.14 zdc-kernel → 5.10 驱动移植收口（见 `qemu/README.md` 第三十一轮），真实面板 DRM/DSI 的两个 modeset 阻断项已在代码层修复、待真机验证。**5.10 真机验证暂停，设备当前运行原厂 Android 9 + 4.14 KSU 内核（#104，含 KVM 与 BakaSU 新 KernelSU）**，5.10 镜像与配置保留在备份目录（见 `realdevice/RESUME.md`），暂不能作为日常系统使用。
 > - 真机刷入本项目的 boot / DTB / GSI / 内核模块存在变砖、无法开机、数据丢失或失去原有功能的风险，操作前必须完整备份分区并确认能通过 FDL2 恢复。
 > - 仓库是个人学习与研究记录，不提供任何明示或暗示的担保；因使用本仓库内容造成的任何损失由使用者自行承担。
 > - 仓库不包含签名私钥、设备序列号、远程控制 token、原厂固件镜像和个人账号信息；构建/刷机前请自行准备密钥并核对设备分区。
@@ -33,9 +33,9 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
   - 同步 4.14 zdc-kernel 截至 12-23 的驱动改动（当时日常内核 #92，commit `a9a6ccc8c` + 工作树驱动；12-25 的 KVM/ext4 幂等属 4.14 专属，未同步进 5.10）：hx3918 校准 LED + vendor 频域心率算法、da217 EV_ABS 计步、hynitron 手势/双点 dw_hyn 配合、madev 延迟 SPI 读、WCN loopcheck 重试与 suspend 停起。
   - 补齐 5.10 缺失驱动：`i2c-sprd-hw`、`sc2703-regulator`/`sc2703-lcd-regulator`、`fan54015-charger`；配置启用 `DRM_SPRD_GSP`、`I2C_SPRD_HW`、`REGULATOR_SC2703`、`CHARGER_FAN54015`、`HID_KEYTOUCH`、`HID_MULTITOUCH`。
   - 显示路径修复：`i2c-sprd` runtime suspend 后中断不再访问寄存器（消除 `sprd_i2c_isr` synchronous external abort），超时清中断；`sprd_dsi` 删除首次 enable 的静态跳过逻辑，首次 modeset 即完整初始化 DSI/panel/DPU。
-- 已知遗留：真实面板 DRM/DSI 代码修复待真机验证（`sprd_drm.bringup=1` 后 `SETCRTC`）；audio HAL 听感未验证。内核最新补丁见 `patches/kernel-5.10.patch`，真机配置与恢复流程见 `realdevice/RESUME.md`。设备已刷回 4.14 #103（KVM），5.10 真机验证暂停。
+- 已知遗留：真实面板 DRM/DSI 代码修复待真机验证（`sprd_drm.bringup=1` 后 `SETCRTC`）；audio HAL 听感未验证。内核最新补丁见 `patches/kernel-5.10.patch`，真机配置与恢复流程见 `realdevice/RESUME.md`。设备已刷回 4.14（12-25 刷 #103，12-29 升级 #104，含 KVM），5.10 真机验证暂停。
 
-5.10 真机验证状态（2026-12-20 首次真机启动后暂停；2026-12-25 设备已刷回 4.14 #103）：
+5.10 真机验证状态（2026-12-20 首次真机启动后暂停；2026-12-25 刷回 4.14 #103，12-29 升级 #104）：
 
 - **QEMU 已覆盖**：启动到 `sys.boot_completed=1`，通用内核子系统与 Android 12 启动链；最新配置与回归见 `qemu/README.md` 第三十一轮。
 - **真机已验证**（2026-12-20 起，UEFI 路线 v38：`boot-uefi-s16b.img` + cache FAT150 的 `Image.efi`/原厂运行时 FDT）：启动到桌面、`/data` f2fs FBE、VINTF GOOD、SwiftShader 412x502 输出 `/dev/graphics/fb0`、adb 与 `adb reboot` 冷重启、触摸/传感器/按键/振动/充电、AGDSP 自启与音频 PCM 通路（听感未确认）、WiFi 扫描、蓝牙 ON、亮度。
@@ -49,7 +49,7 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 ### 2026-12-29（代码对账 + 4.14 归位到 fork）
 
 - 4.14 改动不再停留在工作树 + patch：`zdc-kernel` 剩余 29 个改动文件与 36 个新驱动源文件拆成 11 个提交，与之前未推的 `a9a6ccc8c` 一起推到 fork `test`（最新 `a02fbd38c`）；`zdc-kernel/.gitmodules` 的 KernelSU 指向原仓库更名后的 `Baka-SU/BakaSU`，子模块升级到其 main `177b0144`（原 ReSukiSU 239e1e88 上的 4.14 susfs 适配不再使用）。
-- 用新版 KernelSU 重编 4.14 内核 #104：`Image` sha256 `21d3990b…`，boot 镜像 `root/images/boot-root-414-104.img`（sha256 `35d32bd5…`），KernelSU 版本串 `v4.2.0-rc3-177b0144@BakaSU`；设备仍运行 #103，未刷 #104。
+- 用新版 KernelSU 重编 4.14 内核 #104：`Image` sha256 `21d3990b…`，boot 镜像 `root/images/boot-root-414-104.img`（sha256 `35d32bd5…`），KernelSU 版本串 `v4.2.0-rc3-177b0144@BakaSU`；2026-12-29 通过 WatchRemote 远程刷入 `mmcblk0p30` 并验证启动（uname #104、KSU root 正常、boot 分区 sha256 一致）。
 - `patches/kernel-4.14.patch` 改由 fork 分支导出（`git diff f2b04c419 HEAD`，71 文件 / 2.4 MB，sha256 `a2225d29…`，不含 `.dtbo`，`git apply --check` 通过）；`patches/kernel-5.10.patch` 重新导出为可应用版本（`--binary` 保留 `firmware/regulatory.db`，排除第三方 PDF：1125 文件 / 15.99 MB，sha256 `89c0c3e8…`）。
 - 主仓库子模块指针更新：`android_uws6152_4.14.98` → `a02fbd38c`、`BakaSU` → `fa2d5e6d`（fork main，`branch = main`）。
 - 文档按代码/磁盘现状对账：重写 5.10 真机验证状态（区分已验证/待验证/未移植），补 `boot-5.10-audit.md` 顶部状态；新增 `xposed-imefix`/`xposed-noswipe`/`xposed-integrity-spoof`/`ksu-tuning`/`unlock`/`kernel-susfs`/`reverse` 的 README；同步各文档的补丁数字与 sha。

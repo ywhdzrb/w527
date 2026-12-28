@@ -4,8 +4,8 @@
 > full27–full32 逐轮修复后，5.10 已于 2026-12-20 走 UEFI 路线在真机启动到桌面
 > （`sys.boot_completed=1`、FBE/VINTF 正常、SwiftShader 输出 fb0），2026-12-24 驱动移植
 > 收口（内核 `w527-full32` commit `c3ae69308`，`patches/kernel-5.10.patch` 1125 文件 /
-> 15.99 MB，sha256 `89c0c3e8…`）；2026-12-25 设备已刷回 4.14 #103（KVM），5.10 真机
-> 验证暂停。详见 `qemu/README.md` 第三十/三十一轮与 `realdevice/RESUME.md`。
+> 15.99 MB，sha256 `89c0c3e8…`）；2026-12-25 设备已刷回 4.14 #103（KVM），12-29 升级 #104，
+> 5.10 真机验证暂停。详见 `qemu/README.md` 第三十/三十一轮与 `realdevice/RESUME.md`。
 
 日期：2026-12-17
 

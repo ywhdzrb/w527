@@ -9,7 +9,7 @@
 - **5.10 + Android 12 GSI 移植（未完工，真机验证暂停）**：真机已能在 UEFI 路线启动到
   桌面（2026-12-20，v38），2026-12-24 驱动移植收口（见 `../qemu/README.md` 第三十一轮），
   **未集成 KSU**；2026-12-25 设备已刷回 4.14 KSU 内核 #103（KVM），2026-12-29 用新版
-  KernelSU 编出 #104（未刷），5.10 镜像与配置保留在备份目录（见 `../realdevice/RESUME.md`）。
+  KernelSU 编出 #104 并远程刷入（BakaSU main 177b0144），5.10 镜像与配置保留在备份目录（见 `../realdevice/RESUME.md`）。
 - 本仓库不包含签名私钥（`tools/keys/`）、分区备份镜像与 APK；文中 `/mnt/usb/...` 与
   `root/images/boot-5.10-*` 均为本地路径/产物。
 
@@ -23,10 +23,10 @@
   （`CONFIG_KSU=y`，`su` 域 `u:r:ksu:s0`），GCC 4.9 工具链；内核名改为
   `4.14.98-ywhdzrb`（`EXTRAVERSION` 清空 + `CONFIG_LOCALVERSION="-ywhdzrb"`）。
   boot 用 `fw-re/tools/make_boot.sh` 重签（公钥仍 `rsa4096_boot.pem`）后刷入 `mmcblk0p30`；
-  本地镜像：最新 `root/images/boot-root-414-104.img`（#104，升级 KernelSU 到 BakaSU main
-  177b0144；已编译未刷）、设备当前运行 `boot-root-414-103.img`（#103，含 KVM 与 ext4
-  sysfs 幂等修复）、KVM 首次验证版 `boot-root-414-101.img` 与 12-12 首个自编内核
-  `boot-ywhdzrb.img`；`boot-drv*.img` 等逐日迭代镜像已随工作区整理清理。
+  本地镜像：当前运行 `root/images/boot-root-414-104.img`（#104，升级 KernelSU 到 BakaSU main
+  177b0144；2026-12-29 通过 WatchRemote 远程刷入）、上一版 `boot-root-414-103.img`（#103，
+  含 KVM 与 ext4 sysfs 幂等修复）、KVM 首次验证版 `boot-root-414-101.img` 与 12-12 首个
+  自编内核 `boot-ywhdzrb.img`；`boot-drv*.img` 等逐日迭代镜像已随工作区整理清理。
 - **Magisk 停用**：从 vendor init 删除 `magisk_boot`/`magisk_late` 服务并删掉 `/sbin` 下
   magisk 软链；`/system/bin/su` 保留。下文 Magisk 26.4 路线不再使用。
 - **Xposed/模块框架**：**Vector 2.2**（包名 `org.matrix.vector.manager`，配置文件仍用
