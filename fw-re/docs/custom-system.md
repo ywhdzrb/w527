@@ -1,11 +1,12 @@
 # 自建系统路线与操作步骤
 
-> **状态说明（2026-12-17）**：本文以下 2026-11 的方案 A/B/C 是 4.14 时代的探索记录
-> （当时 U-Boot ramdisk/内核 initramfs/pivot_root 均被验证走不通）。当前实际路线已经
+> **状态说明（2026-12-29）**：本文以下 2026-11 的方案 A/B/C 是 4.14 时代的探索记录
+> （当时 U-Boot ramdisk/内核 initramfs/pivot_root 均被验证走不通）。2026-12 的实际路线
 > 改为 **AOSP common 5.10 + Android 12 GSI（system-as-root，无 ramdisk）**，见下一节；
+> 5.10 已于 2026-12-20 真机启动、2026-12-24 驱动收口，验证暂停（设备运行 4.14 #103），
 > 原内容保留为历史背景。
 
-## 当前路线：5.10 + Android 12 GSI
+## 5.10 路线：AOSP common + Android 12 GSI
 
 - 内核：`~/ldwj/w527/kernel-5.10`（AOSP common android13-5.10 + 展讯驱动移植 +
   启动链修复，补丁 `patches/kernel-5.10.patch`，配置 `qemu/config-5.10-qemu`）。

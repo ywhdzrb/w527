@@ -1,7 +1,7 @@
 # 系统定制记录
 
-> **适用范围（2026-12-25 更新）**：本文是 4.14 / Android 9 日常系统（当前内核
-> 4.14.98-ywhdzrb #103 + ReSukiSU）上的定制记录。Linux 5.10 + Android 12 GSI 移植
+> **适用范围（2026-12-29 更新）**：本文是 4.14 / Android 9 日常系统（最新内核
+> 4.14.98-ywhdzrb #104、设备运行 #103 + BakaSU（原 ReSukiSU））上的定制记录。Linux 5.10 + Android 12 GSI 移植
 > 的镜像与启动链见 `qemu/README.md` 第三十/三十一轮（真机已启动过，5.10 的开机动画/logo 尚无验证）。
 
 开机链上的逐项改动：内核名、开机动画、关机动画、第一屏 logo、F9 熄屏。
@@ -12,7 +12,7 @@
 `uname -a` 当前显示：
 
 ```text
-Linux localhost 4.14.98-ywhdzrb #13 SMP PREEMPT ... aarch64
+Linux localhost 4.14.98-ywhdzrb #104 SMP PREEMPT ... aarch64
 Linux version 4.14.98-ywhdzrb (ywhdzrb@arch)
 ```
 
@@ -92,7 +92,9 @@ U-Boot 只是把它当图片读出来显示，不校验——所以第一屏可�
 **U-Boot 显示时做 180° 旋转**，所以 BMP 必须预先存成旋转 180° 的版本。
 这个规律是实测出来的：存原图显示 180°，存水平镜像显示上下颠倒，存上下颠倒显示水平镜像。
 
-当前内容：miHoYo（黑底蓝字）。
+当前内容：miHoYo（黑底蓝字，2026-12-13）。`root/images/` 另有 12-20 新增的两版定制 logo：
+`logo-w527.bin`（白底黑字蓝线）与 `logo-w527b.bin`（黑底浅蓝字），均已 180° 预旋转并补零到 3MiB，
+源 BMP 为 `logo-w527.bmp` / `logo-w527b.bmp`。
 
 生成：
 
@@ -141,19 +143,23 @@ F9 在 Android 层的 keycode 是 **139（MENU）**，不是标准的 132。
 
 - Vector 给 system_server 注入模块时，scope 要包含 `system`、`system_server`（只写 `android` 不够，模块加载不触发）
 - 改 Vector 模块状态用 CLI：`/data/adb/lspd/cli modules enable/disable`，它写 WAL；手动 `cp` 数据库会丢 WAL 里的状态
+- 另有不依赖 Xposed 的纯 shell 引擎 `f9/`（evdev 读 KEY_F9 + 常驻 `PowerCtl` app_process + KernelSU `service.d` 自启），见 `f9/README.md`
 
-## 性能/省电调优
+## 性能/省电调优（已废弃）
 
-KSU 模块 `w527-tuning`（源码 `ksu-tuning/`，已装在 `/data/adb/modules/w527-tuning/`）：
+> **状态（2026-12-29）**：`w527-tuning` 已废弃——灭屏降频守护导致待机/后台卡顿，2026-12-22 起
+> 设备端已给模块建 `disable` 停用，勿再部署或启用（见 `ksu-tuning/README.md`）。
+
+KSU 模块 `w527-tuning`（源码 `ksu-tuning/`，曾装在 `/data/adb/modules/w527-tuning/`，现已 disable）：
 
 | 项 | 改动 |
 | --- | --- |
 | schedutil | `up_rate_limit_us=100`（升频更快）、`down_rate_limit_us=2000`（降频更慢） |
 | IO 调度器 | eMMC 用 `noop` |
 | vm.swappiness | 100 |
-| 灭屏降频 | `bl_power=4` 时 CPU 上限 962MHz，亮屏恢复 1.82GHz |
+| 灭屏降频 | `bl_power=4` 时 CPU 上限 962MHz，亮屏恢复 1.82GHz（已废弃原因） |
 
-灭屏守护用 `setsid` 常驻，每 2 秒轮询背光状态。卸载模块并重启即回滚。
+灭屏守护用 `setsid` 常驻，每 0.3 秒轮询背光状态。卸载模块并重启即回滚。
 
 ## SUSFS（已放弃）
 
@@ -177,4 +183,5 @@ KSU 模块 `w527-tuning`（源码 `ksu-tuning/`，已装在 `/data/adb/modules/w
 | 开机动画 | `/data/local/tmp/bootanimation.zip.orig` |
 | 关机动画 | `/data/local/tmp/shutdownanimation.zip.orig` |
 | 第一屏 logo | `root/images/logo.orig.bin`（3MiB 分区镜像） |
-| 当前 miHoYo BMP | `root/images/logo-mihoyo.bmp` |
+| miHoYo BMP（12-13） | `root/images/logo-mihoyo.bmp` |
+| 定制 logo（12-20） | `root/images/logo-w527.bin`（白底）、`logo-w527b.bin`（黑底浅蓝字），源图 `logo-w527*.bmp` |

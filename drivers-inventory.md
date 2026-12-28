@@ -1,6 +1,6 @@
 # W527 原厂镜像驱动清单与逆向进度
 
-> 2026-12-17 更新：本文是 4.14 原厂镜像的驱动清单与逆向记录。5.10 移植已把这些驱动（含 mir3da/hx3918/as1509/eta6947/AFE 等）内建并补齐 i2c2/PMIC/传感器/USB/SIPC/显示等节点与配置；当前状态以 `qemu/README.md` 第24/25轮与 `boot-5.10-audit.md` 顶部修复状态为准。
+> 2026-12-29 更新：本文是 4.14 原厂镜像的驱动清单与逆向记录。5.10 移植已把这些驱动（含 mir3da/hx3918/as1509/eta6947/AFE 等）内建并补齐 i2c2/PMIC/传感器/USB/SIPC/显示等节点与配置，2026-12-20 已真机启动、12-24 驱动收口；当前状态以 `qemu/README.md` 第三十/三十一轮、`boot-5.10-audit.md` 顶部状态与 `realdevice/RESUME.md` 为准。
 
 数据来源：
 
@@ -224,4 +224,4 @@ media(125), gpu(119), hid(84), base(46), soc(32), clk(22), md(20), tty(20), scsi
 - 反汇编片段：`~/ldwj/w527/reverse/hx_probe.asm`、`mir3da_probe.asm`、`mir3da_work.asm`
 - 原厂源码树：`~/ldwj/w527/kernel/drivers/`
 - 已重写驱动：`~/ldwj/w527/och-driver/`
-- 当前 4.14 内核镜像：`~/ldwj/w527/root/images/boot-root-414-103.img`（#103，含 KVM）；驱动迭代期的 `boot-drv*.img` 已清理
+- 4.14 内核镜像：最新 `root/images/boot-root-414-104.img`（#104，升级 KernelSU；已编译未刷），设备运行 `boot-root-414-103.img`（#103，含 KVM）；驱动迭代期的 `boot-drv*.img` 已清理

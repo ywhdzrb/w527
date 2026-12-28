@@ -79,7 +79,7 @@ done
 本文最初是移植前的 API 阻断清单；当前状态已推进到 full32（`kernel-5.10` commit
 `c3ae69308`，2026-12-24 驱动移植收口）：
 
-- 上述 API 替换与主要驱动已全部移植并编进 `kernel-5.10`（补丁见 `patches/kernel-5.10.patch`，1126 个文件）。
+- 上述 API 替换与主要驱动已全部移植并编进 `kernel-5.10`（补丁见 `patches/kernel-5.10.patch`，1125 个文件）。
 - 追加适配：展讯 MUSB 私有扩展 backport 到 5.10 musb core；SETH/SIPX 的
   `dcache_inval_poc`/`timer_setup`/`ndo_tx_timeout(txqueue)`/`eth_random_addr`；
   SPRD_CPROC 的 `proc_ops`/`access_ok` 两参；charger-manager 4.14 完整版

@@ -13,8 +13,8 @@ QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 
 > **当前状态（2026-12-24，第三十一轮）**：
 >
-> - 驱动移植收口完成（内核 commit `c3ae69308`，`patches/kernel-5.10.patch` 1126 文件 /
->   15.2 MB）：同步 4.14 zdc-kernel 的 hx3918/da217/hynitron/dw_hyn/madev/WCN loopcheck
+> - 驱动移植收口完成（内核 commit `c3ae69308`，`patches/kernel-5.10.patch` 1125 文件 /
+>   15.99 MB）：同步 4.14 zdc-kernel 的 hx3918/da217/hynitron/dw_hyn/madev/WCN loopcheck
 >   最新驱动改动，补齐 `i2c-sprd-hw`/`sc2703` 稳压器/`fan54015` 充电驱动，配置启用
 >   `DRM_SPRD_GSP`、`I2C_SPRD_HW`、`REGULATOR_SC2703`、`CHARGER_FAN54015`、
 >   `HID_KEYTOUCH`、`HID_MULTITOUCH`。显示真实面板路径的两个 modeset 阻断项
@@ -1548,7 +1548,7 @@ system_server/SystemUI/Launcher3 存活，无 Oops；fb0 抓到正常桌面（�
 
 目标：对照 4.14 `zdc-kernel`（#92，`a9a6ccc8c` + 工作树驱动改动）补齐 5.10 剩余驱动
 缺口，先不做真机验证；内核分支 `w527-full32` commit `c3ae69308`，
-`patches/kernel-5.10.patch` 1126 文件 / 15.2 MB（sha256 `5cb9163d…`）。
+`patches/kernel-5.10.patch` 1125 文件 / 15.99 MB（sha256 `89c0c3e8…`）。
 
 - **从 4.14 同步的最新驱动改动**：
   - `drivers/misc/hx3918.c`（752→1370 行）：`hrs_init` 校准 LED 电流（0x28=0x40 等）、

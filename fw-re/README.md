@@ -81,6 +81,8 @@
 | 内核源码（5.10） | `~/ldwj/w527/kernel-5.10`（本地分支 `w527-full32` commit `c3ae69308`，AOSP common `9536d991b` + `patches/kernel-5.10.patch`；构建产物已清理，`.config` 保留） |
 | 签名私钥 | `~/ldwj/w527/root/tools/keys/rsa4096_*.pem`（未入库） |
 | 5.10 镜像工具 | `tools/make_boot.sh`、`tools/make_dtb_p31.sh`、`tools/make_vendor_510.sh`、`tools/fec_tool.c` |
+| 恢复/签名/测试工具 | `tools/restore_boot.sh`、`tools/restore_system.sh`（FDL2 恢复，自动重试等待 BROM）、`tools/sign_system.sh`（system AVB 重签）、`tools/auto_test.sh`（自动刷 boot 测试） |
+| ramdisk 实验工具（历史） | `tools/make_boot_ramdisk.sh`、`tools/build_initramfs.sh`、`tools/initwrap/`（initwrap6）、`tools/initramfs/`（init.c） |
 | 5.10 产物（本地） | `root/images/boot-5.10-full32.img`、`5.10-dtb-p31-full32.img`、`vendor-5.10-full32.img` |
 | FDL2 工具 | `~/ldwj/w527/root/tools/spd_linux.py`、`spd_linux_long.py`、`spd_dump` |
 | GSI 实验镜像 | `/mnt/usb/data/W527-root/gsi/`（AOSP 9 v102） |
@@ -210,7 +212,7 @@ hash/hashtree 内容与运行无关（当前没有 dm-verity）。
 - **历史（2026-11）**：vendor rc 增加 `magisk_boot`（`seclabel u:r:shell:s0`）+
   `magisk_late`，post-fs-data 启动 `magisk_boot.sh` 拉起 Magisk 26.4；Zygisk 桥接受限，
   LSPosed 只能用 Riru 1.9.2（API 100）。细节见 `../root/README.md` 历史章节。
-- **当前（2026-12-12 起）**：改为内核级 **ReSukiSU（KernelSU）v4.2.0-rc3**
+- **当前（2026-12-12 起）**：改为内核级 **ReSukiSU（KernelSU，2026-12 更名 BakaSU；2026-12-29 起 main `177b0144`）**
   （4.14.98-ywhdzrb 内核，`CONFIG_KSU=y`），vendor 的 magisk_boot/magisk_late 已删除；
   Xposed 模块用 **Vector 2.2**（JingMatrix LSPosed fork）+ Zygisk Next 1.5.3，
   IMEFix/F9/NoSwipe/WebPFix 等模块均已迁移。详见 `../root/README.md` 与

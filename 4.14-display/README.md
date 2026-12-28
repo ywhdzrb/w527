@@ -1,7 +1,11 @@
 # 4.14 展讯显示驱动参考源码（#66 内核对应）
 
+> 本快照对应 2026-12-17 的内核 `4.14.98-ywhdzrb #66`；设备当前运行 #103，最新已编译 #104。
+> `drivers/gpu/drm/sprd` 的后续提交（`sprd_gem_obj_create` 导出、`sprd_panel.c` 背光修复）
+> 见 fork `test` 分支，未同步回本快照。
+
 本目录是 `~/ldwj/zdc-kernel/drivers/gpu/drm/sprd/` 顶层显示驱动文件的只读快照，
-对应真机当前内核 `4.14.98-ywhdzrb #66`（含 `sprd_panel.c` 的背光调试打印与去掉
+对应当时真机内核 `4.14.98-ywhdzrb #66`（含 `sprd_panel.c` 的背光调试打印与去掉
 `is_enabled` 拒绝的补丁）。上游内核树不入库，这里只放排查亮屏时序/背光/F9 需要的文件：
 
 - `sprd_panel.c`：panel 初始化、`sprd_panel_prepare/enable/disable`、命令表发送、背光

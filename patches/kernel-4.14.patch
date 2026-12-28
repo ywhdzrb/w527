@@ -1,10 +1,30 @@
+diff --git a/.gitignore b/.gitignore
+index be92dfa89..7b09c8dd4 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -125,3 +125,6 @@ all.config
+ 
+ # fetched Android config fragments
+ kernel/configs/android-*.cfg
++
++# Generated device tree overlays
++*.dtbo
+diff --git a/.gitmodules b/.gitmodules
+index 0ff2bb3ab..cabc4ea21 100644
+--- a/.gitmodules
++++ b/.gitmodules
+@@ -1,3 +1,3 @@
+ [submodule "ReSukiSU"]
+ 	path = KernelSU
+-	url = https://github.com/ReSukiSU/ReSukiSU.git
++	url = https://github.com/Baka-SU/BakaSU.git
 diff --git a/KernelSU b/KernelSU
-index 205fa8e4b..239e1e887 160000
+index 205fa8e4b..177b01445 160000
 --- a/KernelSU
 +++ b/KernelSU
 @@ -1 +1 @@
 -Subproject commit 205fa8e4b609c2f14058089d4c06adce1b4817d7
-+Subproject commit 239e1e8871b8fcd51a6e5b3002e0ba522fdd99fb-dirty
++Subproject commit 177b01445693d697d8d0bfb03b9a07debbdd9053
 diff --git a/Makefile b/Makefile
 index e19acc512..a8e7c9e5a 100644
 --- a/Makefile
@@ -38,70 +58,6 @@ index 9c9432ac1..cb059cf92 100644
 +欢迎适配其他设备
 +相信现在一定有更多更好的内核了.jpg
 +什么时候我才能超过当时的自己（）
-diff --git a/arch/arm64/boot/dts/sprd/sp9832ep-haps-overlay.dtbo b/arch/arm64/boot/dts/sprd/sp9832ep-haps-overlay.dtbo
-new file mode 100644
-index 000000000..9c6b2bf4d
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/sp9832ep-haps-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/sp9863a-1h10-overlay.dtbo b/arch/arm64/boot/dts/sprd/sp9863a-1h10-overlay.dtbo
-new file mode 100644
-index 000000000..d32ae183b
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/sp9863a-1h10-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/sp9863a-2h10-overlay.dtbo b/arch/arm64/boot/dts/sprd/sp9863a-2h10-overlay.dtbo
-new file mode 100644
-index 000000000..9628e6d8e
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/sp9863a-2h10-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/ud710-2h10-overlay.dtbo b/arch/arm64/boot/dts/sprd/ud710-2h10-overlay.dtbo
-new file mode 100644
-index 000000000..16cf400f9
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ud710-2h10-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/ud710-3h10-overlay.dtbo b/arch/arm64/boot/dts/sprd/ud710-3h10-overlay.dtbo
-new file mode 100644
-index 000000000..451b99965
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ud710-3h10-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/ud710-3h10u-overlay.dtbo b/arch/arm64/boot/dts/sprd/ud710-3h10u-overlay.dtbo
-new file mode 100644
-index 000000000..908ea99c7
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ud710-3h10u-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/ud710-haps-bkd-overlay.dtbo b/arch/arm64/boot/dts/sprd/ud710-haps-bkd-overlay.dtbo
-new file mode 100644
-index 000000000..9c6b2bf4d
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ud710-haps-bkd-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/ud710-haps-overlay.dtbo b/arch/arm64/boot/dts/sprd/ud710-haps-overlay.dtbo
-new file mode 100644
-index 000000000..9c6b2bf4d
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ud710-haps-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/ud710-orca-haps-overlay.dtbo b/arch/arm64/boot/dts/sprd/ud710-orca-haps-overlay.dtbo
-new file mode 100644
-index 000000000..9c6b2bf4d
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ud710-orca-haps-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/ums312-1h10-overlay.dtbo b/arch/arm64/boot/dts/sprd/ums312-1h10-overlay.dtbo
-new file mode 100644
-index 000000000..7b405ccd3
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ums312-1h10-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/ums312-20c10-overlay.dtbo b/arch/arm64/boot/dts/sprd/ums312-20c10-overlay.dtbo
-new file mode 100644
-index 000000000..86ca773f0
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ums312-20c10-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/ums312-2h10-overlay.dtbo b/arch/arm64/boot/dts/sprd/ums312-2h10-overlay.dtbo
-new file mode 100644
-index 000000000..4a6d4b69f
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ums312-2h10-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/ums312-haps-overlay.dtbo b/arch/arm64/boot/dts/sprd/ums312-haps-overlay.dtbo
-new file mode 100644
-index 000000000..9c6b2bf4d
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ums312-haps-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/ums518-haps-bkd-overlay.dtbo b/arch/arm64/boot/dts/sprd/ums518-haps-bkd-overlay.dtbo
-new file mode 100644
-index 000000000..9c6b2bf4d
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ums518-haps-bkd-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/ums518-haps-overlay.dtbo b/arch/arm64/boot/dts/sprd/ums518-haps-overlay.dtbo
-new file mode 100644
-index 000000000..9c6b2bf4d
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ums518-haps-overlay.dtbo differ
-diff --git a/arch/arm64/boot/dts/sprd/ums518-zebu-overlay.dtbo b/arch/arm64/boot/dts/sprd/ums518-zebu-overlay.dtbo
-new file mode 100644
-index 000000000..9c6b2bf4d
-Binary files /dev/null and b/arch/arm64/boot/dts/sprd/ums518-zebu-overlay.dtbo differ
 diff --git a/drivers/gpu/drm/sprd/sprd_gem.c b/drivers/gpu/drm/sprd/sprd_gem.c
 index f62e5c39c..59a9a4fc8 100644
 --- a/drivers/gpu/drm/sprd/sprd_gem.c
@@ -1608,13 +1564,8 @@ index 000000000..f9919b35f
 +MODULE_AUTHOR("tikva");
 +MODULE_DESCRIPTION("DW touch customized sysfs nodes");
 +MODULE_LICENSE("GPL v2");
-diff --git a/drivers/input/touchscreen/hynitron/Kconfig b/drivers/input/touchscreen/hynitron/Kconfig
-old mode 100644
-new mode 100755
 diff --git a/drivers/input/touchscreen/hynitron/Makefile b/drivers/input/touchscreen/hynitron/Makefile
-old mode 100644
-new mode 100755
-index 1783dc3f4..fbed98274
+index 1783dc3f4..fbed98274 100644
 --- a/drivers/input/touchscreen/hynitron/Makefile
 +++ b/drivers/input/touchscreen/hynitron/Makefile
 @@ -1,12 +1,16 @@
@@ -1646,7 +1597,7 @@ index 1783dc3f4..fbed98274
 +hynitron_touch-objs += hyn_chips/hyn_cst76xx.o
 +hynitron_touch-objs += hyn_chips/hyn_cst8xxT.o
 diff --git a/drivers/input/touchscreen/hynitron/hyn_cfg.h b/drivers/input/touchscreen/hynitron/hyn_cfg.h
-new file mode 100755
+new file mode 100644
 index 000000000..b6ccc6076
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_cfg.h
@@ -1698,7 +1649,7 @@ index 000000000..b6ccc6076
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/cst226se_fw.h b/drivers/input/touchscreen/hynitron/hyn_chips/cst226se_fw.h
-new file mode 100755
+new file mode 100644
 index 000000000..8120d6f64
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/cst226se_fw.h
@@ -2190,7 +2141,7 @@ index 000000000..8120d6f64
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/cst3240_fw.h b/drivers/input/touchscreen/hynitron/hyn_chips/cst3240_fw.h
-new file mode 100755
+new file mode 100644
 index 000000000..b0a478870
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/cst3240_fw.h
@@ -3223,7 +3174,7 @@ index 000000000..b0a478870
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/cst36xxes_fw.h b/drivers/input/touchscreen/hynitron/hyn_chips/cst36xxes_fw.h
-new file mode 100755
+new file mode 100644
 index 000000000..943e42d8c
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/cst36xxes_fw.h
@@ -3873,7 +3824,7 @@ index 000000000..943e42d8c
 +};
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/cst3xx_fw.h b/drivers/input/touchscreen/hynitron/hyn_chips/cst3xx_fw.h
-new file mode 100755
+new file mode 100644
 index 000000000..eba8ddcd5
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/cst3xx_fw.h
@@ -5425,7 +5376,7 @@ index 000000000..eba8ddcd5
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/cst66xx_fw1.h b/drivers/input/touchscreen/hynitron/hyn_chips/cst66xx_fw1.h
-new file mode 100755
+new file mode 100644
 index 000000000..3993da572
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/cst66xx_fw1.h
@@ -7998,7 +7949,7 @@ index 000000000..3993da572
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/cst66xx_fw2.h b/drivers/input/touchscreen/hynitron/hyn_chips/cst66xx_fw2.h
-new file mode 100755
+new file mode 100644
 index 000000000..a109389de
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/cst66xx_fw2.h
@@ -10572,7 +10523,7 @@ index 000000000..a109389de
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/cst76xx_fw.h b/drivers/input/touchscreen/hynitron/hyn_chips/cst76xx_fw.h
-new file mode 100755
+new file mode 100644
 index 000000000..ad44ebaac
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/cst76xx_fw.h
@@ -15450,7 +15401,7 @@ index 000000000..ad44ebaac
 +#endif
 \ No newline at end of file
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/cst7xx_fw.h b/drivers/input/touchscreen/hynitron/hyn_chips/cst7xx_fw.h
-new file mode 100755
+new file mode 100644
 index 000000000..2b5fb45e2
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/cst7xx_fw.h
@@ -16455,7 +16406,7 @@ index 000000000..2b5fb45e2
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/cst840u_fw.h b/drivers/input/touchscreen/hynitron/hyn_chips/cst840u_fw.h
-new file mode 100755
+new file mode 100644
 index 000000000..2de3ea784
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/cst840u_fw.h
@@ -19287,7 +19238,7 @@ index 000000000..2de3ea784
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/cst8xxT_fw.h b/drivers/input/touchscreen/hynitron/hyn_chips/cst8xxT_fw.h
-new file mode 100755
+new file mode 100644
 index 000000000..5064e2b51
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/cst8xxT_fw.h
@@ -20263,7 +20214,7 @@ index 000000000..5064e2b51
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/cst92xx_fw.h b/drivers/input/touchscreen/hynitron/hyn_chips/cst92xx_fw.h
-new file mode 100755
+new file mode 100644
 index 000000000..b9cdba9c7
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/cst92xx_fw.h
@@ -22318,7 +22269,7 @@ index 000000000..b9cdba9c7
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst226se.c b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst226se.c
-new file mode 100755
+new file mode 100644
 index 000000000..4c3832ca9
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst226se.c
@@ -22858,7 +22809,7 @@ index 000000000..4c3832ca9
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst3240.c b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst3240.c
-new file mode 100755
+new file mode 100644
 index 000000000..e4d075446
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst3240.c
@@ -23472,7 +23423,7 @@ index 000000000..e4d075446
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst36xxes.c b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst36xxes.c
-new file mode 100755
+new file mode 100644
 index 000000000..a04c7eb56
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst36xxes.c
@@ -24272,7 +24223,7 @@ index 000000000..a04c7eb56
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst3xx.c b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst3xx.c
-new file mode 100755
+new file mode 100644
 index 000000000..099a54a76
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst3xx.c
@@ -24710,7 +24661,7 @@ index 000000000..099a54a76
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst66xx.c b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst66xx.c
-new file mode 100755
+new file mode 100644
 index 000000000..a5a11cd5e
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst66xx.c
@@ -25484,7 +25435,7 @@ index 000000000..a5a11cd5e
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst76xx.c b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst76xx.c
-new file mode 100755
+new file mode 100644
 index 000000000..865bf4c47
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst76xx.c
@@ -26620,7 +26571,7 @@ index 000000000..865bf4c47
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst840u.c b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst840u.c
-new file mode 100755
+new file mode 100644
 index 000000000..a8451b32f
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst840u.c
@@ -27599,7 +27550,7 @@ index 000000000..a8451b32f
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst8xxT.c b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst8xxT.c
-new file mode 100755
+new file mode 100644
 index 000000000..a6e07fe29
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst8xxT.c
@@ -28190,7 +28141,7 @@ index 000000000..a6e07fe29
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst92xx.c b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst92xx.c
-new file mode 100755
+new file mode 100644
 index 000000000..aa238d5d5
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_chips/hyn_cst92xx.c
@@ -29124,7 +29075,7 @@ index 000000000..aa238d5d5
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_core.c b/drivers/input/touchscreen/hynitron/hyn_core.c
-new file mode 100755
+new file mode 100644
 index 000000000..6588cd490
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_core.c
@@ -30208,7 +30159,7 @@ index 000000000..6588cd490
 +MODULE_LICENSE("GPL v2");
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_core.h b/drivers/input/touchscreen/hynitron/hyn_core.h
-new file mode 100755
+new file mode 100644
 index 000000000..5a9021775
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_core.h
@@ -30611,7 +30562,7 @@ index 000000000..5a9021775
 +
 +#endif
 diff --git a/drivers/input/touchscreen/hynitron/hyn_lib/hyn_fs_node.c b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_fs_node.c
-new file mode 100755
+new file mode 100644
 index 000000000..4c9d20a8b
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_fs_node.c
@@ -30888,7 +30839,7 @@ index 000000000..4c9d20a8b
 +}
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_lib/hyn_gesture.c b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_gesture.c
-new file mode 100755
+new file mode 100644
 index 000000000..fdeec32aa
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_gesture.c
@@ -30994,7 +30945,7 @@ index 000000000..fdeec32aa
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_lib/hyn_i2c.c b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_i2c.c
-new file mode 100755
+new file mode 100644
 index 000000000..4745098fe
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_i2c.c
@@ -31225,7 +31176,7 @@ index 000000000..4745098fe
 +#endif
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_lib/hyn_prox.c b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_prox.c
-new file mode 100755
+new file mode 100644
 index 000000000..3505583ef
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_prox.c
@@ -31616,7 +31567,7 @@ index 000000000..3505583ef
 +
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_lib/hyn_spi.c b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_spi.c
-new file mode 100755
+new file mode 100644
 index 000000000..ac45135a1
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_spi.c
@@ -31708,7 +31659,7 @@ index 000000000..ac45135a1
 +#endif
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_lib/hyn_tool.c b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_tool.c
-new file mode 100755
+new file mode 100644
 index 000000000..debd8be60
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_tool.c
@@ -31960,7 +31911,7 @@ index 000000000..debd8be60
 +#endif
 +
 diff --git a/drivers/input/touchscreen/hynitron/hyn_lib/hyn_ts_ext.c b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_ts_ext.c
-new file mode 100755
+new file mode 100644
 index 000000000..fa92df7f5
 --- /dev/null
 +++ b/drivers/input/touchscreen/hynitron/hyn_lib/hyn_ts_ext.c
@@ -32545,9 +32496,6 @@ index 000000000..fa92df7f5
 +
 +
 +
-diff --git a/drivers/input/touchscreen/hynitron/hynitron_common.h b/drivers/input/touchscreen/hynitron/hynitron_common.h
-old mode 100644
-new mode 100755
 diff --git a/drivers/input/touchscreen/hynitron/hynitron_config.h b/drivers/input/touchscreen/hynitron/hynitron_config.h
 deleted file mode 100644
 index b0082011f..000000000
@@ -45037,59 +44985,3 @@ index ae39c56b6..ea9ff0110 100644
  endif
  
  # Generated files need one more search path to include headers in source tree
-diff --git a/KernelSU/kernel/supercall/dispatch.c b/KernelSU/kernel/supercall/dispatch.c
-index 1edc0640..08292b5b 100644
---- a/KernelSU/kernel/supercall/dispatch.c
-+++ b/KernelSU/kernel/supercall/dispatch.c
-@@ -1000,16 +1000,8 @@ int ksu_handle_susfs_cmd(unsigned int cmd, void __user **arg)
-         susfs_add_sus_path(arg);
-         return 0;
-     }
--    case CMD_SUSFS_ADD_SUS_PATH_LOOP: {
--        susfs_add_sus_path_loop(arg);
--        return 0;
--    }
- #endif //#ifdef CONFIG_KSU_SUSFS_SUS_PATH
- #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
--    case CMD_SUSFS_HIDE_SUS_MNTS_FOR_NON_SU_PROCS: {
--        susfs_set_hide_sus_mnts_for_non_su_procs(arg);
--        return 0;
--    }
- #endif //#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
- #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
-     case CMD_SUSFS_ADD_SUS_KSTAT: {
-@@ -1049,20 +1041,6 @@ int ksu_handle_susfs_cmd(unsigned int cmd, void __user **arg)
-         return 0;
-     }
- #endif //#ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT
--#ifdef CONFIG_KSU_SUSFS_SUS_MAP
--    case CMD_SUSFS_ADD_SUS_MAP: {
--        susfs_add_sus_map(arg);
--        return 0;
--    }
--#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
--    case CMD_SUSFS_ENABLE_AVC_LOG_SPOOFING: {
--        susfs_set_avc_log_spoofing(arg);
--        return 0;
--    }
--    case CMD_SUSFS_SHOW_ENABLED_FEATURES: {
--        susfs_get_enabled_features(arg);
--        return 0;
--    }
-     case CMD_SUSFS_SHOW_VARIANT: {
-         susfs_show_variant(arg);
-         return 0;
-diff --git a/KernelSU/kernel/supercall/supercall.c b/KernelSU/kernel/supercall/supercall.c
-index 7fde216a..cd9ad051 100644
---- a/KernelSU/kernel/supercall/supercall.c
-+++ b/KernelSU/kernel/supercall/supercall.c
-@@ -11,6 +11,9 @@
- #include <linux/version.h>
- 
- #ifdef CONFIG_KSU_SUSFS
-+#ifndef SUSFS_MAGIC
-+#define SUSFS_MAGIC 0xFAFAFAFA
-+#endif
- #include <linux/namei.h>
- #include <linux/susfs.h>
- #endif // #ifdef CONFIG_KSU_SUSFS

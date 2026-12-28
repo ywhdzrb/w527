@@ -32,7 +32,7 @@
 - cache 整镜像可用 `mcopy -o Image.efi ::/Image.efi` 更新后经 FDL 写入。
 - 构建：`cd kernel-5.10 && make ARCH=arm64 LLVM=1 -j16 Image`（模块加 `modules`）。
   最终配置见 `realdevice/kernel-5.10.config`，内核补丁见
-  `patches/kernel-5.10.patch`（基线 `9536d991b`，当前对应 `c3ae69308`，1126 文件）。
+  `patches/kernel-5.10.patch`（基线 `9536d991b`，当前对应 `c3ae69308`，1125 文件）。
 - 设备标识 `uws6152_1h10_go`，cmdline 含
   `lcd_name=lcd_co5300_mipi_410x502_qc_hd lcd_base=9eb0c000 lcd_size=502x408`、
   `oops=panic`。
@@ -43,9 +43,9 @@
   PMIC poweroff 冷重启）。
 - 显示：SwiftShader 软件渲染 + HWC qemu 写 `/dev/graphics/fb0`（412x502），物理面板
   由 U-Boot 初始化；真实面板 DRM 见“显示调试”。
-- 触摸、传感器（hyn、da217/mir3da、as1509、hx3918）、按键、振动、充电、亮度已 probe。
-  驱动已与 4.14 zdc-kernel 同步到 2026-12-23 版本（含 hx3918 频域心率、手势、计步
-  EV_ABS 等），并补齐 4.14 BSP 的 `i2c-sprd-hw`、`sc2703` 稳压器、`fan54015` 充电驱动。
+- 触摸、传感器（hyn、da217/mir3da、as1509、hx3918）、按键、振动、充电、亮度已在 v38 真机
+  上验证 probe。2026-12-24 收口新同步的驱动（含 hx3918 频域心率、手势、计步 EV_ABS 等，
+  以及补齐的 `i2c-sprd-hw`、`sc2703` 稳压器、`fan54015` 充电驱动）未打包真机镜像验证。
 - 音频：SC2730 ASoC 声卡注册；ASoC DMA 中断 SPI180 被 GIC Group 0 锁定不可用。
   AGDSP 由 `w527-agdsp-boot.sh` 开机自启（从 `l_agdsp` 分区 dd 5MB 到
   `/sys/bus/platform/devices/audiocp_boot/agdsp`，写 stop/start；首次 AGCP 唤醒超时

@@ -1,5 +1,12 @@
 # 原厂 4.14 驱动与 5.10 移植驱动逆向对账
 
+> **最新状态（2026-12-29）**：本文正文是 2026-12-18 对 **full28** 的静态对账记录，保留原貌。
+> 2026-12-20 5.10 已走 UEFI 路线在真机启动到桌面，2026-12-24 驱动移植收口（`kernel-5.10`
+> `w527-full32` commit `c3ae69308`；`patches/kernel-5.10.patch` 1125 文件 / 15.99 MB，
+> sha256 `89c0c3e8…`），2026-12-25 设备刷回 4.14 #103（KVM），5.10 真机验证暂停；
+> 4.14 内核 2026-12-29 升级 KernelSU 后重编 #104。详见 `qemu/README.md` 第三十/三十一轮
+> 与 `realdevice/RESUME.md`。
+
 日期：2026-12-18
 
 对账对象：
@@ -43,7 +50,7 @@ drivers/wcn/bluetooth/driver/tty-sdio/tty.c factory 448，zdc 8
 | 5.10 显示路径收尾 | `i2c-sprd.c` runtime PM 中断防护（消除 `SETCRTC` 时 `sprd_i2c_isr` synchronous external abort）与超时清中断；`sprd_dsi.c` 删除首次 `encoder_enable` 跳过；待真机验证（`sprd_drm.bringup=1`） |
 
 配置：`realdevice/kernel-5.10.config`（sha256 `51101620…`）与 `qemu/config-5.10-qemu`
-（sha256 `da1891fd…`）同步新增 6 项；内核 commit `c3ae69308`，补丁 1126 文件 / 15.2 MB。
+（sha256 `da1891fd…`）同步新增 6 项；内核 commit `c3ae69308`，补丁 1125 文件 / 15.99 MB（sha256 `89c0c3e8…`）。
 
 > 本文正文是 2026-12-18 对 **full28** 的静态对账记录，保留原貌；P0/P1 缺陷已在
 > full29 修复，剩余驱动/软件缺口已在 full30 全部移植或确认原厂未启用（见下方

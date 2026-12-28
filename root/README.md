@@ -1,30 +1,32 @@
 # W527 华强北手表 root 记录
 
-> **文档状态（2026-12-25 更新）**
+> **文档状态（2026-12-29 更新）**
 
-- **当前日常方案（2026-12-12 起）**：4.14 自定义内核 + **ReSukiSU（KernelSU）**，
+- **当前日常方案（2026-12-12 起）**：4.14 自定义内核 + **BakaSU（原 ReSukiSU，KernelSU）**，
   Xposed 模块由 **Vector 2.2**（JingMatrix 的 LSPosed fork）+ **Zygisk Next 1.5.3** 加载。
   旧的 Magisk 26.4 + Riru/LSPosed 路线已停用，下文 2026-11 的 Magisk 章节保留为历史记录与
   应急参考；当前方案见下一节。
 - **5.10 + Android 12 GSI 移植（未完工，真机验证暂停）**：真机已能在 UEFI 路线启动到
   桌面（2026-12-20，v38），2026-12-24 驱动移植收口（见 `../qemu/README.md` 第三十一轮），
-  **未集成 KSU**；2026-12-25 设备已刷回 4.14 KSU 内核 #103（KVM），5.10 镜像与配置
-  保留在备份目录（见 `../realdevice/RESUME.md`）。
+  **未集成 KSU**；2026-12-25 设备已刷回 4.14 KSU 内核 #103（KVM），2026-12-29 用新版
+  KernelSU 编出 #104（未刷），5.10 镜像与配置保留在备份目录（见 `../realdevice/RESUME.md`）。
 - 本仓库不包含签名私钥（`tools/keys/`）、分区备份镜像与 APK；文中 `/mnt/usb/...` 与
   `root/images/boot-5.10-*` 均为本地路径/产物。
 
-## 当前方案（2026-12）：ReSukiSU（KernelSU）+ Vector 2.2
+## 当前方案（2026-12）：BakaSU（原 ReSukiSU，KernelSU）+ Vector 2.2
 
 2026-12-12 起日常系统 root 改为**内核级 KernelSU**，不再依赖 vendor init 的 Magisk 服务；
 同时用 Vector 2.2 取代旧 LSPosed Riru 方案：
 
-- **内核**：`~/ldwj/zdc-kernel`（ZeroDreamCat UWS6152 4.14.98）+ **ReSukiSU v4.2.0-rc3**
+- **内核**：`~/ldwj/zdc-kernel`（ZeroDreamCat UWS6152 4.14.98）+ **BakaSU（原 ReSukiSU）main
+  `177b0144`**（内核 #104 起；版本串 `v4.2.0-rc3-177b0144@BakaSU`）
   （`CONFIG_KSU=y`，`su` 域 `u:r:ksu:s0`），GCC 4.9 工具链；内核名改为
   `4.14.98-ywhdzrb`（`EXTRAVERSION` 清空 + `CONFIG_LOCALVERSION="-ywhdzrb"`）。
   boot 用 `fw-re/tools/make_boot.sh` 重签（公钥仍 `rsa4096_boot.pem`）后刷入 `mmcblk0p30`；
-  本地镜像：当前 `root/images/boot-root-414-103.img`（#103，含 KVM 与 ext4 sysfs 幂等
-  修复）、KVM 首次验证版 `boot-root-414-101.img` 与 12-12 首个自编内核 `boot-ywhdzrb.img`；
-  `boot-drv*.img` 等逐日迭代镜像已随工作区整理清理。
+  本地镜像：最新 `root/images/boot-root-414-104.img`（#104，升级 KernelSU 到 BakaSU main
+  177b0144；已编译未刷）、设备当前运行 `boot-root-414-103.img`（#103，含 KVM 与 ext4
+  sysfs 幂等修复）、KVM 首次验证版 `boot-root-414-101.img` 与 12-12 首个自编内核
+  `boot-ywhdzrb.img`；`boot-drv*.img` 等逐日迭代镜像已随工作区整理清理。
 - **Magisk 停用**：从 vendor init 删除 `magisk_boot`/`magisk_late` 服务并删掉 `/sbin` 下
   magisk 软链；`/system/bin/su` 保留。下文 Magisk 26.4 路线不再使用。
 - **Xposed/模块框架**：**Vector 2.2**（包名 `org.matrix.vector.manager`，配置文件仍用
@@ -39,7 +41,8 @@
   - system_server hook 的 scope 必须包含 `system` 与 `system_server`（只写 `android`
     不触发）。
 - **KSU 模块**：`/data/adb/modules/`，如 `w527-dark-mode`（action.sh 切换 `cmd uimode night`，
-  开机恢复）、`w527-tuning`（`ksu-tuning/`）等；管理器是 ReSukiSU
+  开机恢复）等；`w527-tuning`（`ksu-tuning/`）的灭屏降频守护 2026-12-22 已废弃（设备端已
+  disable，勿再启用）；管理器是 ReSukiSU
   （`com.resukisu.resukisu`）。禁用模块不能用目录 `.disabled` 后缀，要在模块内建 `disable`
   文件或移出 `modules/`。
 - **其他当前状态**：GMS/Play Store 已修（MindTheGapps 9 + 解压 GMS 原生 .so）、CMFA 代理、
@@ -101,7 +104,7 @@ POC 临时 root 仍保留作应急（清后台不掉，重启失效），但不�
 | 位置 | 内容 |
 | --- | --- |
 | `/mnt/usb/data/W527-root/partitions/` | 41 个分区备份，约 5.9GB，含 boot、recovery、system、vendor、product、cache、校准与基带 |
-| `images/` | 原版/4.14 备份（`boot.img`、`boot-ywhdzrb.img`、`boot-root-414-101.img`、`boot-root-414-103.img`、`boot_backup_414.img`、`dtb_backup_414.img`、`logo.*`）、5.10 full32 四件套与 `tailscale.apk`（本地，不入库；旧 full*/boot-drv*/12-21～25 试验镜像已清理） |
+| `images/` | 原版/4.14 备份（`boot.img`、`boot-ywhdzrb.img`、`boot-root-414-101.img`、`boot-root-414-103.img`、`boot-root-414-104.img`、`boot_backup_414.img`、`dtb_backup_414.img`、`logo.orig.bin`、`logo-mihoyo.bmp`、`logo-w527*.bin/.bmp`）、5.10 full32 四件套与 `tailscale.apk`（本地，不入库；旧 full*/boot-drv*/12-21～25 试验镜像已清理） |
 | `tools/` | 改好的 spd_dump、fdl1/fdl2、splloader.img、SPRD 签名工具与私钥、Magisk APK、POC APK |
 | `logs/` | FDL2 分区表 XML、内核配置、完整操作日志 |
 | `notes/` | 解包出来的 dtb 与 kernel |
