@@ -1,12 +1,12 @@
 # 敏感信息与本地凭据（不随仓库分发）
 /root/tools/keys/
-/remote-control/token.txt
+/tools/remote-control/token.txt
 /metadata.yaml
 **/.opencode/
 *.pem
 *.keystore
 
-# 内核源码树（体积大，5.10 改动以补丁形式放在 patches/）
+# 内核源码树（体积大，改动以补丁形式放在 patches/）
 /kernel/
 /kernel-5.10/
 /kbuild-clean/
@@ -25,13 +25,13 @@
 /root/tools/spd_dump
 /root/tools/splloader.img
 /root/tools/SPRD*
-/fw-re/tools/initwrap/initwrap6
-/watchface/work/
-/watchface/out/
-/remote-control/apk/
-/remote-control/.venv/
-/remote-control/watch-app/watchremote.apk
-/remote-control/watch-app/unsigned.apk
+/firmware/tools/initwrap/initwrap6
+/tools/watchface/work/
+/tools/watchface/out/
+/tools/remote-control/apk/
+/tools/remote-control/.venv/
+/tools/remote-control/watch-app/watchremote.apk
+/tools/remote-control/watch-app/unsigned.apk
 /qemu/dl/
 /qemu/logs/
 /qemu/__pycache__/
@@ -45,22 +45,22 @@
 /qemu/vendor-root/bin/
 /qemu/vendor-root/pvrsrvkm.ko
 /qemu/stub-libs/
-/gpu-rogue/out/
-/gpu-rogue/firmware/
-/gpu-rogue/driver/binary_sharkl5_android_release/
+/drivers/gpu-rogue/out/
+/drivers/gpu-rogue/firmware/
+/drivers/gpu-rogue/driver/binary_sharkl5_android_release/
 /reverse/vmlinux_prod.elf
 /reverse/sensors_hal.so
 /reverse/__pycache__/
-/kernel-susfs/ksu_susfs_arm64
-/unlock/gen_spl-unlock-legacy
-/unlock/gen_fdl1-dl
-/unlock/spl_*.bin
-/xposed-*/out/
-/xposed-*/dex/
-/xposed-*/stub_classes/
-/xposed-*/module.jar
-/xposed-*/base.apk
-/xposed-*/unsigned.apk
+/modules/kernel-susfs/ksu_susfs_arm64
+/tools/unlock/gen_spl-unlock-legacy
+/tools/unlock/gen_fdl1-dl
+/tools/unlock/spl_*.bin
+/modules/xposed-*/out/
+/modules/xposed-*/dex/
+/modules/xposed-*/stub_classes/
+/modules/xposed-*/module.jar
+/modules/xposed-*/base.apk
+/modules/xposed-*/unsigned.apk
 
 # 通用构建产物与二进制
 *.o
@@ -78,8 +78,8 @@
 *.orig
 *.pdf
 __pycache__/
-autodebug/reports/
-realdevice/vendor-tools/w527_audio_hal/audio.primary.uws6152_1h10_go.so
+/tools/autodebug/reports/
+/realdevice/vendor-tools/w527_audio_hal/audio.primary.uws6152_1h10_go.so
 
 # 本地详细笔记（不入库）
 /realdevice/*.local.md
