@@ -6,7 +6,7 @@
 
 日常系统 `4.14.98-ywhdzrb`（#104）的改动全部提交在 fork 仓库 `ywhdzrb/android_uws6152_4.14.98` 的 `test` 分支（最新 commit `a02fbd38c`，基于上游 `f2b04c419`）。`kernel-4.14.patch` 是由该分支导出的快照（`git -C zdc-kernel diff f2b04c419 HEAD`，71 个文件，2.4 MB，sha256 `a2225d29…`），已可直接 `git apply`，不含 `.dtbo` 等构建产物；对应 `.config` 为 `config-4.14`：
 
-- ReSukiSU（KernelSU，2026-12 更名 BakaSU）手动 hook 集成（`CONFIG_KSU_MANUAL_HOOK*`）；`KernelSU` 子模块指向原仓库 `Baka-SU/BakaSU` 的 main `177b0144`（2026-12-27，版本串 `v4.2.0-rc3-177b0144@BakaSU`）。此前在 `239e1e88` 上做的 4.14 susfs 适配（BakaSU fork `w527` 分支 `fe4730b5`）不再使用，`CONFIG_KSU_SUSFS` 保持关闭
+- ReSukiSU（KernelSU，2026-12 更名 BakaSU）手动 hook 集成（`CONFIG_KSU_MANUAL_HOOK*`）；`KernelSU` 子模块指向原仓库 `Baka-SU/BakaSU` 的 main `177b0144`（2026-12-27，版本串 `v4.2.0-rc3-177b0144@BakaSU`）。此前在 `239e1e88` 上做的 4.14 susfs 适配（`w527` 分支，已随 `ywhdzrb/BakaSU` fork 删除）不再使用，`CONFIG_KSU_SUSFS` 保持关闭
 - 内核名 `4.14.98-ywhdzrb`（`EXTRAVERSION` 清空 + `CONFIG_LOCALVERSION`）
 - 缺失驱动补回：hyn 新架构触摸驱动（替换原 hynitron）、`as1509` 霍尔、`da217` 加速度/计步重写、`hx3918` 心率血氧、`dw_hyn`、`madev` 指纹 SPI、`map_user`、`bigfill`、`psdump`
 - 原厂 vendor 模块 ABI 对齐：`include/misc/wcn_bus.h`（`mchn_ops_t` 字段顺序、`sprdwcn_bus_ops.get_bus_status` 移到末尾）

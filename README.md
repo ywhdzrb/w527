@@ -51,7 +51,7 @@ BiDeZhi `CD_Watch_A`（Unisoc UWS6152，Android 9）从固件逆向、系统定�
 - 4.14 改动不再停留在工作树 + patch：`zdc-kernel` 剩余 29 个改动文件与 36 个新驱动源文件拆成 11 个提交，与之前未推的 `a9a6ccc8c` 一起推到 fork `test`（最新 `a02fbd38c`）；`zdc-kernel/.gitmodules` 的 KernelSU 指向原仓库更名后的 `Baka-SU/BakaSU`，子模块升级到其 main `177b0144`（原 ReSukiSU 239e1e88 上的 4.14 susfs 适配不再使用）。
 - 用新版 KernelSU 重编 4.14 内核 #104：`Image` sha256 `21d3990b…`，boot 镜像 `root/images/boot-root-414-104.img`（sha256 `35d32bd5…`），KernelSU 版本串 `v4.2.0-rc3-177b0144@BakaSU`；2026-12-29 通过 WatchRemote 远程刷入 `mmcblk0p30` 并验证启动（uname #104、KSU root 正常、boot 分区 sha256 一致）。
 - `patches/kernel-4.14.patch` 改由 fork 分支导出（`git diff f2b04c419 HEAD`，71 文件 / 2.4 MB，sha256 `a2225d29…`，不含 `.dtbo`，`git apply --check` 通过）；`patches/kernel-5.10.patch` 重新导出为可应用版本（`--binary` 保留 `firmware/regulatory.db`，排除第三方 PDF：1125 文件 / 15.99 MB，sha256 `89c0c3e8…`）。
-- 主仓库子模块指针更新：`android_uws6152_4.14.98` → `a02fbd38c`、`BakaSU` → `fa2d5e6d`（fork main，`branch = main`）。
+- 主仓库子模块指针更新：`android_uws6152_4.14.98` → `a02fbd38c`、`BakaSU` → `177b0144`（上游 `Baka-SU/BakaSU` main）；删除了多余的 `ywhdzrb/BakaSU` fork（12-22 建、12-29 停用的 `w527` 适配分支随之作废），`.gitmodules` 的 BakaSU 改指上游。
 - 文档按代码/磁盘现状对账：重写 5.10 真机验证状态（区分已验证/待验证/未移植），补 `boot-5.10-audit.md` 顶部状态；新增 `xposed-imefix`/`xposed-noswipe`/`xposed-integrity-spoof`/`ksu-tuning`/`unlock`/`kernel-susfs`/`reverse` 的 README；同步各文档的补丁数字与 sha。
 
 ### 2026-12-25
@@ -154,12 +154,12 @@ GPU 驱动源码位于 `gpu-rogue/driver/`，固件与预编译产物不入库�
 
 ## 外部仓库与子模块
 
-外部引用的仓库都作为 git 子模块挂在 `submodules/` 下（按需 `git submodule update --init --depth 1 <path>`）。**只有需要改代码的仓库才 fork 到本人名下**（4.14 内核 `android_uws6152_4.14.98` 与 BakaSU（原 ReSukiSU）），其余一律直接引用上游：
+外部引用的仓库都作为 git 子模块挂在 `submodules/` 下（按需 `git submodule update --init --depth 1 <path>`）。**只有需要改代码的仓库才 fork 到本人名下**（当前只有 4.14 内核 `android_uws6152_4.14.98`），其余一律直接引用上游：
 
 | 子模块 | 来源 | 说明 |
 | --- | --- | --- |
 | `submodules/android_uws6152_4.14.98` | fork（上游 `ZeroDreamCat`） | 4.14 日常内核主线：`test` 分支最新 `a02fbd38c`（全部改动已提交）；`patches/kernel-4.14.patch` 是其相对上游的快照 |
-| `submodules/BakaSU` | fork（上游 `Baka-SU/BakaSU`，原 `ReSukiSU/ReSukiSU`） | KernelSU fork（main `fa2d5e6d`；另有 `w527` 分支 `fe4730b5` 的 4.14 susfs 适配，现未使用） |
+| `submodules/BakaSU` | `Baka-SU/BakaSU`（原 `ReSukiSU/ReSukiSU`，已改名） | KernelSU 上游（main `177b0144`）；`ywhdzrb/BakaSU` fork 已删，`w527` 适配分支作废 |
 | `submodules/w527-universal-kernel` | `kaliroko/w527-universal-kernel` | 4.14 参考树 |
 | `submodules/kernel_common` | `aosp-mirror/kernel_common`（`android13-5.10`） | 5.10 移植基线 `9536d991b` |
 | `submodules/susfs4ksu` | `gitlab.com/simonpunk/susfs4ksu` | SUSFS 补丁 |
