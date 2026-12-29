@@ -19,12 +19,14 @@
 
 完整状态、镜像 sha256 与验证矩阵见 [docs/status.md](docs/status.md)。
 
+内核源码在 fork 仓库里：4.14 为 `ywhdzrb/android_uws6152_4.14.98`（`test`），5.10 为 `ywhdzrb/kernel_common`（`w527-full32`），由 `submodules/` 子模块指向；`patches/` 下的两个 `.patch` 只是导出快照。
+
 ## 仓库结构
 
 ```text
 docs/          全部文档（guides / reference / history）
 firmware/      固件逆向工具与刷机/签名脚本（原 fw-re）
-patches/       4.14 与 5.10 内核补丁与配置
+patches/       内核配置与导出补丁快照（源码在 fork 子模块）
 drivers/       驱动源码：gpu-rogue、och-driver、4.14-display
 modules/       设备端模块：xposed-*、f9、ksu-tuning、kernel-susfs
 tools/         主机侧工具：autodebug、watchface、remote-control、unlock、ask
@@ -32,7 +34,7 @@ qemu/          5.10 QEMU virt 验证环境
 realdevice/    5.10 真机部署配置（vendor-config、vendor-tools、内核 config）
 root/          4.14 root 工具、POC 与本地镜像（镜像/备份不入库）
 reverse/       原厂内核/设备树/算法逆向素材（报告见 docs/reference/reverse）
-submodules/    外部仓库 git 子模块
+submodules/    git 子模块（含内核 fork：android_uws6152_4.14.98、kernel_common 等）
 kernel/ kernel-5.10/   本地内核工作树（不入库）
 ```
 
@@ -42,7 +44,7 @@ kernel/ kernel-5.10/   本地内核工作树（不入库）
 - 当前状态：[docs/status.md](docs/status.md)
 - 打包、刷机与恢复：[docs/guides/flashing.md](docs/guides/flashing.md)
 - QEMU 验证环境：[docs/guides/qemu-5.10.md](docs/guides/qemu-5.10.md)
-- 内核补丁与构建：[docs/reference/kernel.md](docs/reference/kernel.md)
+- 内核源码（fork/子模块）、补丁与构建：[docs/reference/kernel.md](docs/reference/kernel.md)
 
 ## 红线
 

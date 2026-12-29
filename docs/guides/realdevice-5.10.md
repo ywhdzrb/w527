@@ -33,8 +33,9 @@
   `Image.efi`，`sync`、`umount`，再 `adb reboot`。
 - cache 整镜像可用 `mcopy -o Image.efi ::/Image.efi` 更新后经 FDL 写入。
 - 构建：`cd kernel-5.10 && make ARCH=arm64 LLVM=1 -j16 Image`（模块加 `modules`）。
-  最终配置见 `realdevice/kernel-5.10.config`，内核补丁见
-  `patches/kernel-5.10.patch`（基线 `9536d991b`，当前对应 `c3ae69308`，1125 文件）。
+  最终配置见 `realdevice/kernel-5.10.config`；源码为 fork `ywhdzrb/kernel_common`
+  分支 `w527-full32`（`c3ae69308`，基线 `9536d991b`，子模块 `submodules/kernel_common`），
+  `patches/kernel-5.10.patch`（1125 文件）是导出快照。
 - 设备标识 `uws6152_1h10_go`，cmdline 含
   `lcd_name=lcd_co5300_mipi_410x502_qc_hd lcd_base=9eb0c000 lcd_size=502x408`、
   `oops=panic`。
@@ -118,6 +119,6 @@
 ## 文件清单
 
 - `docs/reference/realdevice-layout.md`：vendor-config、内核配置与镜像说明。
-- `patches/kernel-5.10.patch`：相对基线 `9536d991b` 的内核改动。
+- `patches/kernel-5.10.patch`：fork `ywhdzrb/kernel_common` `w527-full32` 相对基线 `9536d991b` 的导出快照（源码以 fork/子模块为准）。
 - `realdevice/vendor-tools/w527_audio_hal/`、`w527_builtins/`：HAL 与 builtins 库
   构建脚本（生成物不入库，见 `.gitignore`）。

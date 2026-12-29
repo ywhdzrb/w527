@@ -1,6 +1,6 @@
 # QEMU 5.10 验证环境
 
-在 QEMU `virt` 上跑 `kernel-5.10`（AOSP common `android13-5.10` + 展讯驱动移植）与 Android 12 GSI，用来回归内核改动和 Android 启动链。W527 真机离线时先用它验证通用部分。
+在 QEMU `virt` 上跑 `kernel-5.10`（fork `ywhdzrb/kernel_common` 分支 `w527-full32`：AOSP common `android13-5.10` + 展讯驱动移植）与 Android 12 GSI，用来回归内核改动和 Android 启动链。W527 真机离线时先用它验证通用部分。
 
 环境文件都在 `qemu/`，完整 31 轮历史记录见 [qemu-log.md](../history/qemu-log.md)。
 

@@ -1,6 +1,11 @@
-# 内核补丁
+# 内核源码、补丁与构建
 
-本目录保存两套内核的改动快照：`kernel-4.14.patch`（日常系统 4.14 自定义内核 zdc-kernel，主线已改为 fork 仓库 `test` 分支，见下）与 `kernel-5.10.patch`（5.10 + Android 12 GSI 移植，见后文）。
+两套内核的源码主线都在 fork 仓库，由主仓库的 git 子模块指向：
+
+- 4.14 日常内核：`submodules/android_uws6152_4.14.98` → `https://github.com/ywhdzrb/android_uws6152_4.14.98.git`（`test` 分支）
+- 5.10 移植内核：`submodules/kernel_common` → `https://github.com/ywhdzrb/kernel_common.git`（`w527-full32` 分支）
+
+`patches/` 下的 `kernel-4.14.patch` / `kernel-5.10.patch` 只是从这两个 fork 分支导出的快照，方便查看 diff 或不想克隆内核大仓库时用（`git apply` 可应用），不是源码的唯一来源。
 
 ## 4.14 日常内核（zdc-kernel）
 
