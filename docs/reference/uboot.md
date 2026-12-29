@@ -103,11 +103,11 @@ CONFIG_DEVTMPFS            ← 未开启
 
 ```bash
 # 提取 U-Boot 代码段（跳过 DHTB + 0x1000 头）
-dd if=partitions/uboot.bin of=uboot_raw.bin bs=1 skip=4096 count=569216
+dd if="$W527_BACKUP/partitions/uboot.bin" of=uboot_raw.bin bs=1 skip=4096 count=569216
 # 反汇编
 aarch64-linux-gnu-objdump -D -b binary -m aarch64 uboot_raw.bin > uboot.asm
-# Ghidra 导入（基址 0）
-/opt/ghidra/support/analyzeHeadless /tmp/ghproj w527 -import uboot_raw.bin \
+# Ghidra 导入（基址 0；analyzeHeadless 在 Ghidra 安装目录 support/ 下）
+analyzeHeadless /tmp/ghproj w527 -import uboot_raw.bin \
   -processor AARCH64:LE:64:v8A -loader BinaryLoader -loader-baseAddr 0x0
 ```
 

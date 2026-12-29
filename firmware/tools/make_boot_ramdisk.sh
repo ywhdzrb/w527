@@ -7,7 +7,7 @@ RAMDISK="${2:?usage: make_boot_ramdisk.sh <kernel-Image> <ramdisk.gz> <out.img>}
 OUT="${3:?usage: make_boot_ramdisk.sh <kernel-Image> <ramdisk.gz> <out.img>}"
 ROOT="${W527_ROOT:-$(cd "$(dirname "$0")/../../root" && pwd)}"
 STOCK="$ROOT/images/boot.img"
-KEY="$ROOT/tools/keys/rsa4096_boot.pem"
+KEY="${W527_KEY:-$ROOT/tools/keys/rsa4096_boot.pem}"
 PART_SIZE=36700160
 PAGE=2048
 

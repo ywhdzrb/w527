@@ -26,7 +26,7 @@ AI 需要操作设备时会自己执行 shell 命令，把真实输出拿回来�
 
 ## 配置
 
-- API key：`~/.ask_key`（DeepSeek 官方）
+- API key：手表 Termux 里的 `~/.ask_key`（即 `/data/data/com.termux/files/home/.ask_key`，DeepSeek 官方）
 - 换模型：`ASK_MODEL=deepseek-reasoner ask "..."` 或改脚本
 - 换端点：`ASK_API=https://api.deepseek.com/v1`（也支持任何 OpenAI 兼容服务）
 - 工具循环上限：`ASK_TURNS=6`

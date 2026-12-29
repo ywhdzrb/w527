@@ -10,8 +10,8 @@
   桌面（2026-12-20，v38），2026-12-24 驱动移植收口（见 `docs/history/qemu-log.md` 第三十一轮），
   **未集成 KSU**；2026-12-25 设备已刷回 4.14 KSU 内核 #103（KVM），2026-12-29 用新版
   KernelSU 编出 #104 并远程刷入（BakaSU main 177b0144），5.10 镜像与配置保留在备份目录（见 `docs/guides/realdevice-5.10.md`）。
-- 本仓库不包含签名私钥（`tools/keys/`）、分区备份镜像与 APK；文中 `~/W527-root/...` 与
-  `root/images/boot-5.10-*` 均为本地路径/产物。
+- 本仓库不包含签名私钥（`root/tools/keys/`）、分区备份镜像与 APK；环境变量与外部路径
+  约定见 [environment.md](../guides/environment.md)。
 
 ## 当前方案（2026-12）：BakaSU（原 ReSukiSU，KernelSU）+ Vector 2.2
 
@@ -85,10 +85,10 @@
   `am kill-all` 后 `su -c id` 仍返回 `uid=0(root)`，`magisk -v` 为
   `26.4:MAGISK:R`，`magiskd` 的 PPID=1、cgroup 为根 cgroup。
 
-历史（Magisk 阶段）vendor 完整镜像：`~/W527-root/work/vendor_boot/vendor_264.img`
+历史（Magisk 阶段）vendor 完整镜像：`$W527_BACKUP/work/vendor_boot/vendor_264.img`
 （sha256 `9f6d2cb5206d0ae362a90675a1aa20c5b6929bf664c3c77be5b53ed43efb1b66`）；
-KSU 阶段已删掉其中的 magisk 服务，原版 vendor 在 `partitions/vendor.bin`。
-21.4 版本的 vendor 镜像是 `vendor_fix2.bin`；原版在 `partitions/vendor.bin`。
+KSU 阶段已删掉其中的 magisk 服务，原版 vendor 在 `$W527_BACKUP/partitions/vendor.bin`。
+21.4 版本的 vendor 镜像是 `vendor_fix2.bin`；原版在 `$W527_BACKUP/partitions/vendor.bin`。
 
 **LSPosed 已适配（Riru 路线）**：Riru core 26.1.7 + LSPosed Riru 1.9.2，
 LSPosed Manager 显示“已激活 1.9.2 (7024) - Riru”。Magisk 自带 Zygisk 已关闭：
@@ -103,9 +103,9 @@ POC 临时 root 仍保留作应急（清后台不掉，重启失效），但不�
 
 | 位置 | 内容 |
 | --- | --- |
-| `~/W527-root/partitions/` | 41 个分区备份，约 5.9GB，含 boot、recovery、system、vendor、product、cache、校准与基带 |
+| `$W527_BACKUP/partitions/` | 41 个分区备份，约 5.9GB，含 boot、recovery、system、vendor、product、cache、校准与基带 |
 | `images/` | 原版/4.14 备份（`boot.img`、`boot-ywhdzrb.img`、`boot-root-414-101.img`、`boot-root-414-103.img`、`boot-root-414-104.img`、`boot_backup_414.img`、`dtb_backup_414.img`、`logo.orig.bin`、`logo-mihoyo.bmp`、`logo-w527*.bin/.bmp`）、5.10 full32 四件套与 `tailscale.apk`（本地，不入库；旧 full*/boot-drv*/12-21～25 试验镜像已清理） |
-| `tools/` | 改好的 spd_dump、fdl1/fdl2、splloader.img、SPRD 签名工具与私钥、Magisk APK、POC APK |
+| `root/tools/` | 改好的 spd_dump、fdl1/fdl2、splloader.img、SPRD 签名工具与私钥、Magisk APK、POC APK |
 | `logs/` | FDL2 分区表 XML、内核配置、完整操作日志 |
 | `notes/` | 解包出来的 dtb 与 kernel |
 
@@ -148,7 +148,7 @@ spd_dump --wait 300 fdl fdl/fdl1-sign.bin 0x5500 \
 原版 boot.img      1a44cdee2d83f928b1ac27f1235bd537bc342934e83ab030a39c315abd74c823
 Magisk 29 镜像     595ae5ece647268458bcc5d55a7c798fcb13556143ae945c7045aadc0e12dfc2（=boot 分区读回值）
 Magisk 21.4 镜像   31f794920a069305f9c704a768210b5cbaeac54e30be5292f3392e59d8fab737
-boot AVB 公钥 sha1 ea410c1b46cdb2e40e526880ff383f083bd615d5（与 tools/keys/rsa4096_boot.pem 匹配）
+boot AVB 公钥 sha1 ea410c1b46cdb2e40e526880ff383f083bd615d5（与 root/tools/keys/rsa4096_boot.pem 匹配）
 ```
 
 ## root 工具 app
@@ -161,10 +161,10 @@ boot AVB 公钥 sha1 ea410c1b46cdb2e40e526880ff383f083bd615d5（与 tools/keys/r
 - `magisk-poc.sh` 改为检测到已安装 Magisk 就跳过，不再每次卸载重装
 - `libpoc.so` 扫描窗口从 `0x80FE0000~0x814D7FFF` 扩到 `0x80000000~0x81FFFFFF`，提高命中率
 
-构建（需要 android-sdk）：
+构建（需要 Android SDK，设置 `ANDROID_SDK_ROOT`，见 [environment.md](../guides/environment.md)）：
 
 ```bash
-cd app && ./build.sh
+cd root/app && ./build.sh
 ```
 
 产物 `app-signed.apk`，安装后点“获取 ROOT”即可。
@@ -286,9 +286,9 @@ LSPosed Riru v1.9.2 (module id: riru_lsposed)
   `--boot-complete`，让 Riru/LSPosed 的 service 脚本执行。
 - LSPosed Manager 从模块里的 `manager.apk` 安装；界面显示
   “已激活 1.9.2 (7024) - Riru”。
-- 备份：`~/W527-root/work/vendor_boot/vendor_264_riru.img`
+- 备份：`$W527_BACKUP/work/vendor_boot/vendor_264_riru.img`
   （sha256 `f237ca89d6d25ebaec4378f27552f9994bb64d7093b0c72d42c234505455f96f`），
-  模块包 `~/W527-root/work/lsposed_riru_modules.tar.gz`
+  模块包 `$W527_BACKUP/work/lsposed_riru_modules.tar.gz`
   （sha256 `2290bc5c5fdc472d4aa781f90d8aa2c685d2bb6ea44812f464dc2f60e01c2620`）。
 - **不要同时开** Magisk Zygisk 和 Riru LSPosed；要切回 Zygisk 版 LSPosed，先把
   `riru-core`/`riru_lsposed` 加 `disable` 文件、再改 `zygisk=1`，否则可能再次
@@ -345,14 +345,14 @@ libxposed API。尝试过程：
   最终仍用 FDL2 写回 4.9G system。
 
 结论：真实 init 无法从 `/init.real` 交接；boot 级只剩改 U-Boot，未做。恢复方式：FDL2 写回当前 system 完整镜像
-`~/W527-root/partitions/system_current_20261101.img`
+`$W527_BACKUP/partitions/system_current_20261101.img`
 （4.9G，sha256 `9b5ff4e28f5868501d1ff4a042b215ef9ec8433e2e37025c2443a76e8f4dbe2c`），
 恢复后 `/init` 回到原版 hash `31c319...`。
 
 注意：
 
 - `spd_linux.py` 的 deadline 是 `wait+120`，写 4.9G 会在中途被 SIGTERM；
-  大分区必须用 `tools/spd_linux_long.py`（deadline 3600）。
+  大分区必须用 `root/tools/spd_linux_long.py`（deadline 3600）。
 - `/tmp/spd_linux.log` 是累积日志，`Write Part Done: system` 可能来自旧记录；
   重写前要换新日志，避免误判。
 
@@ -369,7 +369,7 @@ bootargs=mem=512M loglevel=7 console=ttyS0,115200n8 init=/init mtdparts=...
 
 - 设备**完全无反应**（无 ADB、无 USB 枚举），连 U-Boot 都没进；
 - 说明 DHTB 签名校验覆盖了整个 U-Boot 镜像，改一个字节即被拒绝；
-- FDL2 写回原版 `partitions/uboot.bin` 恢复，hash `52afcb6b9c7fb9ab21ae691c71aa8ffb763be862620635e3392a665b8a7b0e04`；
+- FDL2 写回原版 `$W527_BACKUP/partitions/uboot.bin` 恢复，hash `52afcb6b9c7fb9ab21ae691c71aa8ffb763be862620635e3392a665b8a7b0e04`；
   重启后 cmdline 回到 `init=/init`，系统正常。
 
 结论：**boot 级三条路全部堵死**，U-Boot 要改必须先拿到签名私钥，不可能。
@@ -458,7 +458,7 @@ for p in $(pidof magiskd); do echo "$p" > /acct/cgroup.procs; done
 ### 历史：GSI 尝试（2026-11-01，能到 adbd，框架未起；5.10 GSI 移植见 docs/history/qemu-log.md）
 
 镜像：AOSP 9.0 v102 arm64-aonly（phhusson，`system-arm64-aonly-vanilla-nosu.img.xz`，
-419MB，解压后 sparse 1.4G / raw 2.0G），存在 `~/W527-root/gsi/`。
+419MB，解压后 sparse 1.4G / raw 2.0G），存在 `$W527_BACKUP/gsi/`。
 
 关键结构：这个 GSI 的镜像根就是 `/system` 的内容（`bin`、`etc`、`framework`…），
 **没有 `/init`**——它依赖设备的 boot ramdisk 提供 init。本机 boot.img 的

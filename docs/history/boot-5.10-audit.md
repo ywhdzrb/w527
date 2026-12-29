@@ -417,8 +417,8 @@ fdtoverlay -i /tmp/w527-audit/factory-main.dtb -o /tmp/w527-audit/factory-merged
 fdtoverlay -i root/images/5.10-sp9863a-1h10-full26.dtb -o /tmp/w527-audit/port-merged.dtb /tmp/w527-audit/dtbo-64.dtb # FDT_ERR_BADOFFSET
 
 # vendor 内容
-debugfs -R "cat /etc/fstab.uws6152_1h10_go" ~/W527-root/partitions/vendor.bin
-debugfs -R "rdump /etc/init /tmp/w527-audit/vendor_rc" ~/W527-root/partitions/vendor.bin
+debugfs -R "cat /etc/fstab.uws6152_1h10_go" $W527_BACKUP/partitions/vendor.bin
+debugfs -R "rdump /etc/init /tmp/w527-audit/vendor_rc" $W527_BACKUP/partitions/vendor.bin
 
 # 配置/模块
 kernel/scripts/extract-ikconfig root/notes/kernel.img > /tmp/w527-audit/stock-image.config

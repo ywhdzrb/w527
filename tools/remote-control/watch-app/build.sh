@@ -2,9 +2,13 @@
 # 构建 WatchRemote APK（零第三方依赖）
 set -euo pipefail
 cd "$(dirname "$0")"
-SDK="${ANDROID_SDK_ROOT:-$HOME/android-sdk}"
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+[ -n "$SDK" ] || { echo "未设置 ANDROID_SDK_ROOT（Android SDK 根目录）" >&2; exit 1; }
 AJ="$SDK/platforms/android-34/android.jar"
-BT="$SDK/build-tools/37.0.0"
+[ -f "$AJ" ] || { echo "找不到 $AJ（需要 platforms/android-34）" >&2; exit 1; }
+BT=$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1 || true)
+BT="${BT%/}"
+[ -x "$BT/d8" ] || { echo "找不到 build-tools（$SDK/build-tools）" >&2; exit 1; }
 rm -rf out dex unsigned.apk watchremote.apk
 mkdir -p out dex
 javac -source 8 -target 8 -nowarn -bootclasspath "$AJ" -d out $(find src -name '*.java')

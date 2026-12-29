@@ -33,6 +33,16 @@ def main() -> int:
     ap.add_argument("cmds", nargs="+", help="要执行的命令")
     args = ap.parse_args()
 
+    for path, hint in [
+        (GSI, "先运行一次 ./start.sh 创建 overlay，或设置 GSI_IMG / W527_BACKUP"),
+        (OVERLAY, "先运行一次 ./start.sh 创建 overlay，或设置 QEMU_OVERLAY"),
+        (os.path.join(QDIR, "vendor.img"), "先运行一次 ./start.sh 生成 vendor.img"),
+        (os.path.join(QDIR, "userdata.img"), "先运行一次 ./start.sh 生成 userdata.img"),
+    ]:
+        if not os.path.isfile(path):
+            print(f"缺少 {path}（{hint}）", file=sys.stderr)
+            return 1
+
     cmd = [
         "qemu-system-aarch64", "-M", "virt,gic-version=3", "-cpu", "cortex-a72",
         "-smp", "4", "-m", "4096", "-no-reboot",

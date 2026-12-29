@@ -22,7 +22,7 @@
 | 0x8c30c | 32 字节 cert key id（U-Boot 日志里的 `7728e30f...`） |
 | 0x8c434 | 512 字节签名区（实测改动即拒绝启动） |
 
-DHTB 的 RSA-2048 公钥与 `tools/keys/rsa4096_*.pem` 不是同一套。
+DHTB 的 RSA-2048 公钥与 `root/tools/keys/rsa4096_*.pem` 不是同一套。
 实测把 bootargs 的 `init=/init` 改成等长 `init=/iw` 后，设备完全不启动
 （BROM 都进不去，只能 FDL2 写回）。**结论：不要修改 uboot/trustos/sml。**
 
@@ -70,7 +70,7 @@ avbtool add_hash_footer \
   --image /tmp/boot_head.img \
   --partition_size 36700160 \
   --partition_name boot \
-  --key tools/keys/rsa4096_boot.pem \
+  --key root/tools/keys/rsa4096_boot.pem \
   --algorithm SHA256_RSA4096 \
   --salt "$(openssl rand -hex 32)"
 # 产物 36,700,160 字节；info_image 公钥 sha1 应为 ea410c1b...
@@ -79,7 +79,7 @@ avbtool add_hash_footer \
 2026-11-01 实测：内容不变、只换 salt 和签名，写回 boot 后设备正常启动，
 root/LSPosed 全在。**这证明 U-Boot 的 AVB 校验接受我们签的 boot。**
 
-自动化脚本：`tools/make_boot.sh <kernel-Image> <out.img>`
+自动化脚本：`firmware/tools/make_boot.sh <kernel-Image> <out.img>`
 （原厂头 + 自定义 kernel + 补齐页 + avbtool 重签）。
 
 ## 4. 重签 system（换整盘时用）
@@ -89,7 +89,7 @@ avbtool add_hashtree_footer \
   --image system.img \
   --partition_size 5242880000 \
   --partition_name system \
-  --key tools/keys/rsa4096_system.pem \
+  --key root/tools/keys/rsa4096_system.pem \
   --algorithm SHA256_RSA4096 \
   --salt "$(openssl rand -hex 32)"
 ```

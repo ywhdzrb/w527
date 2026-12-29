@@ -40,7 +40,7 @@
 - 真机已验证：启动到桌面（`sys.boot_completed=1`）、`/data` f2fs FBE、VINTF GOOD、SwiftShader 412×502 输出 `/dev/graphics/fb0`、adb 与 `adb reboot` 冷重启（RTC alarm + PMIC poweroff）、触摸/传感器/按键/振动/充电、AGDSP 自启与音频 PCM 通路（听感未确认）、WiFi 扫描、蓝牙 ON
 - 代码就绪待真机验证：真实面板 DRM/DSI（`sprd_drm.bringup=1` + `SETCRTC`）、`hx3918` 频域心率、`hynitron` 手势、`i2c-sprd-hw`/`sc2703`/`fan54015`、WCN loopcheck 重试、音频听感
 - 未移植/未验证：相机（CPP/FD/flash）、GPU `pvrsrvkm` 真机 probe、VSP/JPG、USB gadget（MTP/PTP/vserial/offload）、FM、IMS/DVFS、cpufreq/hotplug/cooling 真机行为
-- 备份：`~/W527-root/backup-20261220/`（可启动快照）
+- 备份：`$W527_BACKUP/backup-20261220/`（可启动快照）
 
 ## 已知遗留
 

@@ -482,8 +482,8 @@ ps -A | grep magiskd
 ### 8.6 回滚
 
 - 26.4 有问题：vendor 脚本会自动回退 21.4（`magiskinit_214`）。
-- vendor 整体有问题：FDL2 刷回 `partitions/vendor.bin`。
-- system 有问题：FDL2 刷回 `partitions/system.bin`。
+- vendor 整体有问题：FDL2 刷回 `$W527_BACKUP/partitions/vendor.bin`。
+- system 有问题：FDL2 刷回 `$W527_BACKUP/partitions/system.bin`。
 - 只要 BROM 还能进，设备就能救回来。
 
 ## 9. 风险与边界

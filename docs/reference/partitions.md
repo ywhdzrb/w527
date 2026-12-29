@@ -66,7 +66,7 @@
 
 ## 备份
 
-`~/W527-root/partitions/` 下有全部 41 个分区的 dd 镜像
+`$W527_BACKUP/partitions/` 下有全部 41 个分区的 dd 镜像
 （userdata 未备份）。恢复用 FDL2：
 
 ```bash

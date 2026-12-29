@@ -29,15 +29,18 @@
 - 上游与基线：`https://github.com/ZeroDreamCat/android_uws6152_4.14.98.git` @ `f2b04c419a479e3ebf6a82bad60ca7bde375c952`
 - 子模块 `KernelSU`：`https://github.com/Baka-SU/BakaSU.git`（原 `ReSukiSU/ReSukiSU`，main）@ `177b01445693d697d8d0bfb03b9a07debbdd9053`
 
+在仓库根目录执行（`TOOLCHAIN` 等环境变量见 [environment.md](../guides/environment.md)）：
+
 ```bash
 git clone --branch test https://github.com/ywhdzrb/android_uws6152_4.14.98.git zdc-kernel
 cd zdc-kernel
 git submodule update --init --recursive
-cp configs/kernel-4.14.config .config
-export PATH=$HOME/toolchains/aarch64-linux-android-4.9/bin:$PATH
+cp ../configs/kernel-4.14.config .config
+export PATH="$TOOLCHAIN/bin:$PATH"
 export KBUILD_BUILD_USER=ywhdzrb KBUILD_BUILD_HOST=host
 make ARCH=arm64 CROSS_COMPILE=aarch64-linux-android- -j16 Image
-bash firmware/tools/make_boot.sh arch/arm64/boot/Image root/images/boot-root-414-new.img
+cd ..
+bash firmware/tools/make_boot.sh zdc-kernel/arch/arm64/boot/Image root/images/boot-root-414-new.img
 ```
 
 ## 5.10 内核移植
@@ -52,22 +55,20 @@ bash firmware/tools/make_boot.sh arch/arm64/boot/Image root/images/boot-root-414
 - 上游：`aosp-mirror/kernel_common`（`android13-5.10` 分支）@ `9536d991bb596a507f46aafe6b5f64fe9e599e78`
 - 提交历史：`d93a26be5` → `2e2df130f` → `cd8a38da5` → `beb5128b4` → `de1f12b33` → `d7bc55020` → `369ba7a2c` → `c3ae69308`（8 个提交）
 - 未包含：`.orig` 备份文件、供应商 PDF 文档（`hynitron/docs/*.pdf`）、编译产物与镜像
-- 本地 `kernel-5.10/` 同一分支 `w527-full32` 指向同一提交。真机 `.config` 与 `qemu/config-5.10-qemu` 保留。
+- `kernel-5.10/` 克隆自同一 fork 分支（不入库）；真机 `.config` 见 `realdevice/kernel-5.10.config`，QEMU 配置副本为 `qemu/config-5.10-qemu`。
 
 ## 应用
+
+在仓库根执行 clone 后进入 `kernel-5.10/`，配置文件使用仓库内的 `qemu/config-5.10-qemu`（唯一维护配置，历史 `config-5.10-w527-full*` 快照已清理）：
 
 ```bash
 git clone --branch w527-full32 https://github.com/ywhdzrb/kernel_common.git kernel-5.10
 cd kernel-5.10
-```
-
-配置文件使用 `qemu/config-5.10-qemu`（唯一维护配置，历史 `config-5.10-w527-full*` 快照已清理）：
-
-```bash
-cp qemu/config-5.10-qemu .config
+cp ../qemu/config-5.10-qemu .config
 make ARCH=arm64 LLVM=1 olddefconfig
 make ARCH=arm64 LLVM=1 -j16 Image
 make ARCH=arm64 LLVM=1 -j16 sprd/uws6152-1h10-go.dtb
+cd ..
 ```
 
 真机配置 `realdevice/kernel-5.10.config` 与 QEMU 配置的差异是前者启用 `/dev/graphics/fb0`/SwiftShader
@@ -75,6 +76,8 @@ make ARCH=arm64 LLVM=1 -j16 sprd/uws6152-1h10-go.dtb
 `sp9863a-1h10.dtb`/p31 dtb 容器路线仅作旧产物保留。
 
 ## 打包与镜像
+
+以下命令在仓库根目录执行：
 
 ```bash
 # boot：原厂 boot 头 + Image + AVB（boot key）
@@ -91,7 +94,7 @@ aarch64-linux-gnu-strip --strip-debug -o drivers/gpu-rogue/out/pvrsrvkm-1.11@547
 PATH=/path/to/fec:$PATH bash firmware/tools/make_vendor_510.sh
 ```
 
-- 现有 full32 产物哈希见 `docs/history/qemu-log.md` 第二十九轮；真机 5.10 实际启动用 UEFI boot（`boot-uefi-s16b.img`）+ cache FAT150（`Image.efi` + 原厂运行时 FDT），可启动的 boot/cache/vendor 已备份到 `~/W527-root/backup-20261220/`，细节见第三十轮（镜像均为本地生成，不入库）。
+- 现有 full32 产物哈希见 `docs/history/qemu-log.md` 第二十九轮；真机 5.10 实际启动用 UEFI boot（`boot-uefi-s16b.img`）+ cache FAT150（`Image.efi` + 原厂运行时 FDT），可启动的 boot/cache/vendor 已备份到 `$W527_BACKUP/backup-20261220/`，细节见第三十轮（镜像均为本地生成，不入库）。
 - `fec` 工具可用 AOSP `external/fec` + `firmware/tools/fec_tool.c` 构建（脚本注释有命令），
   编码结果已验证与 stock FEC 数据逐字节一致；宿主无 `fec` 时脚本会退化为
   `--do_not_generate_fec`。

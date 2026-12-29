@@ -49,7 +49,7 @@ PATH=/path/to/fec:$PATH bash firmware/tools/make_vendor_510.sh
 
 源码有两个树：
 
-- `kernel`（kaliroko/w527-universal-kernel）：带 NetHunter/KSU 补丁，
+- `kernel`（kaliroko/w527-universal-kernel，历史参考，未入库）：带 NetHunter/KSU 补丁，
   但**缺原厂关键驱动**（`sprd_systimer`、`eta6947` 充电、`sprd_power` 等），
   用它编出的内核 2026-11-01 实测起不来；
 - `zdc-kernel`（ZeroDreamCat/android_uws6152_4.14.98）：README 明确
@@ -61,12 +61,12 @@ PATH=/path/to/fec:$PATH bash firmware/tools/make_vendor_510.sh
 对 zdc 树要做一次 `make olddefconfig` 并按 zdc 的 Kconfig 名检查关键驱动。
 
 源码：`zdc-kernel`（4.14.98，ums312 平台，W527）。
-工具链：`~/toolchains/aarch64-linux-android-4.9/bin/aarch64-linux-android-`。
+工具链：`$TOOLCHAIN/bin/aarch64-linux-android-`（环境变量见 [environment.md](../guides/environment.md)）。
 
 ```bash
-cd kernel
+cd zdc-kernel
 export ARCH=arm64
-export CROSS_COMPILE=$HOME/toolchains/aarch64-linux-android-4.9/bin/aarch64-linux-android-
+export CROSS_COMPILE="$TOOLCHAIN/bin/aarch64-linux-android-"
 cp -f .config /tmp/config.bak 2>/dev/null
 make w527_defconfig
 # 按需改配置（menuconfig 或直接编辑 .config）
@@ -111,9 +111,11 @@ ls -l arch/arm64/boot/Image
 
 ### A2. 打包并签名 boot
 
+在仓库根目录执行：
+
 ```bash
 firmware/tools/make_boot.sh \
-  kernel/arch/arm64/boot/Image \
+  zdc-kernel/arch/arm64/boot/Image \
   /tmp/boot_test.img
 ```
 
@@ -130,8 +132,8 @@ adb reboot
 adb shell uname -a          # 看构建时间/版本
 ```
 
-失败恢复：FDL2 写回 `partitions/boot.bin`（35MiB，1 分钟内），
-脚本 `tools/restore_boot.sh`（BROM 自动重试）。
+失败恢复：FDL2 写回 `$W527_BACKUP/partitions/boot.bin`（35MiB，1 分钟内），
+脚本 `firmware/tools/restore_boot.sh`（BROM 自动重试）。
 
 ### A4. ramdisk vs 内置 initramfs
 

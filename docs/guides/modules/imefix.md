@@ -16,7 +16,7 @@ Vector 2.2 中至少给 `system`、`system_server`（F9 hook 在 `system_server`
 ## 构建
 
 ```bash
-./build.sh    # 依赖 Android SDK build-tools 37.0.0、platforms/android-34、JDK 11+；产物 imefix.apk
+./build.sh    # 依赖 Android SDK（ANDROID_SDK_ROOT，含 platforms/android-34 与 build-tools）、JDK 11+；产物 imefix.apk
 ```
 
 `stub/` 是 Xposed API 的编译期桩（不进 dex，运行时由框架提供），方法签名必须与真实 API 一致。debug key 签名。

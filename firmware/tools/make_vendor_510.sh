@@ -13,7 +13,7 @@ FWDIR="${W527_GPU_FW:-$(cd "$(dirname "$0")/../.." && pwd)/drivers/gpu-rogue/fir
 PART_SIZE=419430400
 DATA_SIZE=412729344   # 原厂 vendor.bin 的 AVB Original image size（100764 * 4096）
 
-[[ -f "$STOCK" ]] || { echo "vendor stock not found: $STOCK"; exit 1; }
+[[ -f "$STOCK" ]] || { echo "找不到原厂 vendor.bin：$STOCK（放到 \$W527_BACKUP/partitions/vendor.bin，或传入路径/设置 W527_BACKUP）" >&2; exit 1; }
 [[ -f "$KEY" && -f "$KO" ]] || { echo "missing key/ko: $KEY $KO"; exit 1; }
 [[ -f "$FWDIR/rgx.fw.22.102.54.38" && -f "$FWDIR/rgx.sh.22.102.54.38" ]] || { echo "missing gpu firmware in $FWDIR"; exit 1; }
 

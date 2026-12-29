@@ -33,7 +33,7 @@ done
 
 [ -f "$KERNEL" ] || { echo "缺少 $KERNEL，先运行 ./build-kernel.sh" >&2; exit 1; }
 [ -f "$DTB" ] || dtc -I dts -O dtb -o "$DTB" "$QDIR/virt-qemu.dts" 2>/dev/null
-[ -f "$GSI" ] || { echo "缺少 GSI 镜像 $GSI" >&2; exit 1; }
+[ -f "$GSI" ] || { echo "缺少 GSI 镜像 $GSI（设置 GSI_IMG，或把 GSI 放到 \$W527_BACKUP/gsi/aosp12/）" >&2; exit 1; }
 [ -f "$OVERLAY" ] || qemu-img create -f qcow2 -b "$GSI" -F raw "$OVERLAY" >/dev/null
 if [ ! -f "$USERDATA" ]; then
     truncate -s 1G "$USERDATA"

@@ -9,7 +9,7 @@
 | 原厂 boot 镜像 Image | vmlinux-to-elf 恢复符号表，86,141 个符号（`/tmp/vmlinux_prod.elf`） |
 | 原厂源码树 `kernel` | 2025-11-06 完整构建，1,131 个驱动对象文件，带 debug_info vmlinux |
 | 设备 DTB 备份 `root/notes/dtb_real.dtb` | 硬件节点（I2C 地址、GPIO、compatible） |
-| vendor 分区备份 `~/W527-root/partitions/vendor.bin` | 传感器/指纹/触摸 HAL，确认用户态与内核的接口 |
+| vendor 分区备份 `$W527_BACKUP/partitions/vendor.bin` | 传感器/指纹/触摸 HAL，确认用户态与内核的接口 |
 | 自制内核 `zdc-kernel` | 当前运行内核，对比基准 |
 
 ## 一、总览

@@ -6,6 +6,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [environment.md](guides/environment.md) | 环境与路径约定：内核源码树、原厂备份目录、Android SDK/NDK、工具链与环境变量 |
 | [flashing.md](guides/flashing.md) | 打包 boot/dtb/vendor/system、FDL2/设备内/远程刷机、备份与恢复 |
 | [qemu-5.10.md](guides/qemu-5.10.md) | QEMU virt + Android 12 GSI 验证环境操作手册 |
 | [realdevice-5.10.md](guides/realdevice-5.10.md) | 5.10 真机部署、UEFI 启动路线与恢复手册 |
@@ -41,7 +42,7 @@
 
 ## 历史归档（history）
 
-过程记录原文（路径已随重构更新；状态与结论以 `status.md` 为准）：
+过程记录原文（路径已随重构更新；状态与结论以 `status.md` 为准。历史文档中提到的 `patches/kernel-5.10.patch` 等补丁快照已删除，5.10 源码以 fork `ywhdzrb/kernel_common` 的 `w527-full32` 为准）：
 
 | 文档 | 内容 |
 | --- | --- |

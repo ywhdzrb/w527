@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 构建 IMEFix 模块 APK
 #
-# 依赖：Android SDK（build-tools 37.0.0、platforms/android-34）、JDK 11+
+# 依赖：Android SDK（ANDROID_SDK_ROOT 下的 platforms/android-34 与 build-tools）、JDK 11+
 # 产物：imefix.apk
 #
 # 注意：Xposed API 只在编译期使用（stub），不会打进 dex，
@@ -11,12 +11,13 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-SDK="${ANDROID_SDK_ROOT:-$HOME/android-sdk}"
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+[ -n "$SDK" ] || { echo "未设置 ANDROID_SDK_ROOT（Android SDK 根目录）" >&2; exit 1; }
 AJ="$SDK/platforms/android-34/android.jar"
-BT="$SDK/build-tools/37.0.0"
-
-[ -f "$AJ" ] || { echo "找不到 $AJ"; exit 1; }
-[ -x "$BT/d8" ] || { echo "找不到 $BT/d8"; exit 1; }
+[ -f "$AJ" ] || { echo "找不到 $AJ（需要 platforms/android-34）" >&2; exit 1; }
+BT=$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1 || true)
+BT="${BT%/}"
+[ -x "$BT/d8" ] || { echo "找不到 build-tools（$SDK/build-tools）" >&2; exit 1; }
 
 rm -rf stub_classes out dex module.jar base.apk unsigned.apk imefix.apk
 mkdir -p dex

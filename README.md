@@ -19,7 +19,7 @@
 
 完整状态、镜像 sha256 与验证矩阵见 [docs/status.md](docs/status.md)。
 
-内核源码在 fork 仓库里：4.14 为 `ywhdzrb/android_uws6152_4.14.98`（`test`），5.10 为 `ywhdzrb/kernel_common`（`w527-full32`），由 `submodules/` 子模块指向；编译配置在 `configs/`、`realdevice/` 与 `qemu/`。
+内核源码在 fork 仓库里：4.14 为 `ywhdzrb/android_uws6152_4.14.98`（`test`），5.10 为 `ywhdzrb/kernel_common`（`w527-full32`），由 `submodules/` 子模块指向；编译配置在 `configs/`、`realdevice/` 与 `qemu/`。仓库外的内核源码树、原厂镜像与工具链约定见 [docs/guides/environment.md](docs/guides/environment.md)。
 
 ## 仓库结构
 
@@ -35,12 +35,13 @@ realdevice/    5.10 真机部署配置（vendor-config、vendor-tools、内核 c
 root/          4.14 root 工具、POC 与本地镜像（镜像/备份不入库）
 reverse/       原厂内核/设备树/算法逆向素材（报告见 docs/reference/reverse）
 submodules/    git 子模块（含内核 fork：android_uws6152_4.14.98、kernel_common 等）
-kernel/ kernel-5.10/   本地内核工作树（不入库）
+zdc-kernel/ kernel-5.10/   内核源码克隆目录（不入库，见 docs/guides/environment.md）
 ```
 
 ## 文档入口
 
 - 文档地图：[docs/README.md](docs/README.md)
+- 环境与路径约定（内核源码、原厂备份、工具链）：[docs/guides/environment.md](docs/guides/environment.md)
 - 当前状态：[docs/status.md](docs/status.md)
 - 打包、刷机与恢复：[docs/guides/flashing.md](docs/guides/flashing.md)
 - QEMU 验证环境：[docs/guides/qemu-5.10.md](docs/guides/qemu-5.10.md)

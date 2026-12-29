@@ -4,7 +4,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-CXX="$HOME/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang++"
+NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+if [ -z "$NDK" ] && [ -n "${ANDROID_SDK_ROOT:-}" ]; then
+    NDK=$(ls -d "$ANDROID_SDK_ROOT"/ndk/*/ 2>/dev/null | sort -V | tail -1 || true)
+    NDK="${NDK%/}"
+fi
+[ -d "$NDK" ] || { echo "未找到 Android NDK：设置 ANDROID_NDK_HOME 或 ANDROID_SDK_ROOT" >&2; exit 1; }
+BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+CXX="$BIN/aarch64-linux-android31-clang++"
 OUT="android.hardware.graphics.mapper@3.0-impl-ranchu.so"
 
 # 用 AOSP 12 的 libcxx 头 + 设备平台 libc++.so 的 std::__1 ABI（NDK 默认 libc++ 是

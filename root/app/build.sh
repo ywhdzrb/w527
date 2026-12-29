@@ -1,12 +1,16 @@
 #!/bin/bash
 # 构建 W527 临时 root 工具 APK
-# 依赖：android-sdk（android.jar / d8 / apksigner / zipalign）、apktool 解包产物
+# 依赖：Android SDK（ANDROID_SDK_ROOT，含 platforms/android-34 与 build-tools）、apktool 解包产物
 # 注意：base.apk、libpoc_patched.so、debug.keystore 为本地解包/构建输入，不随仓库分发
 set -e
 
-SDK="$HOME/android-sdk"
-BT="$SDK/build-tools/37.0.0"
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+[ -n "$SDK" ] || { echo "未设置 ANDROID_SDK_ROOT（Android SDK 根目录）" >&2; exit 1; }
+BT=$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1 || true)
+BT="${BT%/}"
+[ -x "$BT/d8" ] || { echo "找不到 build-tools（$SDK/build-tools）" >&2; exit 1; }
 JAR="$SDK/platforms/android-34/android.jar"
+[ -f "$JAR" ] || { echo "找不到 $JAR（需要 platforms/android-34）" >&2; exit 1; }
 KEYSTORE="$(dirname "$0")/debug.keystore"
 OUT="app-signed.apk"
 

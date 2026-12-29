@@ -4,8 +4,8 @@
  * 构建示例：
  *   git clone --depth 1 https://android.googlesource.com/platform/external/fec /tmp/fec-src
  *   (cd /tmp/fec-src && ./configure --quiet && make libfec.a)
- *   gcc -O2 -I/tmp/fec-src fw-re/tools/fec_tool.c /tmp/fec-src/libfec.a -lcrypto -o /tmp/fec
- *   PATH=/tmp:$PATH bash fw-re/tools/make_vendor_510.sh
+ *   gcc -O2 -I/tmp/fec-src firmware/tools/fec_tool.c /tmp/fec-src/libfec.a -lcrypto -o /tmp/fec
+ *   PATH=/tmp:$PATH bash firmware/tools/make_vendor_510.sh
  */
 #include <stdio.h>
 #include <stdint.h>

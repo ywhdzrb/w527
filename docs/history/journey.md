@@ -26,7 +26,7 @@
 ### 1.1 做法
 
 1. 用 BROM（`1782:4d00`）+ `spd_dump` 全量备份 41 个分区到
-   `~/W527-root/partitions/`。
+   `$W527_BACKUP/partitions/`。
 2. 解析分区表、U-Boot 容器、AVB 描述符，定位签名体系。
 3. dump 内核 config、dts、HAL 列表，确认驱动都是开源的。
 
@@ -34,7 +34,7 @@
 
 - **U-Boot 不能碰**：DHTB 容器 + RSA-2048，私钥不在手上。
 - **AVB 私钥齐全**：`boot`/`system`/`vendor`/`product`/`vbmeta` 的 RSA-4096 私钥都在
-  `tools/keys/`，重签能启动（实测）。
+  `root/tools/keys/`，重签能启动（实测）。
 - **没有 ramdisk**：`boot.img` 的 `ramdisk_size=0`，内核直接把 system 分区当根挂载，
   执行 `/init`。这是后面所有"boot 级方案"失败的物理原因。
 - **运行时没有 dm-verity**：system 的 hashtree 只在 vbmeta 里，内核 cmdline 没有 `dm=`，
@@ -372,13 +372,13 @@ in class LrJ/q/oxH/hNbq/AfdEEShs/XposedHelpers
 | 内容 | 路径 |
 | --- | --- |
 | 固件逆向文档 | `firmware/`（README + docs/） |
-| 全分区备份 | `~/W527-root/partitions/` |
-| 当前 system 镜像 | `partitions/system_current_20261101.img`（4.9G） |
+| 全分区备份 | `$W527_BACKUP/partitions/` |
+| 当前 system 镜像 | `$W527_BACKUP/partitions/system_current_20261101.img`（4.9G） |
 | AVB 私钥 | `root/tools/keys/rsa4096_*.pem` |
 | FDL2 工具 | `root/tools/spd_linux.py`、`spd_linux_long.py` |
 | 内核源码 | `kernel` |
 | 网易云封面修复模块 | `modules/xposed-webpfix/`（源码 + `build.sh` + 已签名 APK） |
-| 踩坑库 | `~/.config/opencode/gotchas.md`（77 条本机记录） |
+| 踩坑库 | opencode 踩坑库 `gotchas.md`（77 条本机记录） |
 
 ## 10. 日常维护手册
 
@@ -399,7 +399,7 @@ adb shell pm install-existing --user 0 <包名>
 
 # 恢复 system（最坏情况）
 python3 root/tools/spd_linux_long.py --wait 3600 \
-  --cmd "w system ~/W527-root/partitions/system_current_20261101.img;reset"
+  --cmd "w system $W527_BACKUP/partitions/system_current_20261101.img;reset"
 ```
 
 **不要做**：
@@ -442,12 +442,12 @@ python3 root/tools/spd_linux_long.py --wait 3600 \
   fstab `/cache nofail` + `make_f2fs -O encrypt`、vendor 换 QEMU 软件图形/音频/健康
   HAL（SwiftShader 1024x768）、mapper-qemu `lock()` 返回基址（修 system_server
   SIGSEGV）。硬件驱动（面板 DRM/触摸/传感器/音频路由/蓝牙/WiFi）尚未启用；可启动镜像
-  备份在 `~/W527-root/backup-20261220/`。
+  备份在 `$W527_BACKUP/backup-20261220/`。
 - **12-20 v35～v38 与驱动收尾**：补齐 GKI config（v35）、平台 restart handler（v36）、
   PMIC poweroff + RTC normal alarm 冷重启（v37/v38，`adb reboot` 连续验证）、AGDSP 自启、
   WCN WiFi/蓝牙、legacy audio HAL 与真实面板 DRM 驱动（`sprd_drm.bringup=1` 注册
   card0，SETCRTC 仍 panic 未修）。5.10 移植 12-20 晚暂停，快照在
-  `~/W527-root/backup-20261220/`。
+  `$W527_BACKUP/backup-20261220/`。
 - **12-24 5.10 驱动收口**：同步 4.14 zdc-kernel 驱动（hx3918 频域心率、da217 EV_ABS 计步、
   hynitron 手势、dw_hyn、madev、WCN loopcheck）、补 `i2c-sprd-hw`/`sc2703`/`fan54015`、
   修 `i2c-sprd` runtime PM 与 `sprd_dsi` 首次 enable（待真机验证），见

@@ -68,12 +68,11 @@ SPI2 上的 `fingerprint@2`（compatible `microarray,mafp`），协议：
 
 ## 构建
 
+在仓库根目录执行（`TOOLCHAIN`、`zdc-kernel/` 见 [environment.md](../guides/environment.md)）：
+
 ```bash
-cd zdc-kernel
-export CROSS_COMPILE=~/toolchains/aarch64-linux-android-4.9/bin/aarch64-linux-android-
-export ARCH=arm64
-make -j16 Image
-bash firmware/tools/make_boot.sh arch/arm64/boot/Image /tmp/boot-xxx.img
+make -C zdc-kernel ARCH=arm64 CROSS_COMPILE="$TOOLCHAIN/bin/aarch64-linux-android-" -j16 Image
+bash firmware/tools/make_boot.sh zdc-kernel/arch/arm64/boot/Image /tmp/boot-xxx.img
 ```
 
 config：`CONFIG_SENSORS_AS1509=y`、`CONFIG_MADEV_SPI=y`。
@@ -82,6 +81,6 @@ config：`CONFIG_SENSORS_AS1509=y`、`CONFIG_MADEV_SPI=y`。
 
 ## 原厂内核逆向资料
 
-- `/tmp/vmlinux_prod.elf`（符号表恢复后的原厂内核）
-- `/tmp/as1509.asm`、`mas_ioctl.asm`、`probe.asm`、`thresh.asm`（反汇编）
-- `/tmp/libma.asm`（指纹 HAL 反汇编）
+- `vmlinux_prod.elf`（符号表恢复后的原厂内核）
+- `as1509.asm`、`mas_ioctl.asm`、`probe.asm`、`thresh.asm`（反汇编）
+- `libma.asm`（指纹 HAL 反汇编）

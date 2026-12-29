@@ -73,19 +73,19 @@
 
 | 资产 | 路径 |
 | --- | --- |
-| 全分区备份（41 个） | `~/W527-root/partitions/` |
-| 当前 system 完整镜像 | `partitions/system_current_20261101.img`（4.9G，sha256 `9b5ff4e2...`） |
-| 原厂 boot | `partitions/boot.bin`（35MiB，sha256 见备份记录） |
-| U-Boot | `partitions/uboot.bin`（1MiB，sha256 `52afcb6b...`） |
-| 内核源码（4.14） | `kernel`（4.14.98，含 ReSukiSU；`w527_defconfig`） |
+| 全分区备份（41 个） | `$W527_BACKUP/partitions/` |
+| 当前 system 完整镜像 | `$W527_BACKUP/partitions/system_current_20261101.img`（4.9G，sha256 `9b5ff4e2...`） |
+| 原厂 boot | `$W527_BACKUP/partitions/boot.bin`（35MiB，sha256 见备份记录） |
+| U-Boot | `$W527_BACKUP/partitions/uboot.bin`（1MiB，sha256 `52afcb6b...`） |
+| 内核源码（4.14） | fork `ywhdzrb/android_uws6152_4.14.98` `test`（克隆到 `zdc-kernel/`，不入库；构建见 [kernel.md](kernel.md)） |
 | 内核源码（5.10） | fork `ywhdzrb/kernel_common` 分支 `w527-full32`（commit `c3ae69308`，基线 AOSP common `9536d991b`）；本地 `kernel-5.10` 同步（构建产物已清理，`.config` 保留） |
 | 签名私钥 | `root/tools/keys/rsa4096_*.pem`（未入库） |
-| 5.10 镜像工具 | `tools/make_boot.sh`、`tools/make_dtb_p31.sh`、`tools/make_vendor_510.sh`、`tools/fec_tool.c` |
-| 恢复/签名/测试工具 | `tools/restore_boot.sh`、`tools/restore_system.sh`（FDL2 恢复，自动重试等待 BROM）、`tools/sign_system.sh`（system AVB 重签）、`tools/auto_test.sh`（自动刷 boot 测试） |
-| ramdisk 实验工具（历史） | `tools/make_boot_ramdisk.sh`、`tools/build_initramfs.sh`、`tools/initwrap/`（initwrap6）、`tools/initramfs/`（init.c） |
+| 5.10 镜像工具 | `firmware/tools/make_boot.sh`、`firmware/tools/make_dtb_p31.sh`、`firmware/tools/make_vendor_510.sh`、`firmware/tools/fec_tool.c` |
+| 恢复/签名/测试工具 | `firmware/tools/restore_boot.sh`、`firmware/tools/restore_system.sh`（FDL2 恢复，自动重试等待 BROM）、`firmware/tools/sign_system.sh`（system AVB 重签）、`firmware/tools/auto_test.sh`（自动刷 boot 测试） |
+| ramdisk 实验工具（历史） | `firmware/tools/make_boot_ramdisk.sh`、`firmware/tools/build_initramfs.sh`、`firmware/tools/initwrap/`（initwrap6）、`firmware/tools/initramfs/`（init.c） |
 | 5.10 产物（本地） | `root/images/boot-5.10-full32.img`、`5.10-dtb-p31-full32.img`、`vendor-5.10-full32.img` |
 | FDL2 工具 | `root/tools/spd_linux.py`、`spd_linux_long.py`、`spd_dump` |
-| GSI 实验镜像 | `~/W527-root/gsi/`（AOSP 9 v102） |
+| GSI 实验镜像 | `$W527_BACKUP/gsi/`（AOSP 9 v102） |
 
 ## 2. 引导链
 
@@ -118,7 +118,7 @@ BROM (1782:4d00) → SPL → U-Boot (DHTB, RSA-2048) → boot.img (ANDROID! v1)
 | 0x8c30c | 32 字节 cert key id（U-Boot log 打印的 `7728e30f...`） |
 | 0x8c434 起 | 512 字节签名区 |
 
-证书里的 RSA-2048 公钥与 `tools/keys/rsa4096_*.pem`（RSA-4096）不是同一套，
+证书里的 RSA-2048 公钥与 `root/tools/keys/rsa4096_*.pem`（RSA-4096）不是同一套，
 **没有 DHTB 私钥**。实测把 bootargs 的 `init=/init` 改成 `init=/iw` 后设备完全不启动，
 只能 FDL2 写回。**不要改 U-Boot。**
 
@@ -152,12 +152,12 @@ boot（已实测）：
 
 ```bash
 cd root
-head -c 17385472 partitions/boot.bin > /tmp/boot_head.img
+head -c 17385472 "$W527_BACKUP/partitions/boot.bin" > /tmp/boot_head.img
 avbtool add_hash_footer \
   --image /tmp/boot_head.img \
   --partition_size 36700160 \
   --partition_name boot \
-  --key tools/keys/rsa4096_boot.pem \
+  --key root/tools/keys/rsa4096_boot.pem \
   --algorithm SHA256_RSA4096 \
   --salt "$(openssl rand -hex 32)"
 # 产物 36700160 字节，info_image 公钥 sha1 应为 ea410c1b...
@@ -170,7 +170,7 @@ avbtool add_hashtree_footer \
   --image system.img \
   --partition_size 5242880000 \
   --partition_name system \
-  --key tools/keys/rsa4096_system.pem \
+  --key root/tools/keys/rsa4096_system.pem \
   --algorithm SHA256_RSA4096 \
   --salt "$(openssl rand -hex 32)"
 ```
@@ -223,7 +223,7 @@ hash/hashtree 内容与运行无关（当前没有 dm-verity）。
 
 ## 5. 驱动与 HAL
 
-### 5.1 内核驱动（4.14 源码在 `kernel`，5.10 源码在 `kernel-5.10`）
+### 5.1 内核驱动（4.14 源码在 `zdc-kernel/` fork，5.10 源码在 `kernel-5.10/`）
 
 | 功能 | 驱动/节点 |
 | --- | --- |
@@ -307,11 +307,11 @@ camera、sensors、lights、memtrack、audio 等）。system 侧只要 HIDL 接�
 
 ### 7.3 NetHunter/KernelSU 内核测试（2026-11-01，未启动）
 
-- `kernel` 里已有一套自编译内核：`w527_defconfig` + NetHunter +
+- 早期本地 4.14 参考树（kaliroko/w527-universal-kernel，未入库）里已有一套自编译内核：`w527_defconfig` + NetHunter +
   KernelSU（ReSukiSU）+ `CONFIG_DEVTMPFS=y`，工具链在
-  `~/toolchains/aarch64-linux-android-4.9`，产物 `arch/arm64/boot/Image`
+  `$TOOLCHAIN`（见 [environment.md](../guides/environment.md)），产物 `arch/arm64/boot/Image`
   （17.8MB，10-31 构建）。
-- 用 `tools/make_boot.sh` 装进 boot 并 AVB 重签后刷入，设备无 ADB（内核没起来）。
+- 用 `firmware/tools/make_boot.sh` 装进 boot 并 AVB 重签后刷入，设备无 ADB（内核没起来）。
 - 已用 FDL2 写回原厂 boot（35MB，脚本 `restore_boot.sh`）。
 - 结论：**AVB 签名没问题**（重签原厂 boot 能启动），问题在内核配置/补丁本身；
   下一步用原版 `w527_defconfig` 编译纯净内核，再逐项加 DEVTMPFS/NetHunter/KSU。
@@ -342,10 +342,10 @@ LSPosed 1.9.2 均正常。教训：**动 boot/内核前先备份 userdata**（�
 
 ### 8.2 备份清单（必须保留）
 
-- `partitions/` 全量 41 个分区；
+- `$W527_BACKUP/partitions/` 全量 41 个分区；
 - `system_current_20261101.img`（4.9G，当前系统）；
 - `boot.bin`、`uboot.bin`、`vbmeta.bin`；
-- `tools/keys/` 全部 pem（AVB 签名根）；
+- `root/tools/keys/` 全部 pem（AVB 签名根）；
 - 本文档 + `docs/`。
 
 ### 8.3 禁止
@@ -361,22 +361,22 @@ LSPosed 1.9.2 均正常。教训：**动 boot/内核前先备份 userdata**（�
 
 ```bash
 # boot（35MiB 分区，boot key；原厂 boot 头 + 自定义 Image）
-bash tools/make_boot.sh kernel-5.10/arch/arm64/boot/Image root/images/boot-5.10-full32.img
+bash firmware/tools/make_boot.sh kernel-5.10/arch/arm64/boot/Image root/images/boot-5.10-full32.img
 # p31 dtb（8MiB 分区，SPRD dt_table 容器 + FDT@0x800 + AVB hash footer，partition_name=dtb，boot key）
-bash tools/make_dtb_p31.sh kernel-5.10/arch/arm64/boot/dts/sprd/sp9863a-1h10.dtb root/images/5.10-dtb-p31-full32.img
+bash firmware/tools/make_dtb_p31.sh kernel-5.10/arch/arm64/boot/dts/sprd/sp9863a-1h10.dtb root/images/5.10-dtb-p31-full32.img
 # vendor（400MiB 分区，替换 5.10 pvrsrvkm.ko 与 rgx.fw/rgx.sh，vendor key 重签 hashtree+FEC）
-PATH=/path/to/fec:$PATH bash tools/make_vendor_510.sh
+PATH=/path/to/fec:$PATH bash firmware/tools/make_vendor_510.sh
 ```
 
 - p31 容器头字段：magic `0x44525053`、version 1、entry `platform_id=0x1808 variant_id=1 soc_rev=0x20000 offset=0x800 size=0x20000`；`avbtool add_hash_footer --partition_name dtb --partition_size 8388608 --key rsa4096_boot.pem`，Original image size 133120，AVB0@0x21000、AVBf@0x7fffc0。
 - vendor：`debugfs` 写入后用 `e2fsck -fy` 修位图，保留 `u:object_r:vendor_file:s0` xattr 与 root:root 0644；`/etc/init` 下 7 个 rc 文件删除除 `pvrsrvkm.ko` 外的原厂 4.14 ko `insmod` 行（保留 `vendor_configs_file` xattr 与 0644 属主）；再用 `rsa4096_vendor.pem` 重做 dm-verity hashtree + FEC（roots=2，`--hash_algorithm sha1`）；链公钥未变，顶层 vbmeta 不用改。
-- FEC：宿主无 `fec` 时脚本用 `--do_not_generate_fec`；装好 `fec`（可用 AOSP `external/fec` + `tools/fec_tool.c`）即可生成 FEC roots=2。编码细节与 full32 哈希见 `docs/history/qemu-log.md` 第二十九轮。
+- FEC：宿主无 `fec` 时脚本用 `--do_not_generate_fec`；装好 `fec`（可用 AOSP `external/fec` + `firmware/tools/fec_tool.c`）即可生成 FEC roots=2。编码细节与 full32 哈希见 `docs/history/qemu-log.md` 第二十九轮。
 
 ## 9. 历史下一步（2026-11 时段，已由 5.10 路线取代）
 
 > 以下为 2026-11 拟定的 4.14 ramdisk/initramfs 计划，保留作历史记录；当前下一步见 9.1。
 
-1. 用 `w527-kernel` 构建内核（先确认工具链，见 `docs/build-kernel.md`）。
+1. 用 `w527-kernel` 构建内核（先确认工具链，见 [kernel.md](kernel.md)）。
 2. 做最小 ramdisk + AVB 重签，验证 U-Boot 是否加载 boot.img 的 ramdisk
    （这次签名正确，结果才有意义）。
 3. 如果 ramdisk 可用：搭标准 Android 9 启动链（ramdisk init + GSI /system）。

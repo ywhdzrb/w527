@@ -56,7 +56,7 @@ recovery 分区（p3，40MiB）是同一个内核 + 6,265,613 字节的 gzip ram
 解包后里面有 `/init`（和 system 的 `/init` 同一个二进制，BuildID 962caa...）、
 `/sbin/recovery`、`recovery.fstab`、`init.rc`（挂 tmpfs/configfs/functionfs）。
 说明这台设备**支持 ramdisk**；自定义 boot 可以复用这个 init 或写一个更小的
-C init（见 `tools/initramfs/init.c`）。
+C init（见 `firmware/tools/initramfs/init.c`）。
 
 ## 3. stock init 的行为
 
@@ -183,7 +183,7 @@ boot_completed=1  zygote running  system_server + 桌面
 magiskd/lspd/rirud 正常  su=uid:0  LSPosed 1.9.2 已激活
 ```
 
-关键坑（都已修复，代码在 `tools/initwrap/initwrap6.c`）：
+关键坑（都已修复，代码在 `firmware/tools/initwrap/initwrap6.c`）：
 
 1. **不要提前挂载 /cache**：init 自己要在 post-fs-data 挂 /cache，
    发现被占用会无限 `umount /cache` 重试，最后 `kill all`，系统崩溃进 fastboot。

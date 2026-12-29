@@ -21,7 +21,7 @@ Xposed 模块（包名 `com.example.integrityspoof`，入口 `com.example.integr
 ## 构建与启用
 
 ```bash
-./build.sh    # 依赖 Android SDK build-tools 37.0.0、platforms/android-34、JDK 11+；产物 integrityspoof.apk
+./build.sh    # 依赖 Android SDK（ANDROID_SDK_ROOT，含 platforms/android-34 与 build-tools）、JDK 11+；产物 integrityspoof.apk
 ```
 
 Vector 2.2 中启用并给目标应用加 scope。

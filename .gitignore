@@ -9,6 +9,7 @@
 # 内核源码树（体积大，以 fork 仓库 + 子模块维护）
 /kernel/
 /kernel-5.10/
+/zdc-kernel/
 /kbuild-clean/
 
 # 原厂镜像、备份、构建产物与缓存

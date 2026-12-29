@@ -2,8 +2,16 @@
 # 构建 libw527_builtins.so：从 NDK builtins 静态库提取 float128 辅助函数并导出，
 # 供 patchelf 加了 DT_NEEDED 的原厂 wpa_supplicant 解决 Android 12 GSI 的 __subtf3/__extenddftf2 缺失。
 set -euo pipefail
-NDK=${NDK:-$HOME/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64}
-A=$NDK/lib/clang/19/lib/linux/libclang_rt.builtins-aarch64-android.a
+NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-${NDK:-}}}"
+if [ -z "$NDK" ] && [ -n "${ANDROID_SDK_ROOT:-}" ]; then
+    NDK=$(ls -d "$ANDROID_SDK_ROOT"/ndk/*/ 2>/dev/null | sort -V | tail -1 || true)
+    NDK="${NDK%/}"
+fi
+[ -n "$NDK" ] || { echo "未找到 Android NDK：设置 ANDROID_NDK_HOME 或 ANDROID_SDK_ROOT" >&2; exit 1; }
+[ -x "$NDK/bin/clang" ] || NDK="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+[ -x "$NDK/bin/clang" ] || { echo "找不到 $NDK/bin/clang" >&2; exit 1; }
+A=$(ls "$NDK"/lib/clang/*/lib/linux/libclang_rt.builtins-aarch64-android.a 2>/dev/null | sort -V | tail -1 || true)
+[ -f "$A" ] || { echo "找不到 libclang_rt.builtins-aarch64-android.a（$NDK）" >&2; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT

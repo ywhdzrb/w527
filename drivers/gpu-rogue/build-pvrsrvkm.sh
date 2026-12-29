@@ -3,6 +3,7 @@
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 K5="${KERNEL_5_10:-$HERE/../../kernel-5.10}"
+[ -d "$K5" ] || { echo "找不到 5.10 内核源码树：$K5（克隆 ywhdzrb/kernel_common 的 w527-full32 分支，或设置 KERNEL_5_10）" >&2; exit 1; }
 cd "$HERE/driver/build/linux/sharkl5_android"
 PATH="$HERE/build-env/fake-jdk/bin:$PATH" JAVA_HOME="$HERE/build-env/fake-jdk" \
 make BOARD_NAME=sharkl5 ARCH=arm64 TARGET_DEVICE=sharkl5 \

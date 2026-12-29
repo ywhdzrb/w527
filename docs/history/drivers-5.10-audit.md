@@ -14,7 +14,7 @@
 | 集合 | 位置 | 说明 |
 | --- | --- | --- |
 | 原厂 boot Image | `root/notes/kernel.img` → `reverse/vmlinux_prod.elf` | 88,525 个符号（kallsyms 恢复），4.14 原厂镜像 |
-| 原厂 vendor 模块 | `~/W527-root/partitions/vendor.bin` 的 `/lib/modules/*.ko` | 15 个 `.ko`，均为 `4.14.98 SMP preempt mod_unload modversions aarch64` |
+| 原厂 vendor 模块 | `$W527_BACKUP/partitions/vendor.bin` 的 `/lib/modules/*.ko` | 15 个 `.ko`，均为 `4.14.98 SMP preempt mod_unload modversions aarch64` |
 | 4.14 源码参考 | `kernel/`（kaliroko/w527-universal-kernel 快照） | 1,016 个 `drivers/` 对象；带该 fork 自己的后期改动 |
 | 4.14 运行内核参考 | `zdc-kernel`（#66/#67） | `drivers/4.14-display/` 等 5.10 移植来源 |
 | 移植后内核 | `kernel-5.10/` + `qemu/config-5.10-w527-full28` | AOSP common android13-5.10 + `patches/kernel-5.10.patch`；`drivers/built-in.a` 2,322 个对象 |
@@ -497,7 +497,7 @@ ar t kernel-5.10/drivers/built-in.a | wc -l
 mkdir -p /tmp/w527vendor
 for m in sprd_camera sprd_cpp sprd_fd sprd_sensor sprdwl_ng sprdbt_tty sprd_fm mmdvfs pvrsrvkm; do
   debugfs -R "dump /lib/modules/$m.ko /tmp/w527vendor/$m.ko" \
-          ~/W527-root/partitions/vendor.bin >/dev/null 2>&1
+          $W527_BACKUP/partitions/vendor.bin >/dev/null 2>&1
   echo "== $m"; nm --defined-only /tmp/w527vendor/$m.ko | grep -v '\$'
 done
 
@@ -518,9 +518,9 @@ diff -u drivers/4.14-display/sprd_dsi.c   kernel-5.10/drivers/gpu/drm/sprd/sprd_
 diff -u drivers/4.14-display/sprd_drm.c   kernel-5.10/drivers/gpu/drm/sprd/sprd_drm.c
 
 # 7. 原厂 vendor 模块加载脚本
-for f in $(debugfs -R "ls -p /etc/init" ~/W527-root/partitions/vendor.bin | \
+for f in $(debugfs -R "ls -p /etc/init" $W527_BACKUP/partitions/vendor.bin | \
            awk -F/ '$6 ~ /\.rc$/ {print $6}'); do
-  debugfs -R "cat /etc/init/$f" ~/W527-root/partitions/vendor.bin 2>/dev/null |
+  debugfs -R "cat /etc/init/$f" $W527_BACKUP/partitions/vendor.bin 2>/dev/null |
     grep -H 'insmod\|modprobe' --label="$f"
 done
 ```

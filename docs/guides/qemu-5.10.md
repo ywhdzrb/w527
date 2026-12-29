@@ -24,7 +24,7 @@
 | `boot-auto.sh` | 启动并等待 `sys.boot_completed=1` 的自动回归脚本（结果写 `logs/`） |
 | `build-kernel.sh` | 重编 `kernel-5.10` 并同步 `Image-5.10-qemu` 与 `config-5.10-qemu` |
 
-system 分区直接使用 `~/W527-root/gsi/aosp12/system-squeak-arm64-ab-vanilla.img`，通过 `/tmp/qemu-system-overlay.qcow2`（qcow2 overlay）只读挂载，不改原镜像。备份根目录默认 `~/W527-root`，可用环境变量 `W527_BACKUP` 覆盖；overlay 路径可用 `QEMU_OVERLAY` 覆盖。
+system 分区默认使用 `$GSI_IMG`（即 `$W527_BACKUP/gsi/aosp12/system-squeak-arm64-ab-vanilla.img`，AOSP Android 12 GSI arm64 ab vanilla），通过 `$QEMU_OVERLAY`（默认 `${TMPDIR:-/tmp}/qemu-system-overlay.qcow2`）qcow2 overlay 只读挂载，不改原镜像。环境变量约定见 [environment.md](environment.md)。
 
 ## 快速开始
 

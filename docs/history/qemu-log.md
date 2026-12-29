@@ -36,7 +36,7 @@ QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 >   已连续两次验证通过）。详见第三十轮。
 > - 真机启动路线为 UEFI boot（`boot-uefi-s16b.img`）+ cache FAT150 里的 `Image.efi` 与
 >   原厂运行时 FDT，不是 full32 的 `sp9863a` p31 dtb 路线；可启动的 boot/cache/vendor
->   镜像已备份到 `~/W527-root/backup-20261220/`。
+>   镜像已备份到 `$W527_BACKUP/backup-20261220/`。
 > - QEMU：`Image-5.10-qemu` sha256 `5b1968ec…`；full32 回归 `BOOT_COUNT=1 UPTIME=101.52`，
 >   surfaceflinger/system_server/com.android.systemui 存活，`pvrsrvkm` 正常加载，
 >   0 Oops/panic；pinctrl 重复/regulatory.db 加载失败/otg 警告均为 0 条。
@@ -65,7 +65,7 @@ QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 | `build-kernel.sh` | 重编 `kernel-5.10` 并同步 `Image-5.10-qemu` 与 `.config` |
 | `logs/` | 启动与命令历史日志 |
 
-system 分区直接用 `~/W527-root/gsi/aosp12/system-squeak-arm64-ab-vanilla.img`，
+system 分区直接用 `$W527_BACKUP/gsi/aosp12/system-squeak-arm64-ab-vanilla.img`，
 通过 `/tmp/qemu-system-overlay.qcow2`（qcow2 overlay，只读挂载）引用，
 不改动原镜像。overlay 丢了会自动重建。
 
@@ -1446,7 +1446,7 @@ u0_a90 799 com.android.systemui
   `ro.crypto.state=encrypted`/`ro.crypto.type=file`，`surfaceflinger`、`system_server`、
   `com.android.systemui`、`com.android.launcher3`、`zygote64`/`zygote` 存活，
   dmesg `Oops`/`Kernel panic` 0 条。可启动镜像备份
-  `~/W527-root/backup-20261220/`：`boot-uefi-s16b.img`（sha256
+  `$W527_BACKUP/backup-20261220/`：`boot-uefi-s16b.img`（sha256
   `3a1fad10…`）、`cache-fat150-t55.img`（sha256 `222e6c45…`）、
   `vendor-5.10-booted.img`（sha256 `c8f12eca…`）。
 
@@ -1541,7 +1541,7 @@ system_server/SystemUI/Launcher3 存活，无 Oops；fb0 抓到正常桌面（�
   w misc zero1m.img; reset`（不动 userdata）。
 - 调试用的 `w527logkmsg` 与提前 `start logd` 已从 vendor 移除；保留
   `w527usbfix.sh`（boot_completed 后解绑 fbcon、首启不写 /data、USB 恢复兜底）。
-  最终 vendor 备份 `~/W527-root/backup-20261220/vendor-5.10-booted.img`
+  最终 vendor 备份 `$W527_BACKUP/backup-20261220/vendor-5.10-booted.img`
   （sha256 `97727baf…`）。
 
 ## 第三十一轮：4.14 zdc-kernel 驱动同步收口 + 显示 modeset 修复（2026-12-24）

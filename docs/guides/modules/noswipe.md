@@ -11,7 +11,7 @@ W527 的 SystemUI 手势链：`QuickStepController` → `NavigationBarView.isQui
 ## 构建与启用
 
 ```bash
-./build.sh    # 依赖 Android SDK build-tools 37.0.0、platforms/android-34、JDK 11+；产物 noswipe.apk
+./build.sh    # 依赖 Android SDK（ANDROID_SDK_ROOT，含 platforms/android-34 与 build-tools）、JDK 11+；产物 noswipe.apk
 ```
 
 安装后在 Vector 2.2 中启用并勾选 scope：`com.android.systemui`。

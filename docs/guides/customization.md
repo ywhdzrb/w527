@@ -24,13 +24,14 @@ Linux version 4.14.98-ywhdzrb (ywhdzrb@host)
 
 编译与刷入：
 
-```bash
-cd zdc-kernel
-export PATH=$HOME/toolchains/aarch64-linux-android-4.9/bin:$PATH
-export KBUILD_BUILD_USER=ywhdzrb KBUILD_BUILD_HOST=host
-make ARCH=arm64 CROSS_COMPILE=aarch64-linux-android- -j16 Image
+以下命令在仓库根目录执行（`TOOLCHAIN`、`zdc-kernel/` 的准备见 [environment.md](environment.md) 与 [kernel.md](../reference/kernel.md)）：
 
-bash firmware/tools/make_boot.sh arch/arm64/boot/Image \
+```bash
+export PATH="$TOOLCHAIN/bin:$PATH"
+export KBUILD_BUILD_USER=ywhdzrb KBUILD_BUILD_HOST=host
+make -C zdc-kernel ARCH=arm64 CROSS_COMPILE=aarch64-linux-android- -j16 Image
+
+bash firmware/tools/make_boot.sh zdc-kernel/arch/arm64/boot/Image \
     root/images/boot-ywhdzrb.img
 
 adb push root/images/boot-ywhdzrb.img /data/local/tmp/

@@ -16,12 +16,12 @@
   Android 9 + 4.14 #104。显示真实面板路径的两个 modeset 阻断项（i2c-sprd runtime PM
   中断外部中止、sprd_dsi 首次 enable 跳过）已在代码层修复，待真机 `sprd_drm.bringup=1`
   与 `SETCRTC` 验证。
-- 5.10 可启动快照在 `~/W527-root/backup-20261220/`：
+- 5.10 可启动快照在 `$W527_BACKUP/backup-20261220/`：
   `cache-v62-full.img`（内核 `de1f12b33`，音频/WCN/AGDSP 可用，sha256 `590af049…`）、
   `vendor-5.10-wcn-final.img`（WCN 模块、`libw527_builtins.so`、patched
   `wpa_supplicant`、manifest、agdsp/wcn 脚本，sha256 `3539f97a…`；audio HAL 文件另部署）、
   `cache-v65-full.img`（DRM 调试版 `369ba7a2c`）。
-- 原厂回滚素材：`~/W527-root/partitions/*.bin`（2026-10-30 全分区备份）
+- 原厂回滚素材：`$W527_BACKUP/partitions/*.bin`（2026-10-30 全分区备份）
   与 `backup-20261218/userdata-mmclk0p42.img`（sha256 `2695b4a3…`）。
 
 ## 引导与部署
@@ -108,7 +108,7 @@
 - FDL：`root/tools/spd_linux_long.py --cmd "w <part> <file>;reset"`，实测约 11MB/s
   （61440B 块），脚本内部 deadline 固定 3600s。`/proc/<pid>/fd` 打开 ptmx 会新建
   另一个 PTY，不是复制原 master；SIGSTOP 原驱动进程会使 spd_dump 的 stdout 阻塞。
-- 原厂回滚 FDL 命令：
+- 原厂回滚 FDL 命令（在 `$W527_BACKUP` 目录内执行，见 [environment.md](environment.md)）：
   `w boot partitions/boot.bin; w dtb partitions/dtb.bin; w dtbo partitions/dtbo.bin;
   w vbmeta partitions/vbmeta.bin; w logo partitions/logo.bin; w fbootlogo partitions/fbootlogo.bin;
   w misc partitions/misc.bin; w cache partitions/cache.bin; w product partitions/product.bin;

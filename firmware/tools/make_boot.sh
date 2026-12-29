@@ -8,7 +8,7 @@ KERNEL="${1:?usage: make_boot.sh <kernel-Image> <out.img>}"
 OUT="${2:?usage: make_boot.sh <kernel-Image> <out.img>}"
 ROOT="${W527_ROOT:-$(cd "$(dirname "$0")/../../root" && pwd)}"
 STOCK="$ROOT/images/boot.img"
-KEY="$ROOT/tools/keys/rsa4096_boot.pem"
+KEY="${W527_KEY:-$ROOT/tools/keys/rsa4096_boot.pem}"
 PART_SIZE=36700160   # boot 分区 35MiB
 PAGE=2048
 
