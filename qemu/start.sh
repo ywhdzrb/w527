@@ -9,8 +9,8 @@
 set -euo pipefail
 
 QDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GSI="${GSI_IMG:-/mnt/usb/data/W527-root/gsi/aosp12/system-squeak-arm64-ab-vanilla.img}"
-OVERLAY="${QEMU_OVERLAY:-/tmp/opencode/qemu-system-overlay.qcow2}"
+GSI="${GSI_IMG:-${W527_BACKUP:-$HOME/W527-root}/gsi/aosp12/system-squeak-arm64-ab-vanilla.img}"
+OVERLAY="${QEMU_OVERLAY:-${TMPDIR:-/tmp}/qemu-system-overlay.qcow2}"
 KERNEL="$QDIR/Image-5.10-qemu"
 DTB="$QDIR/virt-qemu.dtb"
 USERDATA="$QDIR/userdata.img"

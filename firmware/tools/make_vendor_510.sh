@@ -4,7 +4,7 @@
 # 用法: make_vendor_510.sh [stock vendor.bin] [out vendor.img]
 set -e
 
-STOCK="${1:-/mnt/usb/data/W527-root/partitions/vendor.bin}"
+STOCK="${1:-${W527_BACKUP:-$HOME/W527-root}/partitions/vendor.bin}"
 OUT="${2:-$(cd "$(dirname "$0")/../.." && pwd)/root/images/vendor-5.10-full32.img}"
 ROOT="${W527_ROOT:-$(cd "$(dirname "$0")/../../root" && pwd)}"
 KEY="${W527_VENDOR_KEY:-$ROOT/tools/keys/rsa4096_vendor.pem}"

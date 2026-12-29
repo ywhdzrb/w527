@@ -66,11 +66,11 @@
 
 ## 备份
 
-`/mnt/usb/data/W527-root/partitions/` 下有全部 41 个分区的 dd 镜像
+`~/W527-root/partitions/` 下有全部 41 个分区的 dd 镜像
 （userdata 未备份）。恢复用 FDL2：
 
 ```bash
-cd ~/ldwj/w527/root/tools
+cd root/tools
 python3 spd_linux_long.py --wait 600 --cmd "w <分区名> <镜像>;reset"
 ```
 

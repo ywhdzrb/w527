@@ -512,7 +512,7 @@ ps -A | grep magiskd
 
 2026-12-12 起不再使用 Magisk vendor 服务，改为内核级 **BakaSU（原 ReSukiSU）main `177b0144`**
 （内核 #104 起，版本串 `v4.2.0-rc3-177b0144@BakaSU`；ZeroDreamCat UWS6152 4.14.98 树
-`~/ldwj/zdc-kernel`，`CONFIG_KSU=y`）：
+`zdc-kernel`，`CONFIG_KSU=y`）：
 
 - 原理：KSU 直接编进内核（`su` 域 `u:r:ksu:s0`），通过内核侧系统调用表/manual hook
   处理 root 授权与 `su`，不依赖 boot ramdisk，因此绕过了本文第 2 节里“无 ramdisk 导致

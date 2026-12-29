@@ -73,19 +73,19 @@
 
 | 资产 | 路径 |
 | --- | --- |
-| 全分区备份（41 个） | `/mnt/usb/data/W527-root/partitions/` |
+| 全分区备份（41 个） | `~/W527-root/partitions/` |
 | 当前 system 完整镜像 | `partitions/system_current_20261101.img`（4.9G，sha256 `9b5ff4e2...`） |
 | 原厂 boot | `partitions/boot.bin`（35MiB，sha256 见备份记录） |
 | U-Boot | `partitions/uboot.bin`（1MiB，sha256 `52afcb6b...`） |
-| 内核源码（4.14） | `~/ldwj/w527/kernel`（4.14.98，含 ReSukiSU；`w527_defconfig`） |
-| 内核源码（5.10） | fork `ywhdzrb/kernel_common` 分支 `w527-full32`（commit `c3ae69308`，基线 AOSP common `9536d991b`）；本地 `~/ldwj/w527/kernel-5.10` 同步；`patches/kernel-5.10.patch` 为导出快照（构建产物已清理，`.config` 保留） |
-| 签名私钥 | `~/ldwj/w527/root/tools/keys/rsa4096_*.pem`（未入库） |
+| 内核源码（4.14） | `kernel`（4.14.98，含 ReSukiSU；`w527_defconfig`） |
+| 内核源码（5.10） | fork `ywhdzrb/kernel_common` 分支 `w527-full32`（commit `c3ae69308`，基线 AOSP common `9536d991b`）；本地 `kernel-5.10` 同步（构建产物已清理，`.config` 保留） |
+| 签名私钥 | `root/tools/keys/rsa4096_*.pem`（未入库） |
 | 5.10 镜像工具 | `tools/make_boot.sh`、`tools/make_dtb_p31.sh`、`tools/make_vendor_510.sh`、`tools/fec_tool.c` |
 | 恢复/签名/测试工具 | `tools/restore_boot.sh`、`tools/restore_system.sh`（FDL2 恢复，自动重试等待 BROM）、`tools/sign_system.sh`（system AVB 重签）、`tools/auto_test.sh`（自动刷 boot 测试） |
 | ramdisk 实验工具（历史） | `tools/make_boot_ramdisk.sh`、`tools/build_initramfs.sh`、`tools/initwrap/`（initwrap6）、`tools/initramfs/`（init.c） |
 | 5.10 产物（本地） | `root/images/boot-5.10-full32.img`、`5.10-dtb-p31-full32.img`、`vendor-5.10-full32.img` |
-| FDL2 工具 | `~/ldwj/w527/root/tools/spd_linux.py`、`spd_linux_long.py`、`spd_dump` |
-| GSI 实验镜像 | `/mnt/usb/data/W527-root/gsi/`（AOSP 9 v102） |
+| FDL2 工具 | `root/tools/spd_linux.py`、`spd_linux_long.py`、`spd_dump` |
+| GSI 实验镜像 | `~/W527-root/gsi/`（AOSP 9 v102） |
 
 ## 2. 引导链
 
@@ -151,7 +151,7 @@ BROM (1782:4d00) → SPL → U-Boot (DHTB, RSA-2048) → boot.img (ANDROID! v1)
 boot（已实测）：
 
 ```bash
-cd ~/ldwj/w527/root
+cd root
 head -c 17385472 partitions/boot.bin > /tmp/boot_head.img
 avbtool add_hash_footer \
   --image /tmp/boot_head.img \
@@ -223,7 +223,7 @@ hash/hashtree 内容与运行无关（当前没有 dm-verity）。
 
 ## 5. 驱动与 HAL
 
-### 5.1 内核驱动（4.14 源码在 `~/ldwj/w527/kernel`，5.10 源码在 `~/ldwj/w527/kernel-5.10`）
+### 5.1 内核驱动（4.14 源码在 `kernel`，5.10 源码在 `kernel-5.10`）
 
 | 功能 | 驱动/节点 |
 | --- | --- |
@@ -307,9 +307,9 @@ camera、sensors、lights、memtrack、audio 等）。system 侧只要 HIDL 接�
 
 ### 7.3 NetHunter/KernelSU 内核测试（2026-11-01，未启动）
 
-- `~/ldwj/w527/kernel` 里已有一套自编译内核：`w527_defconfig` + NetHunter +
+- `kernel` 里已有一套自编译内核：`w527_defconfig` + NetHunter +
   KernelSU（ReSukiSU）+ `CONFIG_DEVTMPFS=y`，工具链在
-  `~/ldwj/toolchains/aarch64-linux-android-4.9`，产物 `arch/arm64/boot/Image`
+  `~/toolchains/aarch64-linux-android-4.9`，产物 `arch/arm64/boot/Image`
   （17.8MB，10-31 构建）。
 - 用 `tools/make_boot.sh` 装进 boot 并 AVB 重签后刷入，设备无 ADB（内核没起来）。
 - 已用 FDL2 写回原厂 boot（35MB，脚本 `restore_boot.sh`）。

@@ -86,7 +86,7 @@
 ### 生成与部署
 
 ```bash
-cd ~/ldwj/w527/tools/watchface
+cd tools/watchface
 python3 gen.py        # 生成图片资源到 out/res
 python3 preview.py    # 合成预览 out/preview.png
 python3 make_dial.py  # 生成 out/dial/DialConf.xml + thumb.png

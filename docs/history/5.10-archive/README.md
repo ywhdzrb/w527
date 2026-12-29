@@ -8,7 +8,7 @@
 
 | 项目 | 状态 |
 | --- | --- |
-| 5.10 内核树 | `~/ldwj/w527/kernel-5.10`（AOSP common android13-5.10，浅克隆） |
+| 5.10 内核树 | `kernel-5.10`（AOSP common android13-5.10，浅克隆） |
 | 编译 | 成功（clang 23.1.5 + LLD，Image 27.5MB） |
 | QEMU 验证 | 通过（5.10.272 启动到 SMP/GIC/timer 全初始化） |
 | 5.10 DTB | 编译成功（`sp9863a-1h10.dtb`，12.6KB） |
@@ -18,7 +18,7 @@
 ## 编译
 
 ```bash
-cd ~/ldwj/w527/kernel-5.10
+cd kernel-5.10
 
 # 基础配置 + SPRD 平台
 make ARCH=arm64 CC=clang defconfig
@@ -55,7 +55,7 @@ qemu-system-aarch64 -M virt -cpu cortex-a53 -m 512M \
 打包 boot（复用 4.14 的原厂头 + AVB 重签）：
 
 ```bash
-bash ~/ldwj/w527/firmware/tools/make_boot.sh \
+bash firmware/tools/make_boot.sh \
     kernel-5.10/arch/arm64/boot/Image \
     kernel-5.10/boot/boot-5.10.img
 adb push kernel-5.10/boot/boot-5.10.img /data/local/tmp/
@@ -70,7 +70,7 @@ adb reboot
 3. 运行：
 
 ```bash
-cd ~/ldwj/w527/root/tools
+cd root/tools
 python3 spd_linux_long.py --wait 60 --cmd \
     "w boot root/images/boot_backup_414.img;reset"
 ```
@@ -79,8 +79,8 @@ python3 spd_linux_long.py --wait 60 --cmd \
 
 备份镜像：
 
-- 当前 4.14 boot：`~/ldwj/w527/root/images/boot_backup_414.img`
-- 4.14 dtb 分区：`~/ldwj/w527/root/images/dtb_backup_414.img`
+- 当前 4.14 boot：`root/images/boot_backup_414.img`
+- 4.14 dtb 分区：`root/images/dtb_backup_414.img`
 
 ## 首次启动失败分析
 
@@ -241,7 +241,7 @@ pmic@0 (sprd,sc2730)
 ### 振动信号误判（重要）
 
 - 最初的"振动了"信号是**手表开机自带振动**，不是我们的调试信号（无振动内核对照实验证实）
-- 用 FF 测试程序（/tmp/opencode/fftest5.c，静态交叉编译）证明振动器可连续工作（3 次）
+- 用 FF 测试程序（/tmp/fftest5.c，静态交叉编译）证明振动器可连续工作（3 次）
 - 结论：振动不可作为内核启动信号
 
 ### kexec 路径验证（结论：本机 kexec 不可用）
@@ -339,7 +339,7 @@ pmic@0 (sprd,sc2730)
 
 - 5.10 移植暂停，后续只在 4.14 内核上继续修改。
 - 5.10 的源码、设备树、驱动改动、U-Boot 源码、完整 W527 DTS 资料均保留在
-  `~/ldwj/w527/kernel-5.10` 和 `debug/`。
+  `kernel-5.10` 和 `debug/`。
 - 设备已恢复 `boot_backup_414.img`（#13），p31 原厂 dtb
   （sha256 `75bcdb92...`），p32 原厂 dtbo。
 - 4.14 树 `drivers/misc/Makefile` 目前编译 `psdump.o`（取证用），

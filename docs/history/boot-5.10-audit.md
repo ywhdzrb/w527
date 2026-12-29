@@ -70,7 +70,7 @@ earlycon=sprd_serial,0x70100000,115200n8 console=ttyS1,115200n8 loop.max_part=7 
 
 5.10 DTB：`earlycon`。
 
-项目内 U-Boot 源码（`/tmp/opencode/uboot15`，5.10-archive 记录为 W527 的 `sprd_bsp_bootloader_u-boot15`）的行为：
+项目内 U-Boot 源码（`/tmp/uboot15`，5.10-archive 记录为 W527 的 `sprd_bsp_bootloader_u-boot15`）的行为：
 
 - `fdt_fixup_all()` 以 DT 现有 `/chosen/bootargs` 为基底，用 `fdt_chosen_bootargs_append()` 追加参数；
 - `fdt_fixup_system_mount_part_num()` 只把已有 `root=/dev/mmcblk0pN` 的 N 替换成实际 system 分区号，不会添加 `root=`；
@@ -417,8 +417,8 @@ fdtoverlay -i /tmp/w527-audit/factory-main.dtb -o /tmp/w527-audit/factory-merged
 fdtoverlay -i root/images/5.10-sp9863a-1h10-full26.dtb -o /tmp/w527-audit/port-merged.dtb /tmp/w527-audit/dtbo-64.dtb # FDT_ERR_BADOFFSET
 
 # vendor 内容
-debugfs -R "cat /etc/fstab.uws6152_1h10_go" /mnt/usb/data/W527-root/partitions/vendor.bin
-debugfs -R "rdump /etc/init /tmp/w527-audit/vendor_rc" /mnt/usb/data/W527-root/partitions/vendor.bin
+debugfs -R "cat /etc/fstab.uws6152_1h10_go" ~/W527-root/partitions/vendor.bin
+debugfs -R "rdump /etc/init /tmp/w527-audit/vendor_rc" ~/W527-root/partitions/vendor.bin
 
 # 配置/模块
 kernel/scripts/extract-ikconfig root/notes/kernel.img > /tmp/w527-audit/stock-image.config

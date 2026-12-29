@@ -16,12 +16,12 @@
   Android 9 + 4.14 #104。显示真实面板路径的两个 modeset 阻断项（i2c-sprd runtime PM
   中断外部中止、sprd_dsi 首次 enable 跳过）已在代码层修复，待真机 `sprd_drm.bringup=1`
   与 `SETCRTC` 验证。
-- 5.10 可启动快照在 `/mnt/usb/data/W527-root/backup-20261220/`：
+- 5.10 可启动快照在 `~/W527-root/backup-20261220/`：
   `cache-v62-full.img`（内核 `de1f12b33`，音频/WCN/AGDSP 可用，sha256 `590af049…`）、
   `vendor-5.10-wcn-final.img`（WCN 模块、`libw527_builtins.so`、patched
   `wpa_supplicant`、manifest、agdsp/wcn 脚本，sha256 `3539f97a…`；audio HAL 文件另部署）、
   `cache-v65-full.img`（DRM 调试版 `369ba7a2c`）。
-- 原厂回滚素材：`/mnt/usb/data/W527-root/partitions/*.bin`（2026-10-30 全分区备份）
+- 原厂回滚素材：`~/W527-root/partitions/*.bin`（2026-10-30 全分区备份）
   与 `backup-20261218/userdata-mmclk0p42.img`（sha256 `2695b4a3…`）。
 
 ## 引导与部署
@@ -34,8 +34,7 @@
 - cache 整镜像可用 `mcopy -o Image.efi ::/Image.efi` 更新后经 FDL 写入。
 - 构建：`cd kernel-5.10 && make ARCH=arm64 LLVM=1 -j16 Image`（模块加 `modules`）。
   最终配置见 `realdevice/kernel-5.10.config`；源码为 fork `ywhdzrb/kernel_common`
-  分支 `w527-full32`（`c3ae69308`，基线 `9536d991b`，子模块 `submodules/kernel_common`），
-  `patches/kernel-5.10.patch`（1125 文件）是导出快照。
+  分支 `w527-full32`（`c3ae69308`，基线 `9536d991b`，子模块 `submodules/kernel_common`）。
 - 设备标识 `uws6152_1h10_go`，cmdline 含
   `lcd_name=lcd_co5300_mipi_410x502_qc_hd lcd_base=9eb0c000 lcd_size=502x408`、
   `oops=panic`。
@@ -119,6 +118,5 @@
 ## 文件清单
 
 - `docs/reference/realdevice-layout.md`：vendor-config、内核配置与镜像说明。
-- `patches/kernel-5.10.patch`：fork `ywhdzrb/kernel_common` `w527-full32` 相对基线 `9536d991b` 的导出快照（源码以 fork/子模块为准）。
 - `realdevice/vendor-tools/w527_audio_hal/`、`w527_builtins/`：HAL 与 builtins 库
   构建脚本（生成物不入库，见 `.gitignore`）。

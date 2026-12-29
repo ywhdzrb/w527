@@ -12,7 +12,7 @@
 
 - 内核源码：fork `ywhdzrb/android_uws6152_4.14.98` 分支 `test`（最新 `a02fbd38c`；上游 `ZeroDreamCat/android_uws6152_4.14.98` 基线 `f2b04c419`）
 - KernelSU：BakaSU（原 ReSukiSU）main `177b0144`，版本串 `v4.2.0-rc3-177b0144@BakaSU`
-- 补丁快照：`patches/kernel-4.14.patch`（71 文件，2,530,955 字节，sha256 `a2225d29…`）；配置 `patches/config-4.14`
+- 编译配置：`configs/kernel-4.14.config`
 - 已启用：KVM（#101，`/dev/kvm` 可用，API v12；为兼容原厂 vendor 模块把 `preempt_notifiers`/`mmu_notifier_mm` 移到结构体末尾）、`ext4_unregister_sysfs` 幂等（#103，修关机 UAF oops）、eMMC cache 禁用、WCN loopcheck 重试、da217 EV_ABS 计步、hx3918 频域心率、hynitron 手势、madev/map_user/as1509/dw_hyn 等驱动
 - 模块框架：Vector 2.2（LSPosed fork）+ Zygisk Next 1.5.3
 - 设备端模块：`w527-prop-spoof`（全局伪装 Pixel 10 Pro XL / mustang 指纹）、PlayIntegrityFork v19（PIF 指纹 Pixel Tablet Canary）、`w527-dark-mode`、`w527-bgboost`、`w527-ksu-su-fix` 等；`w527-tuning` 已停用（灭屏降频导致卡顿）
@@ -35,13 +35,12 @@
 ## 5.10 移植（暂停）
 
 - 内核源码：fork `ywhdzrb/kernel_common` 分支 `w527-full32`（最新 `c3ae69308`，上游 `aosp-mirror/kernel_common` `android13-5.10` 基线 `9536d991b`）；本地 `kernel-5.10/` 与主仓库子模块 `submodules/kernel_common` 均指向该分支
-- 补丁：`patches/kernel-5.10.patch`（1125 文件，15,992,881 字节，sha256 `89c0c3e8…`，排除第三方 PDF，`--binary` 含 `firmware/regulatory.db`）
 - 配置：`realdevice/kernel-5.10.config`（真机）、`qemu/config-5.10-qemu`（QEMU）
 - 2026-12-20 首次真机启动（UEFI 路线：`boot-uefi-s16b.img` + cache FAT150 的 `Image.efi` 与原厂运行时 FDT `uws6152.dtb`）到桌面；12-24 驱动移植收口；12-25 设备刷回 4.14；验证暂停
 - 真机已验证：启动到桌面（`sys.boot_completed=1`）、`/data` f2fs FBE、VINTF GOOD、SwiftShader 412×502 输出 `/dev/graphics/fb0`、adb 与 `adb reboot` 冷重启（RTC alarm + PMIC poweroff）、触摸/传感器/按键/振动/充电、AGDSP 自启与音频 PCM 通路（听感未确认）、WiFi 扫描、蓝牙 ON
 - 代码就绪待真机验证：真实面板 DRM/DSI（`sprd_drm.bringup=1` + `SETCRTC`）、`hx3918` 频域心率、`hynitron` 手势、`i2c-sprd-hw`/`sc2703`/`fan54015`、WCN loopcheck 重试、音频听感
 - 未移植/未验证：相机（CPP/FD/flash）、GPU `pvrsrvkm` 真机 probe、VSP/JPG、USB gadget（MTP/PTP/vserial/offload）、FM、IMS/DVFS、cpufreq/hotplug/cooling 真机行为
-- 备份：`/mnt/usb/data/W527-root/backup-20261220/`（可启动快照）
+- 备份：`~/W527-root/backup-20261220/`（可启动快照）
 
 ## 已知遗留
 

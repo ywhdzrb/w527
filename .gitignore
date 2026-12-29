@@ -6,7 +6,7 @@
 *.pem
 *.keystore
 
-# 内核源码树（体积大，改动以补丁形式放在 patches/）
+# 内核源码树（体积大，以 fork 仓库 + 子模块维护）
 /kernel/
 /kernel-5.10/
 /kbuild-clean/

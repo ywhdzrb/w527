@@ -28,7 +28,7 @@
 | [firmware-layout.md](reference/firmware-layout.md) | 自建系统路线与操作步骤 |
 | [firmware-drivers.md](reference/firmware-drivers.md) | 原厂驱动与 HAL 参考 |
 | [drivers-inventory.md](reference/drivers-inventory.md) | 原厂镜像驱动清单与逆向进度 |
-| [kernel.md](reference/kernel.md) | 4.14 / 5.10 内核源码（fork 子模块）、导出补丁与构建打包 |
+| [kernel.md](reference/kernel.md) | 4.14 / 5.10 内核源码（fork 子模块）、配置与构建打包 |
 | [gpu-rogue.md](reference/gpu-rogue.md) | PowerVR Rogue GPU 驱动源码与构建 |
 | [och-driver.md](reference/och-driver.md) | 指纹/霍尔/传感器驱动源码说明 |
 | [4.14-display.md](reference/4.14-display.md) | 4.14 显示驱动（#66）快照与亮屏时序分析 |

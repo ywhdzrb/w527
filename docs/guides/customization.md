@@ -13,27 +13,27 @@
 
 ```text
 Linux localhost 4.14.98-ywhdzrb #104 SMP PREEMPT ... aarch64
-Linux version 4.14.98-ywhdzrb (ywhdzrb@arch)
+Linux version 4.14.98-ywhdzrb (ywhdzrb@host)
 ```
 
 改动点：
 
 - 源码 `Makefile` 的 `EXTRAVERSION =`（清空作者前缀 `-KawaiiSoraNeko`）
 - `.config` 的 `CONFIG_LOCALVERSION="-ywhdzrb"`
-- 编译环境变量 `KBUILD_BUILD_USER=ywhdzrb`、`KBUILD_BUILD_HOST=arch`
+- 编译环境变量 `KBUILD_BUILD_USER=ywhdzrb`、`KBUILD_BUILD_HOST=host`
 
 编译与刷入：
 
 ```bash
-cd ~/ldwj/zdc-kernel
-export PATH=$HOME/ldwj/toolchains/aarch64-linux-android-4.9/bin:$PATH
-export KBUILD_BUILD_USER=ywhdzrb KBUILD_BUILD_HOST=arch
+cd zdc-kernel
+export PATH=$HOME/toolchains/aarch64-linux-android-4.9/bin:$PATH
+export KBUILD_BUILD_USER=ywhdzrb KBUILD_BUILD_HOST=host
 make ARCH=arm64 CROSS_COMPILE=aarch64-linux-android- -j16 Image
 
-bash ~/ldwj/w527/firmware/tools/make_boot.sh arch/arm64/boot/Image \
-    ~/ldwj/w527/root/images/boot-ywhdzrb.img
+bash firmware/tools/make_boot.sh arch/arm64/boot/Image \
+    root/images/boot-ywhdzrb.img
 
-adb push ~/ldwj/w527/root/images/boot-ywhdzrb.img /data/local/tmp/
+adb push root/images/boot-ywhdzrb.img /data/local/tmp/
 adb shell 'su -c "dd if=/data/local/tmp/boot-ywhdzrb.img of=/dev/block/mmcblk0p30 bs=4096; sync"'
 adb reboot
 ```
@@ -52,7 +52,7 @@ p 0 0 part1
 
 `part0` 播放一次（完整视频），`part1` 放最后一帧做无限循环兜底，系统启动完成前一直停在最后一帧。
 
-当前内容：550W（`~/下载/550W开机动画-无水印-960x540.mp4`，横屏 16:9，居中上下留黑边）。
+当前内容：550W（550W 开机动画 mp4，横屏 16:9，居中上下留黑边）。
 
 ```bash
 ffmpeg -i 视频.mp4 -vf "scale=410:230,pad=410:502:0:136:black,fps=24" \
@@ -76,7 +76,7 @@ restorecon /system/media/bootanimation.zip; sync"'
 
 文件：`/system/media/shutdownanimation.zip`，格式与开机动画相同。
 
-当前内容：终末地（`~/下载/终末地开机动画-1080x1328.mp4`，竖屏直接等比缩放）。
+当前内容：终末地（终末地开机动画 mp4，竖屏直接等比缩放）。
 
 ```bash
 ffmpeg -i 视频.mp4 -vf "scale=410:502,fps=24" -pix_fmt rgb24 part0/%03d.png

@@ -1,6 +1,6 @@
 # 4.14 → 5.10 驱动移植阻断点清单
 
-扫描对象：`~/ldwj/zdc-kernel` 里需要搬到 5.10 的展讯专有驱动。
+扫描对象：`zdc-kernel` 里需要搬到 5.10 的展讯专有驱动。
 扫描方式：`grep` 全量统计 + 逐条看行号，只记**会直接编译失败或语义静默变化**的点。
 
 ## 先说结论
@@ -65,7 +65,7 @@
 ## 五、扫描命令（可复现）
 
 ```bash
-cd ~/ldwj/zdc-kernel
+cd zdc-kernel
 D="drivers/gpu/drm/sprd drivers/input/touchscreen/hynitron drivers/misc/sprdwcn \
    drivers/input/misc drivers/misc"
 for pat in init_timer setup_timer proc_create ioremap_nocache ioremap_wc \

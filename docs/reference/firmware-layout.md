@@ -9,7 +9,7 @@
 ## 5.10 路线：AOSP common + Android 12 GSI
 
 - 内核：fork `ywhdzrb/kernel_common` 分支 `w527-full32`（AOSP common android13-5.10 +
-  展讯驱动移植 + 启动链修复，基线 `9536d991b`；快照 `patches/kernel-5.10.patch`，配置
+  展讯驱动移植 + 启动链修复，基线 `9536d991b`，配置
   `qemu/config-5.10-qemu`）。
   关键配置：`CONFIG_MODVERSIONS=y`、`F2FS_FS`/`FS_ENCRYPTION`+`INLINE_CRYPT`、
   `BLK_INLINE_ENCRYPTION`、`CRYPTO_XTS`、`NR_CPUS=4`、展讯 MUSB/SETH/SIPX/CPROC、
@@ -29,7 +29,7 @@
 - 构建/打包命令：
 
 ```bash
-cd ~/ldwj/w527/kernel-5.10
+cd kernel-5.10
 make ARCH=arm64 LLVM=1 -j16 Image
 make ARCH=arm64 LLVM=1 -j16 sprd/sp9863a-1h10.dtb
 cd ..
@@ -49,10 +49,10 @@ PATH=/path/to/fec:$PATH bash firmware/tools/make_vendor_510.sh
 
 源码有两个树：
 
-- `~/ldwj/w527/kernel`（kaliroko/w527-universal-kernel）：带 NetHunter/KSU 补丁，
+- `kernel`（kaliroko/w527-universal-kernel）：带 NetHunter/KSU 补丁，
   但**缺原厂关键驱动**（`sprd_systimer`、`eta6947` 充电、`sprd_power` 等），
   用它编出的内核 2026-11-01 实测起不来；
-- `~/ldwj/zdc-kernel`（ZeroDreamCat/android_uws6152_4.14.98）：README 明确
+- `zdc-kernel`（ZeroDreamCat/android_uws6152_4.14.98）：README 明确
   “适用于 w527”，带 `timer-sprd.c`、`eta6947-charger.c`、hynitron、完整 DRM，
   配置符号是 `CONFIG_SPRD_TIMER` / `CONFIG_CHARGER_ETA6947`（与原厂
   `CONFIG_SPRD_SYSTIMER` / `CONFIG_DW_CHARGER_TYPE_ETA6947` 不同名）。
@@ -60,13 +60,13 @@ PATH=/path/to/fec:$PATH bash firmware/tools/make_vendor_510.sh
 **结论：自建内核用 zdc 树**。原厂 `/proc/config.gz` 的符号名对 w527 树不适用，
 对 zdc 树要做一次 `make olddefconfig` 并按 zdc 的 Kconfig 名检查关键驱动。
 
-源码：`~/ldwj/zdc-kernel`（4.14.98，ums312 平台，W527）。
-工具链：`~/ldwj/toolchains/aarch64-linux-android-4.9/bin/aarch64-linux-android-`。
+源码：`zdc-kernel`（4.14.98，ums312 平台，W527）。
+工具链：`~/toolchains/aarch64-linux-android-4.9/bin/aarch64-linux-android-`。
 
 ```bash
-cd ~/ldwj/w527/kernel
+cd kernel
 export ARCH=arm64
-export CROSS_COMPILE=$HOME/ldwj/toolchains/aarch64-linux-android-4.9/bin/aarch64-linux-android-
+export CROSS_COMPILE=$HOME/toolchains/aarch64-linux-android-4.9/bin/aarch64-linux-android-
 cp -f .config /tmp/config.bak 2>/dev/null
 make w527_defconfig
 # 按需改配置（menuconfig 或直接编辑 .config）
@@ -112,8 +112,8 @@ ls -l arch/arm64/boot/Image
 ### A2. 打包并签名 boot
 
 ```bash
-~/ldwj/w527/firmware/tools/make_boot.sh \
-  ~/ldwj/w527/kernel/arch/arm64/boot/Image \
+firmware/tools/make_boot.sh \
+  kernel/arch/arm64/boot/Image \
   /tmp/boot_test.img
 ```
 

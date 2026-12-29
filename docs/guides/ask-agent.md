@@ -1,7 +1,7 @@
 # 手表智能体（ask）
 
 手表上的极简 AI 智能体。Termux + 一个 sh 脚本，无 App、无 WebView。
-（另有带 WebView 界面的原生 App 版 `watch-agent` 在 `~/ldwj/watch-agent`，不在本仓库。）
+（另有带 WebView 界面的原生 App 版 `watch-agent` 在 `watch-agent`，不在本仓库。）
 
 > 状态（2026-12-25）：脚本使用当前 ReSukiSU（KernelSU）授权 Termux root；5.10 移植已
 > 真机启动过但验证暂停（设备运行 4.14 #104），暂未在 5.10 环境验证。

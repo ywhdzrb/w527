@@ -6,11 +6,11 @@
 
 | 来源 | 内容 |
 | --- | --- |
-| 原厂 boot 镜像 Image | vmlinux-to-elf 恢复符号表，86,141 个符号（`/tmp/opencode/vmlinux_prod.elf`） |
-| 原厂源码树 `~/ldwj/w527/kernel` | 2025-11-06 完整构建，1,131 个驱动对象文件，带 debug_info vmlinux |
-| 设备 DTB 备份 `~/ldwj/w527/root/notes/dtb_real.dtb` | 硬件节点（I2C 地址、GPIO、compatible） |
-| vendor 分区备份 `/mnt/usb/data/W527-root/partitions/vendor.bin` | 传感器/指纹/触摸 HAL，确认用户态与内核的接口 |
-| 自制内核 `~/ldwj/zdc-kernel` | 当前运行内核，对比基准 |
+| 原厂 boot 镜像 Image | vmlinux-to-elf 恢复符号表，86,141 个符号（`/tmp/vmlinux_prod.elf`） |
+| 原厂源码树 `kernel` | 2025-11-06 完整构建，1,131 个驱动对象文件，带 debug_info vmlinux |
+| 设备 DTB 备份 `root/notes/dtb_real.dtb` | 硬件节点（I2C 地址、GPIO、compatible） |
+| vendor 分区备份 `~/W527-root/partitions/vendor.bin` | 传感器/指纹/触摸 HAL，确认用户态与内核的接口 |
+| 自制内核 `zdc-kernel` | 当前运行内核，对比基准 |
 
 ## 一、总览
 
@@ -134,7 +134,7 @@ media(125), gpu(119), hid(84), base(46), soc(32), clk(22), md(20), tty(20), scsi
 
 运行方式：`python3 reverse/test_hx3918_alg.py` 等，无需设备。
 
-**hx3918 算法：完整逆向报告已产出**（`~/ldwj/w527/docs/reference/reverse/tyhx-algorithm.md`）。原厂 `tyhx_hrs_alg` 是 27,776 字节单函数（6950 条汇编，纯整数定点），处理流程已逐段恢复：
+**hx3918 算法：完整逆向报告已产出**（`docs/reference/reverse/tyhx-algorithm.md`）。原厂 `tyhx_hrs_alg` 是 27,776 字节单函数（6950 条汇编，纯整数定点），处理流程已逐段恢复：
 
 1. 三通道 12 位归一化（`>>4`）
 2. 4 点样本历史 + 去毛刺（突变 20000 沿用历史值）
@@ -216,12 +216,12 @@ media(125), gpu(119), hid(84), base(46), soc(32), clk(22), md(20), tty(20), scsi
 
 ## 五、证据位置
 
-- 镜像符号（持久备份）：`~/ldwj/w527/reverse/vmlinux_prod.elf`
-- 符号差集：`~/ldwj/w527/reverse/s_missing.txt`、`s_prod_only.txt`
-- 驱动对象清单：`~/ldwj/w527/reverse/drv_orig.txt`、`drv_zdc.txt`
-- DTB 反编译：`~/ldwj/w527/reverse/dtb_real.dts`
-- 传感器 HAL：`~/ldwj/w527/reverse/sensors_hal.so`
-- 反汇编片段：`~/ldwj/w527/reverse/hx_probe.asm`、`mir3da_probe.asm`、`mir3da_work.asm`
-- 原厂源码树：`~/ldwj/w527/kernel/drivers/`
-- 已重写驱动：`~/ldwj/w527/drivers/och-driver/`
+- 镜像符号（持久备份）：`reverse/vmlinux_prod.elf`
+- 符号差集：`reverse/s_missing.txt`、`s_prod_only.txt`
+- 驱动对象清单：`reverse/drv_orig.txt`、`drv_zdc.txt`
+- DTB 反编译：`reverse/dtb_real.dts`
+- 传感器 HAL：`reverse/sensors_hal.so`
+- 反汇编片段：`reverse/hx_probe.asm`、`mir3da_probe.asm`、`mir3da_work.asm`
+- 原厂源码树：`kernel/drivers/`
+- 已重写驱动：`drivers/och-driver/`
 - 4.14 内核镜像：设备当前运行 `root/images/boot-root-414-104.img`（#104，升级 KernelSU，2026-12-29 远程刷入）；上一版 `boot-root-414-103.img`（#103，含 KVM）；驱动迭代期的 `boot-drv*.img` 已清理

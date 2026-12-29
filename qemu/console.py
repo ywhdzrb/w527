@@ -18,8 +18,8 @@ import sys
 import time
 
 QDIR = os.path.dirname(os.path.abspath(__file__))
-GSI = os.environ.get("GSI_IMG", "/mnt/usb/data/W527-root/gsi/aosp12/system-squeak-arm64-ab-vanilla.img")
-OVERLAY = os.environ.get("QEMU_OVERLAY", "/tmp/opencode/qemu-system-overlay.qcow2")
+GSI = os.environ.get("GSI_IMG", os.path.expanduser(os.environ.get("W527_BACKUP", "~/W527-root")) + "/gsi/aosp12/system-squeak-arm64-ab-vanilla.img")
+OVERLAY = os.environ.get("QEMU_OVERLAY", os.environ.get("TMPDIR", "/tmp").rstrip("/") + "/qemu-system-overlay.qcow2")
 APPEND = ("console=ttyAMA0 earlycon=pl011,0x09000000 loglevel=4 ignore_loglevel log_buf_len=8M audit=0 root=/dev/vda ro "
           "init=/init androidboot.selinux=permissive androidboot.hardware=qemu")
 

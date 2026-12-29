@@ -101,7 +101,7 @@ b <fail>        ; 14000000
 ## 7. 产物
 
 ```text
-~/ldwj/w527/tools/unlock/
+tools/unlock/
   gen_spl-unlock-legacy.c   已编译
   gen_fdl1-dl.c             已编译
   gen_spl-unlock.c          未编译（依赖缺失）

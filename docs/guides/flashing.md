@@ -1,6 +1,6 @@
 # 打包、刷机与恢复
 
-所有命令在仓库根目录执行。签名私钥位于 `root/tools/keys/`（不入库，需要自行准备与设备 `vbmeta` 匹配的密钥）。
+所有命令在仓库根目录执行。签名私钥位于 `root/tools/keys/`（不入库，需要自行准备与设备 `vbmeta` 匹配的密钥）。下文的 `~/W527-root` 是外置备份根目录，可用环境变量 `W527_BACKUP` 覆盖（脚本通用）。
 
 ## 打包镜像
 
@@ -8,7 +8,7 @@
 
 ```bash
 # 4.14 日常内核 boot：原厂 boot 头 + Image + AVB（boot key）
-bash firmware/tools/make_boot.sh ~/ldwj/zdc-kernel/arch/arm64/boot/Image root/images/boot-root-414-new.img
+bash firmware/tools/make_boot.sh zdc-kernel/arch/arm64/boot/Image root/images/boot-root-414-new.img
 
 # 5.10 boot（原厂 boot 头 + Image + AVB，boot key）
 bash firmware/tools/make_boot.sh kernel-5.10/arch/arm64/boot/Image root/images/boot-5.10-full32.img
@@ -61,7 +61,7 @@ boot 分区 35MB（`/dev/block/mmcblk0p30`）；写入前确认 sha256，读回�
 
 5.10 真机实际走 UEFI 启动（不是 p31 dtb 路线）：
 
-- boot 分区写入 `boot-uefi-s16b.img`（备份在 `/mnt/usb/data/W527-root/backup-20261220/`）
+- boot 分区写入 `boot-uefi-s16b.img`（备份在 `~/W527-root/backup-20261220/`）
 - cache 分区 FAT150 内含 `Image.efi`（= `kernel-5.10/arch/arm64/boot/Image`）、原厂运行时 FDT `uws6152.dtb`、`startup.nsh`、`simpleinit.uefi.cfg`
 - 在线更新内核：挂载 `/dev/block/by-name/cache` 为 vfat rw，替换 `Image.efi`，`sync`、`umount`，再重启
 - cache 整镜像可 `mcopy -o Image.efi ::/Image.efi` 后经 FDL 写入
@@ -72,10 +72,10 @@ boot 分区 35MB（`/dev/block/mmcblk0p30`）；写入前确认 sha256，读回�
 
 | 素材 | 位置 |
 | --- | --- |
-| 原厂全分区备份（41 个） | `/mnt/usb/data/W527-root/partitions/` |
+| 原厂全分区备份（41 个） | `~/W527-root/partitions/` |
 | 4.14 原厂 boot / dtb | `root/images/boot.img`、`boot_backup_414.img`、`dtb_backup_414.img` |
 | 4.14 当前与历史内核 | `root/images/boot-root-414-104/103/101.img`、`boot-ywhdzrb.img` |
-| 5.10 可启动快照 | `/mnt/usb/data/W527-root/backup-20261220/`（`cache-v62-full.img`、`vendor-5.10-wcn-final.img` 等） |
+| 5.10 可启动快照 | `~/W527-root/backup-20261220/`（`cache-v62-full.img`、`vendor-5.10-wcn-final.img` 等） |
 | userdata 备份 | `backup-20261218/userdata-mmclk0p42.img` |
 
 恢复流程与 FDL 参数细节见 [firmware.md](../reference/firmware.md) 第 8 节、[partitions.md](../reference/partitions.md) 与 [realdevice-5.10.md](realdevice-5.10.md)。

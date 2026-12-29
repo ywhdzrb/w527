@@ -64,7 +64,7 @@ vbmeta (rsa4096_vbmeta.pem, sha1 2597c218...)
 ## 3. 重签 boot（已实测可启动）
 
 ```bash
-cd ~/ldwj/w527/root
+cd root
 head -c 17385472 images/boot.img > /tmp/boot_head.img   # 去掉尾部 AVB
 avbtool add_hash_footer \
   --image /tmp/boot_head.img \

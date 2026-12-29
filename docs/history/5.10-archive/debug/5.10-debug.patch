@@ -48,7 +48,7 @@ index 468ac2084..8a93b5b72 100644
 +
 +| 项目 | 状态 |
 +| --- | --- |
-+| 5.10 内核树 | `~/ldwj/w527/kernel-5.10`（AOSP common android13-5.10，浅克隆） |
++| 5.10 内核树 | `kernel-5.10`（AOSP common android13-5.10，浅克隆） |
 +| 编译 | 成功（clang 23.1.5 + LLD，Image 27.5MB） |
 +| QEMU 验证 | 通过（5.10.272 启动到 SMP/GIC/timer 全初始化） |
 +| 5.10 DTB | 编译成功（`sp9863a-1h10.dtb`，12.6KB） |
@@ -58,7 +58,7 @@ index 468ac2084..8a93b5b72 100644
 +## 编译
 +
 +```bash
-+cd ~/ldwj/w527/kernel-5.10
++cd kernel-5.10
 +
 +# 基础配置 + SPRD 平台
 +make ARCH=arm64 CC=clang defconfig
@@ -113,7 +113,7 @@ index 468ac2084..8a93b5b72 100644
 -    - add comments about the changes under the `(cherry picked from commit ...)` line
 -    - Example:
 +```bash
-+bash ~/ldwj/w527/fw-re/tools/make_boot.sh \
++bash fw-re/tools/make_boot.sh \
 +    kernel-5.10/arch/arm64/boot/Image \
 +    kernel-5.10/boot/boot-5.10.img
 +adb push kernel-5.10/boot/boot-5.10.img /data/local/tmp/
@@ -136,7 +136,7 @@ index 468ac2084..8a93b5b72 100644
 -        [joe: Resolved minor conflict in drivers/foo/bar.c ]
 -        Signed-off-by: Joe Smith <joe.smith@foo.org>
 +```bash
-+cd ~/ldwj/w527/root/tools
++cd root/tools
 +python3 spd_linux_long.py --wait 60 --cmd \
 +    "w boot root/images/boot_backup_414.img;reset"
  ```
@@ -157,8 +157,8 @@ index 468ac2084..8a93b5b72 100644
 +备份镜像：
  
 -        This is the detailed description of the important patch
-+- 当前 4.14 boot：`~/ldwj/w527/root/images/boot_backup_414.img`
-+- 4.14 dtb 分区：`~/ldwj/w527/root/images/dtb_backup_414.img`
++- 当前 4.14 boot：`root/images/boot_backup_414.img`
++- 4.14 dtb 分区：`root/images/dtb_backup_414.img`
  
 -        Signed-off-by: Fred Jones <fred.jones@foo.org>
 -```
@@ -358,7 +358,7 @@ index 468ac2084..8a93b5b72 100644
 +### 振动信号误判（重要）
 +
 +- 最初的"振动了"信号是**手表开机自带振动**，不是我们的调试信号（无振动内核对照实验证实）
-+- 用 FF 测试程序（/tmp/opencode/fftest5.c，静态交叉编译）证明振动器可连续工作（3 次）
++- 用 FF 测试程序（/tmp/fftest5.c，静态交叉编译）证明振动器可连续工作（3 次）
 +- 结论：振动不可作为内核启动信号
 +
 +### kexec 路径验证（结论：本机 kexec 不可用）

@@ -36,7 +36,7 @@ QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 >   已连续两次验证通过）。详见第三十轮。
 > - 真机启动路线为 UEFI boot（`boot-uefi-s16b.img`）+ cache FAT150 里的 `Image.efi` 与
 >   原厂运行时 FDT，不是 full32 的 `sp9863a` p31 dtb 路线；可启动的 boot/cache/vendor
->   镜像已备份到 `/mnt/usb/data/W527-root/backup-20261220/`。
+>   镜像已备份到 `~/W527-root/backup-20261220/`。
 > - QEMU：`Image-5.10-qemu` sha256 `5b1968ec…`；full32 回归 `BOOT_COUNT=1 UPTIME=101.52`，
 >   surfaceflinger/system_server/com.android.systemui 存活，`pvrsrvkm` 正常加载，
 >   0 Oops/panic；pinctrl 重复/regulatory.db 加载失败/otg 警告均为 0 条。
@@ -65,14 +65,14 @@ QEMU virt 没有对应硬件节点，这些驱动不会 probe。
 | `build-kernel.sh` | 重编 `kernel-5.10` 并同步 `Image-5.10-qemu` 与 `.config` |
 | `logs/` | 启动与命令历史日志 |
 
-system 分区直接用 `/mnt/usb/data/W527-root/gsi/aosp12/system-squeak-arm64-ab-vanilla.img`，
-通过 `/tmp/opencode/qemu-system-overlay.qcow2`（qcow2 overlay，只读挂载）引用，
+system 分区直接用 `~/W527-root/gsi/aosp12/system-squeak-arm64-ab-vanilla.img`，
+通过 `/tmp/qemu-system-overlay.qcow2`（qcow2 overlay，只读挂载）引用，
 不改动原镜像。overlay 丢了会自动重建。
 
 ## 快速开始
 
 ```bash
-cd ~/ldwj/w527/qemu
+cd qemu
 ./start.sh                                   # 串口到当前终端，Ctrl-C 退出
 ./start.sh --graphic                         # 带 virtio-gpu 窗口（需桌面会话）
 ./start.sh --timeout 30 --log logs/run.log
@@ -80,7 +80,7 @@ cd ~/ldwj/w527/qemu
 ./build-kernel.sh                            # 改完 kernel-5.10 后重编
 ```
 
-改内核后验证流程：改 `~/ldwj/w527/kernel-5.10` 源码，跑 `./build-kernel.sh`，
+改内核后验证流程：改 `kernel-5.10` 源码，跑 `./build-kernel.sh`，
 再 `./console.py "..."` 或看启动日志。
 
 ## 启动参数与分区映射
@@ -265,7 +265,7 @@ EGLConfig 检查。
 ## 第六轮：EGL shim 尝试
 
 为绕过 chooseEglConfig，用 NDK 编译了 `libEGL_swiftshader.so` shim（源码
-`/tmp/opencode/egl_shim.c`，转发全部 99 个 ANGLE EGL 符号，拦截 eglChooseConfig 去掉
+`/tmp/egl_shim.c`，转发全部 99 个 ANGLE EGL 符号，拦截 eglChooseConfig 去掉
 `EGL_WINDOW_BIT` 重试、eglGetConfigAttrib 伪造 WINDOW_BIT/ALPHA_SIZE=8/CAVEAT=NONE、
 eglCreateWindowSurface 失败回退 pbuffer）；`libGLESv2_swiftshader.so`/`libGLESv1_CM_swiftshader.so`
 是 ANGLE 库的 symlink，`ro.hardware.egl=swiftshader`。
@@ -306,7 +306,7 @@ Abort message: 'failed to get hwcomposer service'
 
 ## 第八轮：移植 emulator vendor 的 graphics HAL
 
-从 API31 emulator vendor 分区（整体 rdump 到 `/tmp/opencode/v31`）拷入：
+从 API31 emulator vendor 分区（整体 rdump 到 `/tmp/v31`）拷入：
 
 - `/vendor/bin/hw/android.hardware.graphics.composer@2.3-service`、`allocator@3.0-service`
 - `/vendor/lib64/hw/hwcomposer.ranchu.so`、`android.hardware.graphics.mapper@3.0-impl-ranchu.so`、`gralloc.default.so`
@@ -406,7 +406,7 @@ u0_a90 799 com.android.systemui
   glClear 写空指针）。
 - stub-libs：链接 dummy 库用的 GSI 平台 .so（libc++/libutils/libhidlbase/
   libhwbinder/libcutils/libbase/liblog/libbinder）。
-- vendor HAL（从 `/tmp/opencode/v31` 的 API31 emulator vendor 抽取）：
+- vendor HAL（从 `/tmp/v31` 的 API31 emulator vendor 抽取）：
   - health：`android.hardware.health@2.1-service` + `android.hardware.health@2.0-impl-2.1.so`
     （BatteryService 的 onStart 依赖，缺了 system_server 启动失败）
   - keymaster：`android.hardware.keymaster@4.1-service` + `keymaster@4.x` 库 +
@@ -473,7 +473,7 @@ u0_a90 799 com.android.systemui
     0xbc/0xff00、aon_apb 0x04/0x20）；`iommus = <&iommu_vsp>`；`sprd,qos = <&s5_vsp_qos>`；
     clocks `<&s5_apahb_gate 2>, <&s5_pll2 9>, <&s5_pll2 12>, <&s5_pll2 2>, <&s5_ap_clk 21>`
   - `s5_vsp_qos: qos@2`、`s5_jpg_qos: qos@4`（值照 4.14 DTB 的 `vsp_qos`/`jpg_qos`）
-  - 数值全部取自 4.14 DTB（`/tmp/opencode/dtb_real.dts` 的 phandle 反查 + 4.14 dts 宏）。
+  - 数值全部取自 4.14 DTB（`/tmp/dtb_real.dts` 的 phandle 反查 + 4.14 dts 宏）。
 - 产物与验证：
   - 真机：`root/images/boot-5.10-full16.img`（36700160B，sha256 e4fc585b…，AVB 重签，
     vmlinux 符号 `jpg_probe`/`vsp_probe`/`sc27xx_adc_probe`/`sprd_headset_soc_probe`）、
@@ -586,7 +586,7 @@ u0_a90 799 com.android.systemui
 - 源码来源：GitHub `copslock/sprd_bsp_modules` 仓库的 `gpu/rogue/`，是展讯 sharkl5 BSP
   的 PowerVR Rogue 完整 DDK 1.11@5471373 源码（`sharkl5_android` 构建目录 RVNC/BVNC
   `22.102.54.38`，含 `services/system/rgx_sprd` 展讯平台适配与 `platform/sharkl5`），
-  拷入 `~/ldwj/w527/drivers/gpu-rogue/`。
+  拷入 `drivers/gpu-rogue/`。
 - 5.10 内核适配（构建脚本 `drivers/gpu-rogue/build-pvrsrvkm.sh`，KERNELDIR=5.10，
   `CROSS_COMPILE=aarch64-linux-gnu- KERNEL_CC=clang`，假 JDK/Android/NDK 环境在
   `drivers/gpu-rogue/build-env/`，5.10 树已 `modules_prepare` 生成 `scripts/module.lds`）：
@@ -643,7 +643,7 @@ u0_a90 799 com.android.systemui
 - QEMU 实载方法：GSI 为 user 构建（shell uid=2000，无可用 su），改把模块放进
   `qemu/vendor-root/pvrsrvkm.ko` 并在 `qemu/vendor-root/etc/init/qemu-vendor.rc` 的
   `on zygote-start` 段加 `insmod /vendor/pvrsrvkm.ko`，重建 `vendor.img`（备份
-  `/tmp/opencode/vendor.img.bak`）。
+  `/tmp/vendor.img.bak`）。
 - 首轮 insmod 触发 panic #1：`dma_sync_single_for_device+0x18` NULL 解引用
   （栈：`PVRSRVDriverInit → TLStreamCreate → DevmemAllocateExportable →
   CacheOpExec → OSCPUCacheFlushRangeKM`，模块初始化早期 `psDevConfig->pvOSDevice`
@@ -697,7 +697,7 @@ u0_a90 799 com.android.systemui
     `sprd,gsp-core`）。
 - 移植 `eta6947-charger.c`（4.14 原厂 1370 行，i2c `eta,eta6947_chg`）与 4.14
   `sc27xx_fuel_gauge.c`（支持 sc2730，替换 5.10 上游 1352 行版；5.10 上游备份
-  `/tmp/opencode/sc27xx_fuel_gauge.c.5.10-upstream`）。配套：
+  `/tmp/sc27xx_fuel_gauge.c.5.10-upstream`）。配套：
   - `include/linux/power_supply.h`：enum 末尾加 `POWER_SUPPLY_PROP_USB_HC/USB_OTG/
     CHARGE_ENABLED/CHARGE_COUNTER_EXT/FEED_WATCHDOG`，`power_supply_propval` 加
     `int64val`，新增 `power_supply_vol_temp_table`/`power_supply_capacity_temp_table`/
@@ -761,9 +761,9 @@ u0_a90 799 com.android.systemui
 
 - PMIC 子驱动 sc2730 兼容：
   - `sc27xx_adc.c` 换为 4.14 版（含 sc2730_adc_scale_init/sc2730_data；5.10 上游备份
-    `/tmp/opencode/sc27xx_adc.c.5.10-upstream`）。
+    `/tmp/sc27xx_adc.c.5.10-upstream`）。
   - `gpio-pmic-eic-sprd.c` 换为 4.14 版（支持 `sprd,sharkl5-eic-*` 与多段 reg；
-    备份 `/tmp/opencode/gpio-eic-sprd.c.5.10`），of_match 增加 `sprd,sc27xx-eic`/
+    备份 `/tmp/gpio-eic-sprd.c.5.10`），of_match 增加 `sprd,sc27xx-eic`/
     `sprd,sc2730-eic`；开 `CONFIG_GPIO_EIC_SPRD=y`。
   - `rtc-sc27xx.c` of_match 加 `sprd,sc2730-rtc`；`sc2730-regulator.c` 增加
     `of_match_table`（`sprd,sc27xx-regulator`/`sprd,sc2730-regulator`）。
@@ -779,13 +779,13 @@ u0_a90 799 com.android.systemui
   - `drivers/thermal/sc27xx_tsensor_thermal.c`（4.14）：Kconfig
     `SC27XX_TSENSOR_THERMAL`。
   - `drivers/thermal/sprd_thermal.c` 替换为 4.14 展讯框架版（5.10 上游版备份
-    `/tmp/opencode/sprd_thermal.c.5.10-upstream`），加 `sprd_thm_comm.c/h`、
+    `/tmp/sprd_thermal.c.5.10-upstream`），加 `sprd_thm_comm.c/h`、
     `sprd_cluster0_thm.c`、`sprd_cluster1_thm.c`、`sprd_soc_thm.c`、
     `sprd_dedicate_thm.c`；Kconfig/Makefile 加 `SPRD_DEDICATE_THERMAL`、
     `SPRD_CLUSTER0_THERMAL`、`SPRD_CLUSTER1_THERMAL`、`SPRD_SOC_THERMAL`（均 y），
     编译 0 error。
   - pinctrl：`pinctrl-sprd.c/h` 换为 4.14 版（备份
-    `/tmp/opencode/pinctrl-sprd.{c,h}.5.10`），加 `pinctrl-sprd-sharkl5.c` 与 4.14
+    `/tmp/pinctrl-sprd.{c,h}.5.10`），加 `pinctrl-sprd-sharkl5.c` 与 4.14
     `pinctrl-sprd-sc9860.c`（匹配 5 参数框架），Kconfig
     `PINCTRL_SPRD_SHARKL5=y`，补 `<linux/of_device.h>`。
 - DTS（`sp9863a-1h10.dts`）：
@@ -825,7 +825,7 @@ u0_a90 799 com.android.systemui
   - `drivers/power/supply/sc2730_fast_charger.c`（4.14 `sprd,sc2730-fast-charger`，
     `CONFIG_FAST_CHARGER_SC2730=y`）；DTS `fchg@400` 保持 disabled（与 4.14 一致）。
   - `CONFIG_GENERIC_ADC_THERMAL=y`（给 `tboard_thermistor`）。
-- DTS（`sp9863a-1h10.dts`，由 `/tmp/opencode/gen_full23.py` 从 reverse DTB 转换，
+- DTS（`sp9863a-1h10.dts`，由 `/tmp/gen_full23.py` 从 reverse DTB 转换，
   仅按属性白名单 `thermal-sensors/cooling-device/trip/io-channels/clocks/nvmem-cells/
   interrupt-parent` 做 phandle→label 替换）：
   - 新增 `cache_efuse: efuse@15c00`（含 thm0/1/2 sign/ratio/sen cells 与 dvfs bin
@@ -893,7 +893,7 @@ u0_a90 799 com.android.systemui
     `pm_qos_add/update_request` 改 no-op helper（4.14 展讯 pm_qos 扩展与
     sprd_hotplug 驱动未移植）。
   - `sprd_cpu_device.c`：去掉不存在的 `#include <linux/sprd_otp.h>`。
-- DTS（`/tmp/opencode/gen_full24.py` 从 reverse 转换，375 行）：
+- DTS（`/tmp/gen_full24.py` 从 reverse 转换，375 行）：
   - `&{/soc}` 加 `topdvfs_controller@322a0000`（`sprd,sharkl5-topdvfs`/syscon，
     含 dcdc 子配置，syscons 引用 `s5_aon_apb_regs`/`s5_pmu_apb_regs`）与
     `cpudvfs_dev@322a8000`（`sprd,sharkl5-cpudvfs`，含 cluster/dev 子节点与
@@ -1446,7 +1446,7 @@ u0_a90 799 com.android.systemui
   `ro.crypto.state=encrypted`/`ro.crypto.type=file`，`surfaceflinger`、`system_server`、
   `com.android.systemui`、`com.android.launcher3`、`zygote64`/`zygote` 存活，
   dmesg `Oops`/`Kernel panic` 0 条。可启动镜像备份
-  `/mnt/usb/data/W527-root/backup-20261220/`：`boot-uefi-s16b.img`（sha256
+  `~/W527-root/backup-20261220/`：`boot-uefi-s16b.img`（sha256
   `3a1fad10…`）、`cache-fat150-t55.img`（sha256 `222e6c45…`）、
   `vendor-5.10-booted.img`（sha256 `c8f12eca…`）。
 
@@ -1541,7 +1541,7 @@ system_server/SystemUI/Launcher3 存活，无 Oops；fb0 抓到正常桌面（�
   w misc zero1m.img; reset`（不动 userdata）。
 - 调试用的 `w527logkmsg` 与提前 `start logd` 已从 vendor 移除；保留
   `w527usbfix.sh`（boot_completed 后解绑 fbcon、首启不写 /data、USB 恢复兜底）。
-  最终 vendor 备份 `/mnt/usb/data/W527-root/backup-20261220/vendor-5.10-booted.img`
+  最终 vendor 备份 `~/W527-root/backup-20261220/vendor-5.10-booted.img`
   （sha256 `97727baf…`）。
 
 ## 第三十一轮：4.14 zdc-kernel 驱动同步收口 + 显示 modeset 修复（2026-12-24）
