@@ -78,7 +78,7 @@
 | 原厂 boot | `partitions/boot.bin`（35MiB，sha256 见备份记录） |
 | U-Boot | `partitions/uboot.bin`（1MiB，sha256 `52afcb6b...`） |
 | 内核源码（4.14） | `~/ldwj/w527/kernel`（4.14.98，含 ReSukiSU；`w527_defconfig`） |
-| 内核源码（5.10） | `~/ldwj/w527/kernel-5.10`（本地分支 `w527-full32` commit `c3ae69308`，AOSP common `9536d991b` + `patches/kernel-5.10.patch`；构建产物已清理，`.config` 保留） |
+| 内核源码（5.10） | fork `ywhdzrb/kernel_common` 分支 `w527-full32`（commit `c3ae69308`，基线 AOSP common `9536d991b`）；本地 `~/ldwj/w527/kernel-5.10` 同步；`patches/kernel-5.10.patch` 为导出快照（构建产物已清理，`.config` 保留） |
 | 签名私钥 | `~/ldwj/w527/root/tools/keys/rsa4096_*.pem`（未入库） |
 | 5.10 镜像工具 | `tools/make_boot.sh`、`tools/make_dtb_p31.sh`、`tools/make_vendor_510.sh`、`tools/fec_tool.c` |
 | 恢复/签名/测试工具 | `tools/restore_boot.sh`、`tools/restore_system.sh`（FDL2 恢复，自动重试等待 BROM）、`tools/sign_system.sh`（system AVB 重签）、`tools/auto_test.sh`（自动刷 boot 测试） |

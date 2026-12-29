@@ -46,16 +46,19 @@ git apply patches/kernel-4.14.patch
 git submodule update --init --recursive
 ```
 
-## 5.10 内核移植补丁
+## 5.10 内核移植
+
+5.10 改动的主线是 fork 仓库 `ywhdzrb/kernel_common` 的 `w527-full32` 分支（`https://github.com/ywhdzrb/kernel_common.git`，fork 自 `aosp-mirror/kernel_common` 的 `android13-5.10`，基线 `9536d991b`，最新 `c3ae69308`，共 8 个提交）；主仓库子模块 `submodules/kernel_common` 指向该分支。`patches/kernel-5.10.patch` 是由该分支导出的快照，供不克隆大仓库时使用。
 
 `kernel-5.10.patch` 是相对 AOSP common `android13-5.10` 基线的完整改动补丁（15.99 MB，1125 个文件，第三方 PDF 已排除，二进制 firmware/regulatory.db 以 `GIT binary patch` 形式包含；含 5.10 MUSB 展讯移植、boot-5.10-audit 修复、full28 驱动补齐、full29 PMIC/ADI 等变体修复、full30 剩余驱动/软件缺口补齐、full31 遗留清零、full32 深度审计修复、2026-12-20 真机首次启动修复（GICv3 16 SGI / Trusty IPI 13 映射、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复、`machine_restart()` 优先走平台 restart handler、RTC normal alarm + sc27xx PMIC poweroff 冷重启），以及 2026-12-24 驱动移植收口（同步 4.14 zdc-kernel 截至 12-23 的驱动改动——对应 fork `test` 的 `6da6314a2` 里的驱动提交，不含 KVM/ext4 幂等等 4.14 专属改动；补齐 5.10 缺失的 `i2c-sprd-hw`、`sc2703-regulator`/`sc2703-lcd-regulator`、`fan54015-charger`，修复 `i2c-sprd` runtime PM 中断外部中止与 `sprd_dsi` 首次 enable 跳过，配置启用 `DRM_SPRD_GSP`/`I2C_SPRD_HW`/`REGULATOR_SC2703`/`CHARGER_FAN54015`/`HID_KEYTOUCH`/`HID_MULTITOUCH`），包含新增的展讯 BSP 驱动与 5.10 API 适配。真机最终内核 `.config` 见 `realdevice/kernel-5.10.config`，不包含在补丁内；QEMU 回归配置见 `qemu/config-5.10-qemu`。
 
-## 基线
+## 源码与基线
 
-- 仓库：AOSP common kernel（android13-5.10 分支）
-- 基线提交：`9536d991bb596a507f46aafe6b5f64fe9e599e78`
+- fork（主线）：`https://github.com/ywhdzrb/kernel_common.git`，分支 `w527-full32`（最新 `c3ae69308`）
+- 上游：`aosp-mirror/kernel_common`（`android13-5.10` 分支）@ `9536d991bb596a507f46aafe6b5f64fe9e599e78`
+- 提交历史：`d93a26be5` → `2e2df130f` → `cd8a38da5` → `beb5128b4` → `de1f12b33` → `d7bc55020` → `369ba7a2c` → `c3ae69308`（8 个提交）
 - 未包含：`.orig` 备份文件、供应商 PDF 文档（`hynitron/docs/*.pdf`）、编译产物与镜像
-- 本地 `kernel-5.10` 已在分支 `w527-full32`（最新 commit `c3ae69308`，基于上述基线，前序提交 `369ba7a2c`、`d7bc55020`、`de1f12b33`、`beb5128b4`、`cd8a38da5`、`2e2df130f`、`d93a26be5`）提交同一组源码改动；重新导出：
+- 本地 `kernel-5.10/` 同一分支 `w527-full32` 指向同一提交；重新导出补丁：
 
 ```bash
 git -C kernel-5.10 diff --binary 9536d991b w527-full32 -- . \
@@ -66,11 +69,20 @@ git -C kernel-5.10 diff --binary 9536d991b w527-full32 -- . \
 
 ## 应用
 
+直接克隆 fork：
+
 ```bash
-git clone --branch android13-5.10 <aosp-common-kernel> kernel-5.10
+git clone --branch w527-full32 https://github.com/ywhdzrb/kernel_common.git kernel-5.10
+cd kernel-5.10
+```
+
+或从上游基线应用快照补丁：
+
+```bash
+git clone --branch android13-5.10 https://github.com/aosp-mirror/kernel_common.git kernel-5.10
 cd kernel-5.10
 git checkout 9536d991bb596a507f46aafe6b5f64fe9e599e78
-git apply patches/kernel-5.10.patch
+git apply ../patches/kernel-5.10.patch
 ```
 
 配置文件使用 `qemu/config-5.10-qemu`（唯一维护配置，历史 `config-5.10-w527-full*` 快照已清理）：

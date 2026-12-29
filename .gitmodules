@@ -12,8 +12,8 @@
 	branch = main
 [submodule "submodules/kernel_common"]
 	path = submodules/kernel_common
-	url = https://github.com/aosp-mirror/kernel_common.git
-	branch = android13-5.10
+	url = https://github.com/ywhdzrb/kernel_common.git
+	branch = w527-full32
 [submodule "submodules/susfs4ksu"]
 	path = submodules/susfs4ksu
 	url = https://gitlab.com/simonpunk/susfs4ksu.git

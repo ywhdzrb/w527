@@ -34,7 +34,7 @@
 
 ## 5.10 移植（暂停）
 
-- 内核源码：本地 `kernel-5.10/`，分支 `w527-full32`，最新 commit `c3ae69308`（基线 AOSP common `android13-5.10` `9536d991b`）
+- 内核源码：fork `ywhdzrb/kernel_common` 分支 `w527-full32`（最新 `c3ae69308`，上游 `aosp-mirror/kernel_common` `android13-5.10` 基线 `9536d991b`）；本地 `kernel-5.10/` 与主仓库子模块 `submodules/kernel_common` 均指向该分支
 - 补丁：`patches/kernel-5.10.patch`（1125 文件，15,992,881 字节，sha256 `89c0c3e8…`，排除第三方 PDF，`--binary` 含 `firmware/regulatory.db`）
 - 配置：`realdevice/kernel-5.10.config`（真机）、`qemu/config-5.10-qemu`（QEMU）
 - 2026-12-20 首次真机启动（UEFI 路线：`boot-uefi-s16b.img` + cache FAT150 的 `Image.efi` 与原厂运行时 FDT `uws6152.dtb`）到桌面；12-24 驱动移植收口；12-25 设备刷回 4.14；验证暂停
