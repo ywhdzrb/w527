@@ -13,8 +13,8 @@ git submodule update --init submodules/Vector
 
 | 子模块 | 上游 | 分支 / 锁定提交 | 用途 |
 | --- | --- | --- | --- |
-| `submodules/android_uws6152_4.14.98` | `ywhdzrb/android_uws6152_4.14.98` | `test` `a02fbd38c` | 4.14 日常内核主线 fork |
-| `submodules/kernel_common` | `ywhdzrb/kernel_common` | `w527-full32` `c3ae69308` | 5.10 移植内核主线 fork |
+| `submodules/android_uws6152_4.14.98` | `ywhdzrb/android_uws6152_4.14.98` | `test` `8ba8e40a7` | 4.14 日常内核主线 fork |
+| `submodules/kernel_common` | `ywhdzrb/kernel_common` | `w527-full32` `08129a3a5` | 5.10 移植内核主线 fork |
 | `submodules/BakaSU` | `Baka-SU/BakaSU` | `main` `177b01445` | KernelSU fork（原 ReSukiSU），4.14 内核内置的 KSU |
 | `submodules/KernelSU` | `tiann/KernelSU` | `dc48a9d7b` | 上游 KernelSU 参考 |
 | `submodules/w527-universal-kernel` | `kaliroko/w527-universal-kernel` | `main` `0f037e700` | 社区 4.14 内核参考（未用于日常内核） |

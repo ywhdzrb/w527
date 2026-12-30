@@ -78,7 +78,7 @@
 | 原厂 boot | `$W527_BACKUP/partitions/boot.bin`（35MiB，sha256 见备份记录） |
 | U-Boot | `$W527_BACKUP/partitions/uboot.bin`（1MiB，sha256 `52afcb6b...`） |
 | 内核源码（4.14） | fork `ywhdzrb/android_uws6152_4.14.98` `test`（克隆到 `zdc-kernel/`，不入库；构建见 [kernel.md](kernel.md)） |
-| 内核源码（5.10） | fork `ywhdzrb/kernel_common` 分支 `w527-full32`（commit `c3ae69308`，基线 AOSP common `9536d991b`）；本地 `kernel-5.10` 同步（构建产物已清理，`.config` 保留） |
+| 内核源码（5.10） | fork `ywhdzrb/kernel_common` 分支 `w527-full32`（基线 AOSP common `9536d991b`，`c3ae69308` 之后新增 eta6947 修复 `08129a3a5`）；本地 `kernel-5.10` 同步（构建产物已清理，`.config` 保留） |
 | 签名私钥 | `root/tools/keys/rsa4096_*.pem`（随仓库公开） |
 | 5.10 镜像工具 | `firmware/tools/make_boot.sh`、`firmware/tools/make_dtb_p31.sh`、`firmware/tools/make_vendor_510.sh`、`firmware/tools/fec_tool.c` |
 | 恢复/签名/测试工具 | `firmware/tools/restore_boot.sh`、`firmware/tools/restore_system.sh`（FDL2 恢复，自动重试等待 BROM）、`firmware/tools/sign_system.sh`（system AVB 重签）、`firmware/tools/auto_test.sh`（自动刷 boot 测试） |

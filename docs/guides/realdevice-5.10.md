@@ -12,8 +12,8 @@
 - 2026-12-25 设备已刷回 4.14 KSU 内核（`boot-root-414-103.img`，#103，含 KVM 与
   `ext4_unregister_sysfs` 幂等修复，见 `docs/reference/kernel.md`）；2026-12-29 升级到
   `boot-root-414-104.img`（#104，KernelSU 升到 BakaSU main 177b0144）并已通过 WatchRemote
-  远程刷入，验证 `uname` #104 与 KSU root 正常；5.10 真机验证暂停。设备当前运行原厂
-  Android 9 + 4.14 #104。显示真实面板路径的两个 modeset 阻断项（i2c-sprd runtime PM
+  远程刷入，验证 `uname` #104 与 KSU root 正常；5.10 真机验证暂停。2026-12-30 升级到
+  `boot-root-414-105.img`（#105，eta6947 输入限流修复），设备当前运行原厂 Android 9 + 4.14 #105。显示真实面板路径的两个 modeset 阻断项（i2c-sprd runtime PM
   中断外部中止、sprd_dsi 首次 enable 跳过）已在代码层修复，待真机 `sprd_drm.bringup=1`
   与 `SETCRTC` 验证。
 - 5.10 可启动快照在 `$W527_BACKUP/backup-20261220/`：

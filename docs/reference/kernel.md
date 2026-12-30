@@ -7,7 +7,7 @@
 
 ## 4.14 日常内核（zdc-kernel）
 
-日常系统 `4.14.98-ywhdzrb`（#104）的改动全部提交在 fork 仓库 `ywhdzrb/android_uws6152_4.14.98` 的 `test` 分支（最新 commit `a02fbd38c`，基于上游 `f2b04c419`）。对应 `.config` 为 `configs/kernel-4.14.config`：
+日常系统 `4.14.98-ywhdzrb`（#105）的改动全部提交在 fork 仓库 `ywhdzrb/android_uws6152_4.14.98` 的 `test` 分支（最新 commit `8ba8e40a7`，基于上游 `f2b04c419`）。对应 `.config` 为 `configs/kernel-4.14.config`：
 
 - ReSukiSU（KernelSU，2026-12 更名 BakaSU）手动 hook 集成（`CONFIG_KSU_MANUAL_HOOK*`）；`KernelSU` 子模块指向原仓库 `Baka-SU/BakaSU` 的 main `177b0144`（2026-12-27，版本串 `v4.2.0-rc3-177b0144@BakaSU`）。此前在 `239e1e88` 上做的 4.14 susfs 适配（`w527` 分支，已随 `ywhdzrb/BakaSU` fork 删除）不再使用，`CONFIG_KSU_SUSFS` 保持关闭
 - 内核名 `4.14.98-ywhdzrb`（`EXTRAVERSION` 清空 + `CONFIG_LOCALVERSION`）
@@ -22,10 +22,11 @@
 - 2026-12-24/25：启用 KVM（`CONFIG_VIRTUALIZATION=y`、`CONFIG_KVM=y`，#101 真机验证 `/dev/kvm` 可用、`KVM_GET_API_VERSION=12`、`KVM_CREATE_VM` 成功）。KVM select 的 `CONFIG_PREEMPT_NOTIFIERS`/`CONFIG_MMU_NOTIFIER` 会改变 `task_struct`/`mm_struct` 布局，已把 `preempt_notifiers` 挪到 `task_struct` 末尾（`thread_struct` 之后）、`mmu_notifier_mm` 挪到 `mm_struct` 末尾，保持与原厂预编译 vendor 模块的旧布局兼容（否则 `sprdwl_ng.ko` 在 `sprdwl_probe` 读硬编码偏移 1856 的 `current->nsproxy` 错位，`strlen` oops→panic 重启）
 - 2026-12-25：`fs/ext4/sysfs.c` 的 `ext4_unregister_sysfs()` 删除 `/proc/fs/ext4/<sb>` 后置 `sbi->s_proc = NULL`（幂等）。KernelSU 的 `nuke-ext4-sysfs`（meta-overlayfs `post-mount.sh` 调用）会提前对它的 ext4 挂载调一次 `ext4_unregister_sysfs`；此前关机/umount 时 `ext4_put_super → ext4_unregister_sysfs` 再用悬空 `sbi->s_proc` 调 `remove_proc_entry` → `pde_subdir_find` oops（#99 关机日志实证）。#103 修复，真机复现（临时 loop ext4 → nuke-ext4-sysfs → umount）不再崩溃
 - 2026-12-29：KernelSU 子模块从 `239e1e88` 升级到 BakaSU main `177b0144`（原 ReSukiSU 仓库已改名 `Baka-SU/BakaSU`），重编内核 #104（`Image` sha256 `21d3990b…`，boot 镜像 `root/images/boot-root-414-104.img` sha256 `35d32bd5…`，版本串 `v4.2.0-rc3-177b0144@BakaSU`）；2026-12-29 已通过 WatchRemote 远程刷入 `mmcblk0p30` 并验证启动（uname #104、KSU root 正常）
+- 2026-12-30：`drivers/power/supply/eta6947-charger.c` 保持 `EN_ILIM_2`（REG7 bit3）为 1——`set_limit2_current()` 写 IIN_LIMIT_2 档位时一并置位，`feed_watchdog()` 喂狗时也恢复该位，修芯片复位后输入限流回退 REG1 `IIN_LIMIT1` 第 0 档 100mA 的问题（排查见 [troubleshooting.md](../guides/troubleshooting.md)）。重编内核 #105（`Image` sha256 `9bf48a1e…`，boot 镜像 `root/images/boot-root-414-105.img` sha256 `878ee1a3…`）；2026-12-30 通过 WatchRemote 远程刷入 `mmcblk0p30`，验证 `uname` #105、手动清 bit3 后 `set_limit2_current` 与喂狗两条路径都能恢复 `0x0e`
 
 ### 源码与构建
 
-- 仓库（fork，主线）：`https://github.com/ywhdzrb/android_uws6152_4.14.98.git`，分支 `test`（最新 `a02fbd38c`）
+- 仓库（fork，主线）：`https://github.com/ywhdzrb/android_uws6152_4.14.98.git`，分支 `test`（最新 `8ba8e40a7`）
 - 上游与基线：`https://github.com/ZeroDreamCat/android_uws6152_4.14.98.git` @ `f2b04c419a479e3ebf6a82bad60ca7bde375c952`
 - 子模块 `KernelSU`：`https://github.com/Baka-SU/BakaSU.git`（原 `ReSukiSU/ReSukiSU`，main）@ `177b01445693d697d8d0bfb03b9a07debbdd9053`
 
@@ -45,15 +46,15 @@ bash firmware/tools/make_boot.sh zdc-kernel/arch/arm64/boot/Image root/images/bo
 
 ## 5.10 内核移植
 
-5.10 改动的主线是 fork 仓库 `ywhdzrb/kernel_common` 的 `w527-full32` 分支（`https://github.com/ywhdzrb/kernel_common.git`，fork 自 `aosp-mirror/kernel_common` 的 `android13-5.10`，基线 `9536d991b`，最新 `c3ae69308`，共 8 个提交）；主仓库子模块 `submodules/kernel_common` 指向该分支。
+5.10 改动的主线是 fork 仓库 `ywhdzrb/kernel_common` 的 `w527-full32` 分支（`https://github.com/ywhdzrb/kernel_common.git`，fork 自 `aosp-mirror/kernel_common` 的 `android13-5.10`，基线 `9536d991b`，最新 `08129a3a5`，共 9 个提交）；主仓库子模块 `submodules/kernel_common` 指向该分支。
 
 5.10 分支相对 AOSP common `android13-5.10` 基线的改动（1125 个文件，第三方 PDF 已排除，`firmware/regulatory.db` 已包含）含 5.10 MUSB 展讯移植、boot-5.10-audit 修复、full28 驱动补齐、full29 PMIC/ADI 等变体修复、full30 剩余驱动/软件缺口补齐、full31 遗留清零、full32 深度审计修复、2026-12-20 真机首次启动修复（GICv3 16 SGI / Trusty IPI 13 映射、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复、`machine_restart()` 优先走平台 restart handler、RTC normal alarm + sc27xx PMIC poweroff 冷重启），以及 2026-12-24 驱动移植收口（同步 4.14 zdc-kernel 截至 12-23 的驱动改动——对应 fork `test` 的 `6da6314a2` 里的驱动提交，不含 KVM/ext4 幂等等 4.14 专属改动；补齐 5.10 缺失的 `i2c-sprd-hw`、`sc2703-regulator`/`sc2703-lcd-regulator`、`fan54015-charger`，修复 `i2c-sprd` runtime PM 中断外部中止与 `sprd_dsi` 首次 enable 跳过，配置启用 `DRM_SPRD_GSP`/`I2C_SPRD_HW`/`REGULATOR_SC2703`/`CHARGER_FAN54015`/`HID_KEYTOUCH`/`HID_MULTITOUCH`），包含新增的展讯 BSP 驱动与 5.10 API 适配。真机最终内核 `.config` 见 `realdevice/kernel-5.10.config`；QEMU 回归配置见 `qemu/config-5.10-qemu`。
 
 ### 源码与基线
 
-- fork（主线）：`https://github.com/ywhdzrb/kernel_common.git`，分支 `w527-full32`（最新 `c3ae69308`）
+- fork（主线）：`https://github.com/ywhdzrb/kernel_common.git`，分支 `w527-full32`（最新 `08129a3a5`）
 - 上游：`aosp-mirror/kernel_common`（`android13-5.10` 分支）@ `9536d991bb596a507f46aafe6b5f64fe9e599e78`
-- 提交历史：`d93a26be5` → `2e2df130f` → `cd8a38da5` → `beb5128b4` → `de1f12b33` → `d7bc55020` → `369ba7a2c` → `c3ae69308`（8 个提交）
+- 提交历史：`d93a26be5` → `2e2df130f` → `cd8a38da5` → `beb5128b4` → `de1f12b33` → `d7bc55020` → `369ba7a2c` → `c3ae69308` → `08129a3a5`（9 个提交）
 - 未包含：`.orig` 备份文件、供应商 PDF 文档（`hynitron/docs/*.pdf`）、编译产物与镜像
 - `kernel-5.10/` 克隆自同一 fork 分支（不入库）；真机 `.config` 见 `realdevice/kernel-5.10.config`，QEMU 配置副本为 `qemu/config-5.10-qemu`。
 

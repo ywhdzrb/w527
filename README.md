@@ -12,10 +12,10 @@
 | 项 | 状态 |
 | --- | --- |
 | 设备 | BiDeZhi CD_Watch_A（`uws6152_1h10_go`），原厂 Android 9 |
-| 日常内核 | `4.14.98-ywhdzrb #104`（fork `ywhdzrb/android_uws6152_4.14.98` `test` `a02fbd38c`），KernelSU = BakaSU main `177b0144` |
+| 日常内核 | `4.14.98-ywhdzrb #105`（fork `ywhdzrb/android_uws6152_4.14.98` `test` `8ba8e40a7`），KernelSU = BakaSU main `177b0144` |
 | root / 框架 | KernelSU（`u:r:ksu:s0`）+ Vector 2.2 + Zygisk Next 1.5.3；Magisk 已停用 |
 | 机型 / Play 伪装 | 设备端 `w527-prop-spoof`（Pixel 10 Pro XL / `mustang`）+ PlayIntegrityFork v19 |
-| 5.10 | 2026-12-20 真机首次启动，12-24 驱动收口（`c3ae69308`），验证暂停 |
+| 5.10 | 2026-12-20 真机首次启动，12-24 驱动收口（`c3ae69308`，12-30 同步 eta6947 修复 `08129a3a5`），验证暂停 |
 
 完整状态、镜像 sha256 与验证矩阵见 [docs/status.md](docs/status.md)。
 

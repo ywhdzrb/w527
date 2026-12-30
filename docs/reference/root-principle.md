@@ -5,7 +5,7 @@
 > 内核级 **ReSukiSU（KernelSU）+ Vector 2.2**（Magisk 路线停用，作为原理/应急参考保留）。
 > 当前方案见文末第 11 节与 `README.md`；5.10 + Android 12 GSI 移植已在真机启动
 > （2026-12-20，UEFI 路线），2026-12-24 驱动收口、未集成 KSU，真机验证暂停，设备现运行
-> 4.14 #104（含 KVM，2026-12-29 由 #103 升级）（见 `docs/history/qemu-log.md` 第三十一轮）。
+> 4.14 #105（含 KVM，2026-12-30 由 #104 升级）（见 `docs/history/qemu-log.md` 第三十一轮）。
 
 本文记录 BiDeZhi W527（展讯 UWS6152，Android 9）从原厂新机到永久 root 的完整原理。
 不是操作流水账，重点解释每一步“为什么能成立”，以及哪些路走不通、为什么走不通。
@@ -518,9 +518,9 @@ ps -A | grep magiskd
   处理 root 授权与 `su`，不依赖 boot ramdisk，因此绕过了本文第 2 节里“无 ramdisk 导致
   Magisk 无法接管”的障碍；boot 只负责加载带 KSU 的 `Image`（`uname -r` 为
   `4.14.98-ywhdzrb`），用 `firmware/tools/make_boot.sh` 重签后刷 `mmcblk0p30`。
-- 本地镜像：设备当前运行 `root/images/boot-root-414-104.img`（#104，升级 KernelSU 到 BakaSU
-  main 177b0144；2026-12-29 远程刷入），上一版 `boot-root-414-103.img`（#103，含 KVM 与
-  ext4 sysfs 幂等修复），历史保留 `boot-ywhdzrb.img` 与 `boot-root-414-101.img`；逐日迭代的
+- 本地镜像：设备当前运行 `root/images/boot-root-414-105.img`（#105，eta6947 输入限流保持
+  EN_ILIM_2；2026-12-30 远程刷入），上一版 `boot-root-414-104.img`（#104，升级 KernelSU 到
+  BakaSU main 177b0144）、`boot-root-414-103.img`（#103，含 KVM 与 ext4 sysfs 幂等修复），历史保留 `boot-ywhdzrb.img` 与 `boot-root-414-101.img`；逐日迭代的
   `boot-drv*.img` 已清理。Magisk vendor 服务与 `/sbin` 软链已删除，
   仅保留 `/system/bin/su` 兼容。
 - SELinux：`/system` 中的 `/mboot/selinux=0` 仍保留（原厂 Android 9 的 init 私有

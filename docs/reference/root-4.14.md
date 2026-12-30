@@ -23,9 +23,9 @@
   （`CONFIG_KSU=y`，`su` 域 `u:r:ksu:s0`），GCC 4.9 工具链；内核名改为
   `4.14.98-ywhdzrb`（`EXTRAVERSION` 清空 + `CONFIG_LOCALVERSION="-ywhdzrb"`）。
   boot 用 `firmware/tools/make_boot.sh` 重签（公钥仍 `rsa4096_boot.pem`）后刷入 `mmcblk0p30`；
-  本地镜像：当前运行 `root/images/boot-root-414-104.img`（#104，升级 KernelSU 到 BakaSU main
-  177b0144；2026-12-29 通过 WatchRemote 远程刷入）、上一版 `boot-root-414-103.img`（#103，
-  含 KVM 与 ext4 sysfs 幂等修复）、KVM 首次验证版 `boot-root-414-101.img` 与 12-12 首个
+  本地镜像：当前运行 `root/images/boot-root-414-105.img`（#105，eta6947 输入限流保持 EN_ILIM_2；
+  2026-12-30 通过 WatchRemote 远程刷入）、上一版 `boot-root-414-104.img`（#104，KernelSU 升到
+  BakaSU main 177b0144）、`boot-root-414-103.img`（#103，含 KVM 与 ext4 sysfs 幂等修复）、KVM 首次验证版 `boot-root-414-101.img` 与 12-12 首个
   自编内核 `boot-ywhdzrb.img`；`boot-drv*.img` 等逐日迭代镜像已随工作区整理清理。
 - **Magisk 停用**：从 vendor init 删除 `magisk_boot`/`magisk_late` 服务并删掉 `/sbin` 下
   magisk 软链；`/system/bin/su` 保留。下文 Magisk 26.4 路线不再使用。

@@ -224,4 +224,4 @@ media(125), gpu(119), hid(84), base(46), soc(32), clk(22), md(20), tty(20), scsi
 - 反汇编片段：`reverse/hx_probe.asm`、`mir3da_probe.asm`、`mir3da_work.asm`
 - 原厂源码树：`kernel/drivers/`
 - 已重写驱动：`drivers/och-driver/`
-- 4.14 内核镜像：设备当前运行 `root/images/boot-root-414-104.img`（#104，升级 KernelSU，2026-12-29 远程刷入）；上一版 `boot-root-414-103.img`（#103，含 KVM）；驱动迭代期的 `boot-drv*.img` 已清理
+- 4.14 内核镜像：设备当前运行 `root/images/boot-root-414-105.img`（#105，eta6947 EN_ILIM_2 修复，2026-12-30 远程刷入）；上一版 `boot-root-414-104.img`（#104，升级 KernelSU）、`boot-root-414-103.img`（#103，含 KVM）；驱动迭代期的 `boot-drv*.img` 已清理

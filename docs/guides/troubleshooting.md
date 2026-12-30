@@ -4,6 +4,14 @@
 
 ## 4.14 日常系统
 
+### 充电慢 / 输入限流卡在 100mA 档
+
+- 症状：插电后净充电电流在 -0.29~+0.15A 抖动、熄屏也只有约 +50mA，电量计数长期不动。
+- 排查：`i2cget -y -f 4 0x6a 0x07` 读 eta6947 `REG7`，bit3 是 `EN_ILIM_2`。正常应为 `0x0e`（bit3=1 + 低 3 位 6 = IIN_LIMIT_2 的 3A 档）；若读到 `0x06`（bit3=0，3A 档虽已写入但不生效），且 `REG1=0x00`，芯片回退到 `IIN_LIMIT1` 第 0 档 100mA。
+- 原因：芯片复位会清掉 `REG7` bit3；旧的 `eta6947-charger.c` 只在 `hw_init()` 写一次 `EN_ILIM_2`，`set_limit2_current()` 只写低 3 位，`feed_watchdog()` 只写 `REG0`，复位后没有恢复路径。
+- 修复：内核 #105 起，`set_limit2_current()` 写 `IIN_LIMIT_2` 时同时置 `EN_ILIM_2=1`，`feed_watchdog()` 每次喂狗（charger-manager 约 5s 轮询）也恢复该位。临时手段：`i2cset -y -f 4 0x6a 0x07 0x0e` 立即恢复；设备端 `chargeboost` 模块的 `set_vindpm.py` 也保留了 5s 轮询兜底。
+- 另一层限制：5V/1A 充电头 + 约 0.8Ω 线空载也只能拉 0.55~0.6A，Freehand/WebView 高负载（约 200% CPU）时屏亮净充电约 0.3A 属正常。
+
 ### 开 WiFi 后卡顿、发热、logd 刷屏
 
 - 症状：WiFi 打开后整机卡顿，四核跑满 1.82GHz，`logd` 高占用，WiFi 实际 `DISCONNECTED`（流量走 LTE）。

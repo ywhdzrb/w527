@@ -6,7 +6,7 @@
 
 | 配置 | 路径 | 说明 |
 | --- | --- | --- |
-| 4.14 日常内核 | `configs/kernel-4.14.config` | 当前 #104 的 `.config`，构建前拷为 `zdc-kernel/.config` |
+| 4.14 日常内核 | `configs/kernel-4.14.config` | 当前 #105 的 `.config`，构建前拷为 `zdc-kernel/.config` |
 | 5.10 真机内核 | `realdevice/kernel-5.10.config` | full32 真机配置 |
 | 5.10 QEMU 内核 | `qemu/config-5.10-qemu` | QEMU 回归配置，`qemu/build-kernel.sh` 会同步 |
 | 5.10 历史配置 | `docs/history/5.10-archive/config-5.10` | 早期归档，不再维护 |
