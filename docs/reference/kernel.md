@@ -49,7 +49,7 @@ bash firmware/tools/make_boot.sh zdc-kernel/arch/arm64/boot/Image root/images/bo
 
 5.10 分支相对 AOSP common `android13-5.10` 基线的改动（1125 个文件，第三方 PDF 已排除，`firmware/regulatory.db` 已包含）含 5.10 MUSB 展讯移植、boot-5.10-audit 修复、full28 驱动补齐、full29 PMIC/ADI 等变体修复、full30 剩余驱动/软件缺口补齐、full31 遗留清零、full32 深度审计修复、2026-12-20 真机首次启动修复（GICv3 16 SGI / Trusty IPI 13 映射、ION `attachment->dev` 初始化与 NOMAP carveout 跳过 `dma_sync_sg`、eMMC cache 禁用、MUSB/UDC 修复、`machine_restart()` 优先走平台 restart handler、RTC normal alarm + sc27xx PMIC poweroff 冷重启），以及 2026-12-24 驱动移植收口（同步 4.14 zdc-kernel 截至 12-23 的驱动改动——对应 fork `test` 的 `6da6314a2` 里的驱动提交，不含 KVM/ext4 幂等等 4.14 专属改动；补齐 5.10 缺失的 `i2c-sprd-hw`、`sc2703-regulator`/`sc2703-lcd-regulator`、`fan54015-charger`，修复 `i2c-sprd` runtime PM 中断外部中止与 `sprd_dsi` 首次 enable 跳过，配置启用 `DRM_SPRD_GSP`/`I2C_SPRD_HW`/`REGULATOR_SC2703`/`CHARGER_FAN54015`/`HID_KEYTOUCH`/`HID_MULTITOUCH`），包含新增的展讯 BSP 驱动与 5.10 API 适配。真机最终内核 `.config` 见 `realdevice/kernel-5.10.config`；QEMU 回归配置见 `qemu/config-5.10-qemu`。
 
-## 源码与基线
+### 源码与基线
 
 - fork（主线）：`https://github.com/ywhdzrb/kernel_common.git`，分支 `w527-full32`（最新 `c3ae69308`）
 - 上游：`aosp-mirror/kernel_common`（`android13-5.10` 分支）@ `9536d991bb596a507f46aafe6b5f64fe9e599e78`
@@ -57,7 +57,7 @@ bash firmware/tools/make_boot.sh zdc-kernel/arch/arm64/boot/Image root/images/bo
 - 未包含：`.orig` 备份文件、供应商 PDF 文档（`hynitron/docs/*.pdf`）、编译产物与镜像
 - `kernel-5.10/` 克隆自同一 fork 分支（不入库）；真机 `.config` 见 `realdevice/kernel-5.10.config`，QEMU 配置副本为 `qemu/config-5.10-qemu`。
 
-## 应用
+### 应用
 
 在仓库根执行 clone 后进入 `kernel-5.10/`，配置文件使用仓库内的 `qemu/config-5.10-qemu`（唯一维护配置，历史 `config-5.10-w527-full*` 快照已清理）：
 
@@ -75,7 +75,7 @@ cd ..
 所需的 vendor 选项，两者都包含上述展讯驱动；`sprd/uws6152-1h10-go.dtb` 为真机运行时 DTB，
 `sp9863a-1h10.dtb`/p31 dtb 容器路线仅作旧产物保留。
 
-## 打包与镜像
+### 打包与镜像
 
 以下命令在仓库根目录执行：
 

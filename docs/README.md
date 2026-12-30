@@ -7,6 +7,8 @@
 | 文档 | 内容 |
 | --- | --- |
 | [environment.md](guides/environment.md) | 环境与路径约定：内核源码树、原厂备份目录、Android SDK/NDK、工具链与环境变量 |
+| [build.md](guides/build.md) | 配置、构建与编译总览：内核、GPU 模块、QEMU HAL、vendor 工具、APK 与打包工具 |
+| [troubleshooting.md](guides/troubleshooting.md) | 常见故障排查：WiFi 卡顿、KSU 空窗、5.10 真机、QEMU 与构建环境 |
 | [flashing.md](guides/flashing.md) | 打包 boot/dtb/vendor/system、FDL2/设备内/远程刷机、备份与恢复 |
 | [qemu-5.10.md](guides/qemu-5.10.md) | QEMU virt + Android 12 GSI 验证环境操作手册 |
 | [realdevice-5.10.md](guides/realdevice-5.10.md) | 5.10 真机部署、UEFI 启动路线与恢复手册 |
@@ -30,6 +32,7 @@
 | [firmware-drivers.md](reference/firmware-drivers.md) | 原厂驱动与 HAL 参考 |
 | [drivers-inventory.md](reference/drivers-inventory.md) | 原厂镜像驱动清单与逆向进度 |
 | [kernel.md](reference/kernel.md) | 4.14 / 5.10 内核源码（fork 子模块）、配置与构建打包 |
+| [submodules.md](reference/submodules.md) | `submodules/` 外部仓库清单、用途与锁定提交 |
 | [gpu-rogue.md](reference/gpu-rogue.md) | PowerVR Rogue GPU 驱动源码与构建 |
 | [och-driver.md](reference/och-driver.md) | 指纹/霍尔/传感器驱动源码说明 |
 | [4.14-display.md](reference/4.14-display.md) | 4.14 显示驱动（#66）快照与亮屏时序分析 |

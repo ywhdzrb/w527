@@ -42,10 +42,13 @@ zdc-kernel/ kernel-5.10/   内核源码克隆目录（不入库，见 docs/guide
 
 - 文档地图：[docs/README.md](docs/README.md)
 - 环境与路径约定（内核源码、原厂备份、工具链）：[docs/guides/environment.md](docs/guides/environment.md)
+- 配置、构建与编译：[docs/guides/build.md](docs/guides/build.md)
+- 故障排查：[docs/guides/troubleshooting.md](docs/guides/troubleshooting.md)
 - 当前状态：[docs/status.md](docs/status.md)
 - 打包、刷机与恢复：[docs/guides/flashing.md](docs/guides/flashing.md)
 - QEMU 验证环境：[docs/guides/qemu-5.10.md](docs/guides/qemu-5.10.md)
 - 内核源码（fork/子模块）、配置与构建：[docs/reference/kernel.md](docs/reference/kernel.md)
+- 子模块清单与用途：[docs/reference/submodules.md](docs/reference/submodules.md)
 
 ## 红线
 

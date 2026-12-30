@@ -1,6 +1,6 @@
 # 环境与路径约定
 
-仓库不包含原厂镜像、分区备份、GSI 与内核源码树；AVB 签名私钥（`root/tools/keys/`）随仓库公开。读取文档或运行脚本前先按本页准备环境。
+仓库不包含原厂镜像、分区备份、GSI 与内核源码树；AVB 签名私钥（`root/tools/keys/`）随仓库公开。读取文档或运行脚本前先按本页准备环境；各组件构建命令见 [build.md](build.md)，常见故障见 [troubleshooting.md](troubleshooting.md)。
 
 ## 路径写法
 
