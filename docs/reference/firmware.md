@@ -1,6 +1,6 @@
 # W527 固件逆向与自建系统 Playbook
 
-> 注意：仓库不包含任何 AVB 签名私钥（`root/tools/keys/` 不入库）。重签镜像前需自备与设备 `vbmeta` 公钥匹配的密钥，或重新生成密钥并同步重签顶层 `vbmeta`。
+> 注意：AVB 签名私钥随仓库公开，位于 `root/tools/keys/`（与本项目设备 `vbmeta` 公钥匹配）。给其他设备重签时需自备匹配密钥，或重新生成密钥并同步重签顶层 `vbmeta`。
 
 本文是 W527（BiDeZhi `CD_Watch_A`，Unisoc UWS6152）固件逆向的总纲：
 分区表、引导链、签名体系、Android 用户态、驱动/HAL、以及自建系统的可行路线。
@@ -79,7 +79,7 @@
 | U-Boot | `$W527_BACKUP/partitions/uboot.bin`（1MiB，sha256 `52afcb6b...`） |
 | 内核源码（4.14） | fork `ywhdzrb/android_uws6152_4.14.98` `test`（克隆到 `zdc-kernel/`，不入库；构建见 [kernel.md](kernel.md)） |
 | 内核源码（5.10） | fork `ywhdzrb/kernel_common` 分支 `w527-full32`（commit `c3ae69308`，基线 AOSP common `9536d991b`）；本地 `kernel-5.10` 同步（构建产物已清理，`.config` 保留） |
-| 签名私钥 | `root/tools/keys/rsa4096_*.pem`（未入库） |
+| 签名私钥 | `root/tools/keys/rsa4096_*.pem`（随仓库公开） |
 | 5.10 镜像工具 | `firmware/tools/make_boot.sh`、`firmware/tools/make_dtb_p31.sh`、`firmware/tools/make_vendor_510.sh`、`firmware/tools/fec_tool.c` |
 | 恢复/签名/测试工具 | `firmware/tools/restore_boot.sh`、`firmware/tools/restore_system.sh`（FDL2 恢复，自动重试等待 BROM）、`firmware/tools/sign_system.sh`（system AVB 重签）、`firmware/tools/auto_test.sh`（自动刷 boot 测试） |
 | ramdisk 实验工具（历史） | `firmware/tools/make_boot_ramdisk.sh`、`firmware/tools/build_initramfs.sh`、`firmware/tools/initwrap/`（initwrap6）、`firmware/tools/initramfs/`（init.c） |
@@ -357,7 +357,7 @@ LSPosed 1.9.2 均正常。教训：**动 boot/内核前先备份 userdata**（�
 
 ## 8.4 5.10 移植镜像打包（full32）
 
-5.10 启动链的三个镜像都由脚本生成，签名密钥不入库（放在 `root/tools/keys/`）：
+5.10 启动链的三个镜像都由脚本生成，签名密钥随仓库公开（`root/tools/keys/`）：
 
 ```bash
 # boot（35MiB 分区，boot key；原厂 boot 头 + 自定义 Image）

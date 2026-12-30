@@ -1,6 +1,6 @@
 # 环境与路径约定
 
-仓库不包含原厂镜像、分区备份、GSI、签名私钥与内核源码树。读取文档或运行脚本前先按本页准备环境。
+仓库不包含原厂镜像、分区备份、GSI 与内核源码树；AVB 签名私钥（`root/tools/keys/`）随仓库公开。读取文档或运行脚本前先按本页准备环境。
 
 ## 路径写法
 
@@ -37,7 +37,7 @@ git clone --branch w527-full32 https://github.com/ywhdzrb/kernel_common.git kern
 | `ANDROID_SDK_ROOT` | 编译 APK 与 Xposed 模块 | Android SDK 根目录（Android Studio 或 cmdline-tools 安装），需含 `platforms/android-34` 与任意版本的 `build-tools`（脚本取最新版） |
 | `ANDROID_NDK_HOME` | 编译 QEMU HAL、vendor-tools、initramfs | Android NDK 根目录（SDK Manager 的 `ndk;28.*` 或更新版本）；未设时脚本回退 `ANDROID_NDK_ROOT` 或 `$ANDROID_SDK_ROOT/ndk` 下最新版本 |
 
-GSI 镜像使用 AOSP 官方 Android 12 GSI（arm64 ab vanilla，文件名 `system-squeak-arm64-ab-vanilla.img`），放到 `$W527_BACKUP/gsi/aosp12/` 或用 `GSI_IMG` 指向实际路径。原厂分区镜像用 FDL2 从设备导出（见 [flashing.md](flashing.md)），签名密钥自行生成并保证 `vbmeta` 与 boot/vendor 分区使用同一套密钥。
+GSI 镜像使用 AOSP 官方 Android 12 GSI（arm64 ab vanilla，文件名 `system-squeak-arm64-ab-vanilla.img`），放到 `$W527_BACKUP/gsi/aosp12/` 或用 `GSI_IMG` 指向实际路径。原厂分区镜像用 FDL2 从设备导出（见 [flashing.md](flashing.md)）。AVB 签名私钥随仓库提供在 `root/tools/keys/`（与本项目设备 `vbmeta` 公钥匹配，见 [signing.md](../reference/signing.md)）。
 
 ## 脚本覆盖变量
 
@@ -49,11 +49,11 @@ GSI 镜像使用 AOSP 官方 Android 12 GSI（arm64 ab vanilla，文件名 `syst
 | `KERNEL_5_10` | `kernel-5.10` | 5.10 内核源码树 |
 | `W527_ROOT` | 仓库内 `root/` | 打包脚本的签名目录与镜像输出根 |
 | `W527_TOOLS` | 仓库内 `root/tools/` | FDL2 刷写工具目录 |
-| `W527_KEY` | `$W527_ROOT/tools/keys/rsa4096_boot.pem` | boot/dtb 的 AVB 签名私钥 |
-| `W527_VENDOR_KEY` | `$W527_ROOT/tools/keys/rsa4096_vendor.pem` | vendor 的 AVB 签名私钥 |
+| `W527_KEY` | `$W527_ROOT/tools/keys/rsa4096_boot.pem` | boot/dtb 的 AVB 签名私钥（随仓库提供） |
+| `W527_VENDOR_KEY` | `$W527_ROOT/tools/keys/rsa4096_vendor.pem` | vendor 的 AVB 签名私钥（随仓库提供） |
 | `W527_GPU_KO` | `drivers/gpu-rogue/out/pvrsrvkm-1.11@5471373-5.10.245.ko` | 5.10 GPU 内核模块 |
 | `W527_GPU_FW` | `drivers/gpu-rogue/firmware` | PowerVR 固件目录（`rgx.fw.*` / `rgx.sh.*`） |
 
 ## 不入库的内容
 
-签名私钥 `root/tools/keys/`、分区镜像与构建产物 `root/images/`、远程控制 token、内核源码树、原厂分区备份与 GSI，完整列表见 `.gitignore`。签名密钥需自备并与设备 `vbmeta` 公钥匹配。
+分区镜像与构建产物 `root/images/`、远程控制 token、内核源码树、原厂分区备份与 GSI，完整列表见 `.gitignore`。AVB 签名私钥 `root/tools/keys/rsa4096_*.pem` 随仓库公开，与本项目设备的 `vbmeta` 公钥匹配。

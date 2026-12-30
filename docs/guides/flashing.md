@@ -1,6 +1,6 @@
 # 打包、刷机与恢复
 
-所有命令在仓库根目录执行。签名私钥位于 `root/tools/keys/`（不入库，需要自行准备与设备 `vbmeta` 匹配的密钥）。外置备份目录（`$W527_BACKUP`）、内核源码树（`zdc-kernel/`、`kernel-5.10/`）与 Android SDK/NDK、工具链等外部依赖见 [environment.md](environment.md)。
+所有命令在仓库根目录执行。签名私钥随仓库公开，位于 `root/tools/keys/`（与本项目设备 `vbmeta` 匹配）。外置备份目录（`$W527_BACKUP`）、内核源码树（`zdc-kernel/`、`kernel-5.10/`）与 Android SDK/NDK、工具链等外部依赖见 [environment.md](environment.md)。
 
 ## 打包镜像
 

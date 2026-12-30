@@ -10,7 +10,7 @@
   桌面（2026-12-20，v38），2026-12-24 驱动移植收口（见 `docs/history/qemu-log.md` 第三十一轮），
   **未集成 KSU**；2026-12-25 设备已刷回 4.14 KSU 内核 #103（KVM），2026-12-29 用新版
   KernelSU 编出 #104 并远程刷入（BakaSU main 177b0144），5.10 镜像与配置保留在备份目录（见 `docs/guides/realdevice-5.10.md`）。
-- 本仓库不包含签名私钥（`root/tools/keys/`）、分区备份镜像与 APK；环境变量与外部路径
+- 本仓库包含公开的 AVB 签名私钥（`root/tools/keys/`），不包含分区备份镜像与 APK；环境变量与外部路径
   约定见 [environment.md](../guides/environment.md)。
 
 ## 当前方案（2026-12）：BakaSU（原 ReSukiSU，KernelSU）+ Vector 2.2

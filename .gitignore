@@ -1,9 +1,7 @@
-# 敏感信息与本地凭据（不随仓库分发）
-/root/tools/keys/
+# 本地凭据（不随仓库分发；AVB 签名私钥 root/tools/keys/ 为公开密钥）
 /tools/remote-control/token.txt
 /metadata.yaml
 **/.opencode/
-*.pem
 *.keystore
 
 # 内核源码树（体积大，以 fork 仓库 + 子模块维护）

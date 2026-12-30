@@ -51,4 +51,4 @@ zdc-kernel/ kernel-5.10/   内核源码克隆目录（不入库，见 docs/guide
 
 - 不改 `uboot` / `trustos` / `sml`（DHTB 签名，改一字节即不开机）
 - 动 boot 或内核前备份分区与 userdata，并确认 FDL2 恢复链路可用
-- 签名私钥、远程控制 token、分区镜像与备份不入库
+- 远程控制 token、分区镜像与备份不入库；AVB 签名私钥（`root/tools/keys/`）随仓库公开
