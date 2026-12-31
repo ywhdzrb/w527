@@ -27,7 +27,7 @@ git clone --branch w527-full32 https://github.com/ywhdzrb/kernel_common.git kern
 | --- | --- |
 | `partitions/` | 原厂全分区 dd 镜像（`vendor.bin`、`boot.bin`、`uboot.bin`、`system_current_20261101.img` 等，自行从设备备份） |
 | `gsi/aosp12/system-squeak-arm64-ab-vanilla.img` | Android 12 GSI（arm64 ab vanilla）system 镜像，用于 QEMU |
-| `backup-20261220/`、`backup-20261218/` | 5.10 历史可启动快照与 userdata 备份（本项目当时的备份名，可选） |
+| `backup-20261220/`、`backup-20261218/`、`backup-20270101/` | 5.10 历史可启动快照、userdata 全量与增量备份（本项目当时的备份名，可选） |
 
 ## 工具链与 SDK
 

@@ -1,6 +1,6 @@
 # 当前状态
 
-> 最后更新：2026-12-30。本文是项目唯一的状态事实源；其它文档中的状态段落若与此冲突，以本文为准。
+> 最后更新：2027-01-01。本文是项目唯一的状态事实源；其它文档中的状态段落若与此冲突，以本文为准。
 
 ## 设备
 
@@ -17,6 +17,7 @@
 - 模块框架：Vector 2.2（LSPosed fork）+ Zygisk Next 1.5.3
 - 设备端模块：`w527-prop-spoof`（全局伪装 Pixel 10 Pro XL / mustang 指纹）、PlayIntegrityFork v19（PIF 指纹 Pixel Tablet Canary）、`w527-dark-mode`、`w527-bgboost`、`w527-ksu-su-fix`、`chargeboost`（固定输入/恒流限流 3A/3.05A + VINDPM 动态调节，脚本里保留 EN_ILIM_2 轮询兜底）等；`w527-tuning` 已停用（灭屏降频导致卡顿）
 - 注意：升级内核后首次启动若发现模块/伪装未生效（KernelSU 首次替换 `/data/adb/ksud` 的空窗），重启一次即可恢复
+- 增量备份：`$W527_BACKUP/backup-20270101/`（基于 `backup-20261218`，2027-01-01 在线备份：`/data` 变更 tar、system 增量、当前内核 `boot-root-414-105.img`，说明见目录内 `README.md`）
 
 ### 本地镜像（`root/images/`，不入库）
 

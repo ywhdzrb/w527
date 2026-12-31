@@ -77,6 +77,7 @@ boot 分区 35MB（`/dev/block/mmcblk0p30`）；写入前确认 sha256，读回�
 | 4.14 当前与历史内核 | `root/images/boot-root-414-104/103/101.img`、`boot-ywhdzrb.img` |
 | 5.10 可启动快照 | `$W527_BACKUP/backup-20261220/`（`cache-v62-full.img`、`vendor-5.10-wcn-final.img` 等） |
 | userdata 备份 | `backup-20261218/userdata-mmclk0p42.img` |
+| 增量备份（2027-01-01） | `backup-20270101/`（12-18 起 `/data` 变更 tar、system 增量、`boot-root-414-105.img`） |
 
 恢复流程与 FDL 参数细节见 [firmware.md](../reference/firmware.md) 第 8 节、[partitions.md](../reference/partitions.md) 与 [realdevice-5.10.md](realdevice-5.10.md)。
 
